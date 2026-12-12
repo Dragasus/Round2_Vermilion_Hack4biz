@@ -1,9 +1,10 @@
 """Language-model providers over plain HTTP (no vendor SDK needed).
 
-WCF_LLM_PROVIDER = offline | anthropic | openai   (default: offline)
+WCF_LLM_PROVIDER = offline | anthropic | openai | deepseek   (default: offline)
 WCF_LLM_MODEL, WCF_LLM_TEMPERATURE, WCF_LLM_MAX_TOKENS override the defaults in prompts.py.
 ANTHROPIC_API_KEY or OPENAI_API_KEY (+ optional OPENAI_BASE_URL for any OpenAI-compatible
-endpoint) are read from the environment / .env.
+endpoint) or DEEPSEEK_API_KEY (DeepSeek's OpenAI-compatible API at https://api.deepseek.com,
+model deepseek-flash) are read from the environment / .env.
 """
 import os
 
@@ -42,16 +43,20 @@ def complete(system, messages, cfg=None):
         if r.status_code != 200:
             raise LLMError(f"Anthropic API {r.status_code}: {r.text[:200]}")
         return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
-    if cfg["provider"] == "openai":
-        key = os.environ.get("OPENAI_API_KEY")
+    if cfg["provider"] in ("openai", "deepseek"):
+        if cfg["provider"] == "deepseek":
+            key = os.environ.get("DEEPSEEK_API_KEY")
+            base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
+        else:
+            key = os.environ.get("OPENAI_API_KEY")
+            base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         if not key:
-            raise LLMError("OPENAI_API_KEY is not set")
-        base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+            raise LLMError(f"{'DEEPSEEK' if cfg['provider'] == 'deepseek' else 'OPENAI'}_API_KEY is not set")
         r = requests.post(f"{base}/chat/completions", timeout=cfg["timeout"],
                           headers={"Authorization": f"Bearer {key}", "content-type": "application/json"},
                           json={"model": cfg["model"], "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"],
                                 "messages": [{"role": "system", "content": system}] + messages})
         if r.status_code != 200:
-            raise LLMError(f"OpenAI-compatible API {r.status_code}: {r.text[:200]}")
+            raise LLMError(f"{cfg['provider']} API {r.status_code}: {r.text[:200]}")
         return r.json()["choices"][0]["message"]["content"]
     raise LLMError("offline provider: use the template narrator")

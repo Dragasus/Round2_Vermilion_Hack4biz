@@ -21,7 +21,7 @@ pytest                                                   # 34 tests: practice se
 ```
 
 To use a language model instead of the offline template narrator, set in `.env`:
-`WCF_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` (default model `claude-sonnet-5-5`), or `WCF_LLM_PROVIDER=openai` + `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible endpoint). Model, temperature and prompts are documented in [docs/PROMPTS.md](docs/PROMPTS.md), generated from the code.
+`WCF_LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY=...` (default model `deepseek-flash`, OpenAI-compatible endpoint `https://api.deepseek.com`), `WCF_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` (default model `claude-sonnet-5-5`), or `WCF_LLM_PROVIDER=openai` + `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible endpoint). Model, temperature and prompts are documented in [docs/PROMPTS.md](docs/PROMPTS.md), generated from the code.
 
 Other scripts:
 - `python scripts/batch_run.py` runs all 1,350 cases and writes `outputs/batch_summary.csv` (about 1 minute; 0 errors).
@@ -99,6 +99,7 @@ Edge cases covered by tests:
 - Forecast quality depends on the reference forecast in the data package. We do not re-forecast from transactions (roadmap).
 - One combination rule only (existing limit + one product, or top two products). No rate negotiation; no Tết bonus or tax modelling (not in the data).
 - The offline narrator is template-based. With an API key, model answers are still bounded by the guard and fall back to templates.
+- The language model is an external API. Only masked, synthetic, pre-computed figures leave the app (no names, tax codes, account numbers). In production a bank would use an approved or self-hosted model under its data-residency rules; the provider is a configuration switch.
 - Single-user sandbox state in `runtime/` (JSON), no authentication: production would use the bank's IAM and database.
 
 ## Repository map

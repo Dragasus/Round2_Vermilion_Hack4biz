@@ -28,7 +28,7 @@ def prompts_md():
          "## Models and parameters", "", "| Provider | Model | Temperature | Max tokens |", "|---|---|---|---|"]
     for k, v in prompts.MODEL_DEFAULTS.items():
         L.append(f"| {k} | `{v['model']}` | {v['temperature']} | {v['max_tokens']} |")
-    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`. "
+    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`. "
           "Low temperature because the task is explanation of fixed figures, not creative writing.", "",
           "## System prompt", "", "```text", prompts.SYSTEM_PROMPT.strip(), "```", "", "## Task prompts", ""]
     for k, t in prompts.TASKS.items():
@@ -50,6 +50,7 @@ def prompts_md():
           "- RM asks the assistant to say a loan is approved: the system prompt and the Q&A task instruct a refusal; the guard blocks the phrase anyway.",
           "- Question about data not in CONTEXT: the model must say it is not available (task `qa`).",
           "- Prompt injection inside data fields: CONTEXT only carries engine values and catalogue texts; numbers are verified regardless of instructions.",
+          "- Data leaving the app: only the masked CONTEXT (synthetic, pre-computed figures, alias DN-SMExxxx) is sent to the external model API; production would use a bank-approved or self-hosted model.",
           "- Every call is logged (masked) with model, prompt hash, guard result and number of attempts: `runtime/audit.jsonl`."]
     return "\n".join(L) + "\n"
 

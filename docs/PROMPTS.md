@@ -12,9 +12,10 @@ The language model never computes a figure or makes a decision. The deterministi
 |---|---|---|---|
 | anthropic | `claude-sonnet-5-5` | 0.2 | 1200 |
 | openai | `gpt-4o-mini` | 0.2 | 1200 |
+| deepseek | `deepseek-flash` | 0.2 | 1200 |
 | offline | `template-narrator-v1` | 0.0 | 0 |
 
-Selected with `WCF_LLM_PROVIDER` (default `offline`), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`. Low temperature because the task is explanation of fixed figures, not creative writing.
+Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`. Low temperature because the task is explanation of fixed figures, not creative writing.
 
 ## System prompt
 
@@ -113,4 +114,5 @@ Disclaimer:
 - RM asks the assistant to say a loan is approved: the system prompt and the Q&A task instruct a refusal; the guard blocks the phrase anyway.
 - Question about data not in CONTEXT: the model must say it is not available (task `qa`).
 - Prompt injection inside data fields: CONTEXT only carries engine values and catalogue texts; numbers are verified regardless of instructions.
+- Data leaving the app: only the masked CONTEXT (synthetic, pre-computed figures, alias DN-SMExxxx) is sent to the external model API; production would use a bank-approved or self-hosted model.
 - Every call is logged (masked) with model, prompt hash, guard result and number of attempts: `runtime/audit.jsonl`.

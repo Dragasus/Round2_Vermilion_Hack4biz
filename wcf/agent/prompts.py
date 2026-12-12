@@ -4,6 +4,7 @@
 MODEL_DEFAULTS = {
     "anthropic": {"model": "claude-sonnet-5-5", "temperature": 0.2, "max_tokens": 1200},
     "openai": {"model": "gpt-4o-mini", "temperature": 0.2, "max_tokens": 1200},
+    "deepseek": {"model": "deepseek-flash", "temperature": 0.2, "max_tokens": 1200},
     "offline": {"model": "template-narrator-v1", "temperature": 0.0, "max_tokens": 0},
 }
 
