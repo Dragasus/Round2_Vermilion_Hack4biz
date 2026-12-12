@@ -1,0 +1,9 @@
+# organiser dataset (not redistributed) - see scripts/setup_data.py
+data/*
+!data/README.md
+runtime/
+outputs/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/

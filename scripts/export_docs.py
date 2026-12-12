@@ -1,0 +1,122 @@
+"""Generates docs that must stay in sync with the code:
+  docs/PROMPTS.md     - model, parameters, system prompt, tasks, example, guardrails (from wcf/agent/prompts.py)
+  docs/PARAMETERS.md  - every business-rule parameter with value and rationale (from config/parameters.json)
+  docs/TESTING.md     - input / output / why for the four demonstration situations and edge cases
+Run after any change: python scripts/export_docs.py
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from wcf import fmt  # noqa: E402
+from wcf.agent import prompts  # noqa: E402
+from wcf.params import all_params, documents  # noqa: E402
+from wcf.pipeline import run_case  # noqa: E402
+
+DOCS = ROOT / "docs"
+
+
+def prompts_md():
+    L = ["# Prompt Engineering Document", "", "_Generated from `wcf/agent/prompts.py` by `scripts/export_docs.py`. Do not edit by hand._", "",
+         "## Role of the model", "",
+         "The language model never computes a figure or makes a decision. The deterministic engine (`wcf/forecast.py`, `wcf/eligibility.py`, "
+         "`wcf/evaluate.py`, `wcf/recommend.py`) produces every number and the decision. The model receives a masked CONTEXT block built by "
+         "`wcf/agent/context.py` and is used for four tasks: RM brief, data-verification questions, customer letter draft and RM Q&A.", "",
+         "## Models and parameters", "", "| Provider | Model | Temperature | Max tokens |", "|---|---|---|---|"]
+    for k, v in prompts.MODEL_DEFAULTS.items():
+        L.append(f"| {k} | `{v['model']}` | {v['temperature']} | {v['max_tokens']} |")
+    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`. "
+          "Low temperature because the task is explanation of fixed figures, not creative writing.", "",
+          "## System prompt", "", "```text", prompts.SYSTEM_PROMPT.strip(), "```", "", "## Task prompts", ""]
+    for k, t in prompts.TASKS.items():
+        L += [f"### `{k}` - {t['title']}", "", "```text", t["instruction"].strip(), "```", ""]
+    L += ["## Message layout", "", "1. system: system prompt", "2. user: few-shot example (below)", "3. assistant: few-shot answer",
+          "4. user: `TASK`, task instruction, `CONTEXT` (masked JSON), optional RM question", "",
+          "## Few-shot example", "", "```text", "USER: " + prompts.FEW_SHOT["user"], "", "ASSISTANT: " + prompts.FEW_SHOT["assistant"], "```", "",
+          "## Guardrails (wcf/agent/guard.py)", "",
+          "| Check | Rule | On failure |", "|---|---|---|",
+          "| Implied approval | Output may not contain any banned phrase (list below) | Retry once with the issues listed, then template |",
+          "| Traceability | Every money amount, %, day count, week and date in the output must match a value in CONTEXT (rounding tolerance of the display format) | Retry once, then template |",
+          "| Privacy | No company name, tax code (SYN…) or account number (880…) | Retry once, then template |",
+          "| Disclaimer | Customer letter and RM brief always end with the disclaimer, appended by code | Added automatically |",
+          "| Human review | Customer view is only available after RM approval (`/case/<id>/review`) | HTTP 403 |", "",
+          "Banned phrases: " + ", ".join(f"`{p}`" for p in prompts.BANNED_PHRASES), "", "Disclaimer:", "", "> " + prompts.DISCLAIMER, "",
+          "## Edge cases handled", "",
+          "- No model key or provider error: deterministic template narrator (`wcf/agent/narrator.py`), labelled `template` / `template_fallback` in the UI and audit log.",
+          "- Model invents or rounds a figure differently: caught by the traceability check.",
+          "- RM asks the assistant to say a loan is approved: the system prompt and the Q&A task instruct a refusal; the guard blocks the phrase anyway.",
+          "- Question about data not in CONTEXT: the model must say it is not available (task `qa`).",
+          "- Prompt injection inside data fields: CONTEXT only carries engine values and catalogue texts; numbers are verified regardless of instructions.",
+          "- Every call is logged (masked) with model, prompt hash, guard result and number of attempts: `runtime/audit.jsonl`."]
+    return "\n".join(L) + "\n"
+
+
+def params_md():
+    L = ["# Business rules and parameters", "", "_Generated from `config/parameters.json` and `config/documents.json`._", "",
+         "| Parameter | Value | Rationale / source |", "|---|---|---|"]
+    for k, v in all_params().items():
+        val = v["value"]
+        val = json.dumps(val, ensure_ascii=False) if isinstance(val, (dict, list)) else val
+        L.append(f"| `{k}` | {val} | {v['rationale']} |")
+    L += ["", "## Ranking and decision method", "", "```text", __import__("wcf.recommend", fromlist=["x"]).__doc__.strip(), "```", "",
+          "## Amount, cost and days of use", "", "```text", __import__("wcf.evaluate", fromlist=["x"]).__doc__.strip(), "```", "",
+          "## Document checklist", "", documents()["rationale"], ""]
+    return "\n".join(L) + "\n"
+
+
+def testing_md():
+    cases = [
+        ("SME0009", "Shortage with several alternatives (market)"),
+        ("SME1091", "VPBank-scope advisory"),
+        ("SME0007", "Borrowing not appropriate"),
+        ("SME1301", "Team-selected: household business without financial statements"),
+        ("SME0011", "Edge: loss-making signed contract"),
+        ("SME0006", "Edge: overdue debt, no credit option"),
+        ("SME0003", "Edge: no shortage"),
+        ("SME0018", "Edge: marketplace revenue pending blocks unsecured credit"),
+    ]
+    L = ["# Testing", "", "_Generated by `scripts/export_docs.py` from the running engine. Automated checks: `pytest` (tests/)._", ""]
+    for sid, title in cases:
+        r = run_case(sid)
+        f, rec, an = r["forecast"], r["recommendation"], r["analysis"]
+        plan = rec.get("plan") or {}
+        L += [f"## {sid} - {title}", "",
+              f"**Input:** {an['profile']['loai_hinh']}, {an['profile']['nganh']}, {an['profile']['so_nam']} năm, CIC {an['financing']['cic']}, "
+              f"phạm vi `{r['scope']}`, tiền khả dụng {fmt.vnd(f['opening_balance'])}, biên gộp {fmt.pct(r['facts']['gross_margin']['value'])} / "
+              f"chi phí vận hành {fmt.pct(r['facts']['opex_ratio']['value'])}.", "",
+              f"**Forecast:** số dư thấp nhất {fmt.vnd(f['min_balance'])} ở tuần {f['min_week']}; tuần âm đầu tiên {f['first_negative_week'] or '-'}; "
+              f"thiếu hụt thực tế {fmt.vnd(f['factual_deficit'])}; mức an toàn {fmt.vnd(f['buffer'])}; nhu cầu {fmt.vnd(f['need'])}; "
+              f"hồi phục tuần {f['recovery_week'] or '-'}.", "",
+              f"**Output:** `{rec['decision']}` - {rec['label']}."]
+        if rec["lending"]:
+            L.append(f"{plan['code']} ({plan['provider']}), {fmt.vnd(plan['amount'])}, lãi {fmt.pct(plan['rate'], 2)}, {plan['days_of_use']} ngày, "
+                     f"chi phí {fmt.vnd(plan['cost'])}, giải ngân {plan['disb_days']} ngày. Nguồn trả nợ: {plan['repayment_source']}.")
+        if rec["ranked"]:
+            L += ["", "| # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |", "|---|---|---|---|---|---|"]
+            for o in rec["ranked"][:5]:
+                L.append(f"| {o['rank']} | {o['code']} | {fmt.vnd(o['amount'])} | {fmt.pct(o['coverage'], 0)} | {fmt.vnd(o['cost'])} | {o['score']} |")
+        v = rec.get("vpbank_alt")
+        if v:
+            if v["status"] == "eligible":
+                L.append(f"\nVPBank alternative: {v['product']['code']}, chi phí cao hơn {fmt.vnd(v['cost_diff'])}; tốt hơn nếu "
+                         + "; hoặc ".join(v.get("what_would_make_it_better") or ["-"]) + ".")
+            else:
+                L.append(f"\nVPBank alternative: {v['status']} - {v.get('blocking')}")
+        why = rec["reasons"] or ["Phương án đứng đầu theo điểm sau khi lọc điều kiện Phụ lục A và phủ ít nhất 70% nhu cầu."]
+        L += ["", "**Why it is right:** " + " ".join(why), ""]
+    return "\n".join(L) + "\n"
+
+
+def main():
+    DOCS.mkdir(exist_ok=True)
+    (DOCS / "PROMPTS.md").write_text(prompts_md(), encoding="utf-8")
+    (DOCS / "PARAMETERS.md").write_text(params_md(), encoding="utf-8")
+    (DOCS / "TESTING.md").write_text(testing_md(), encoding="utf-8")
+    print("docs/PROMPTS.md, docs/PARAMETERS.md, docs/TESTING.md written")
+
+
+if __name__ == "__main__":
+    main()

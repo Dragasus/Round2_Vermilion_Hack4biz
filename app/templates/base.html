@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Trợ lý vốn lưu động{% endblock %} · VERMILION</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="{{ url_for('index') }}"><span class="dot"></span>Trợ lý vốn lưu động SME</a>
+  <nav>
+    <a href="{{ url_for('index') }}">Hồ sơ</a>
+    <a href="{{ url_for('audit_page') }}">Nhật ký kiểm toán</a>
+    <span class="model" title="Mô hình ngôn ngữ đang dùng">AI: {{ llm.provider }} · {{ llm.model }}</span>
+  </nav>
+</header>
+<main>{% block body %}{% endblock %}</main>
+<footer class="foot">Công cụ hỗ trợ RM · Không phải quyết định cấp tín dụng · Không giải ngân, không ký, không giao dịch · Dữ liệu giả lập HACK4BIZ</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

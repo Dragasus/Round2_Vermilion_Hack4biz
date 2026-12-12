@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="panel narrow"><h1>Chưa thể gửi cho khách hàng</h1>
+<p>Khuyến nghị của {{ alias(sme_id) }} chưa được RM duyệt. Khách hàng chỉ nhận được nội dung sau bước xem xét và phê duyệt của RM.</p>
+<p><a href="{{ url_for('case_page', sme_id=sme_id) }}#review">Đi tới bước RM duyệt</a></p></section>
+{% endblock %}

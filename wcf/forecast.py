@@ -1,0 +1,119 @@
+"""Forecast: reference cash position (Case Appendix A) + safety buffer + shortage window.
+
+B(0) = tien_kha_dung_vnd; B(k) = B(k-1) + thu_ky_vong_vnd(k) - chi_ky_vong_vnd(k).
+The factual deficit (max(0, -min B)) is reported separately from the buffer-based need
+(max(0, buffer - min B)), as required by case 6.2.
+
+What-if scenarios (nice-to-have) move a cash item from one week to another, e.g. a
+supplier extension or a customer paying late. They never add new money.
+"""
+import math
+from datetime import date, timedelta
+
+from .params import P, week1_start
+
+
+def week_of(d):
+    """Week number (1..26) that contains date d; 0 if before week 1."""
+    if d is None:
+        return None
+    if isinstance(d, str):
+        d = date.fromisoformat(d[:10])
+    delta = (d - week1_start()).days
+    return delta // 7 + 1 if delta >= 0 else 0
+
+
+def week_dates(k):
+    s = week1_start() + timedelta(days=7 * (k - 1))
+    return s, s + timedelta(days=6)
+
+
+def ceil_to(x, step):
+    return int(math.ceil(x / step) * step)
+
+
+def safety_buffer(case):
+    raw = P("buffer_opex_days") / 30 * float(case.chi_phi_van_hanh_thang_vnd)
+    return int(round(max(raw, P("buffer_floor_vnd")), -3))
+
+
+def apply_scenario(weeks, scenario):
+    """scenario = {"moves": [{"direction": "outflow"|"inflow", "amount": x, "from_week": a, "to_week": b, "label": "..."}]}"""
+    weeks = [dict(w) for w in weeks]
+    applied = []
+    for m in (scenario or {}).get("moves", []):
+        a, b, amt = int(m["from_week"]), int(m["to_week"]), float(m["amount"])
+        if not (1 <= a <= len(weeks)) or amt <= 0:
+            raise ValueError(f"invalid move {m}")
+        key = "chi" if m["direction"] == "outflow" else "thu"
+        amt = min(amt, weeks[a - 1][key])
+        weeks[a - 1][key] -= amt
+        if 1 <= b <= len(weeks):
+            weeks[b - 1][key] += amt
+        applied.append({**m, "amount": amt, "lands_outside_horizon": not (1 <= b <= len(weeks))})
+    return weeks, applied
+
+
+def cash_position(case, fc_rows, scenario=None):
+    fc = fc_rows.sort_values("tuan")
+    weeks = [{"tuan": int(r.tuan), "start": r.ngay_bat_dau, "end": r.ngay_ket_thuc,
+              "window": r.cua_so, "thu": float(r.thu_ky_vong_vnd), "chi": float(r.chi_ky_vong_vnd)}
+             for r in fc.itertuples()]
+    weeks, applied = apply_scenario(weeks, scenario)
+    b0 = float(case.tien_kha_dung_vnd)
+    b = b0
+    for w in weeks:
+        w["B_open"] = b
+        b = b + w["thu"] - w["chi"]
+        w["B"] = b
+    buffer = safety_buffer(case)
+    return summarize(weeks, b0, buffer, applied)
+
+
+def _window_stats(weeks, buffer, upto):
+    ws = [w for w in weeks if w["tuan"] <= upto]
+    low = min(ws, key=lambda w: w["B"])
+    first_neg = next((w["tuan"] for w in ws if w["B"] < 0), None)
+    first_below = next((w["tuan"] for w in ws if w["B"] < buffer), None)
+    return low, first_neg, first_below
+
+
+def summarize(weeks, b0, buffer, applied=None):
+    H, W13 = P("horizon_weeks"), P("operating_window_weeks")
+    low, first_neg, first_below = _window_stats(weeks, buffer, H)
+    low13, first_neg13, _ = _window_stats(weeks, buffer, W13)
+    min_b = low["B"]
+    factual = max(0.0, -min_b)
+    need = ceil_to(max(0.0, buffer - min_b), P("need_rounding_vnd")) if buffer - min_b > 0 else 0
+    need13 = ceil_to(max(0.0, buffer - low13["B"]), P("need_rounding_vnd")) if buffer - low13["B"] > 0 else 0
+    # recovery: first week after the low point where the balance is back above the buffer
+    recovery = next((w["tuan"] for w in weeks if w["tuan"] > low["tuan"] and w["B"] >= buffer), None)
+    recovery_zero = next((w["tuan"] for w in weeks if w["tuan"] > low["tuan"] and w["B"] >= 0), None)
+    below_weeks = [w["tuan"] for w in weeks if w["B"] < buffer]
+    neg_weeks = [w["tuan"] for w in weeks if w["B"] < 0]
+    trend = weeks[-1]["B"] - b0
+    # beyond the horizon: extrapolate the average weekly recovery after the low point
+    est_recovery_days = None
+    if recovery is None and need > 0 and low["tuan"] < len(weeks):
+        slope = (weeks[-1]["B"] - min_b) / (len(weeks) - low["tuan"])
+        if slope > 0:
+            est_recovery_days = int(math.ceil(max(0.0, buffer - weeks[-1]["B"]) / slope * 7))
+    # where does the money go? weeks with the largest net outflow before the low point
+    drivers = sorted([w for w in weeks if w["tuan"] <= low["tuan"]], key=lambda w: w["thu"] - w["chi"])[:3]
+    return {
+        "weeks": weeks, "opening_balance": b0, "buffer": buffer,
+        "min_balance": min_b, "min_week": low["tuan"],
+        "first_negative_week": first_neg, "first_below_buffer_week": first_below,
+        "factual_deficit": factual, "factual_deficit_rounded": ceil_to(factual, P("need_rounding_vnd")) if factual else 0,
+        "need": need, "need_13w": need13,
+        "min_balance_13w": low13["B"], "first_negative_week_13w": first_neg13,
+        "recovery_week": recovery, "recovery_week_zero": recovery_zero,
+        "weeks_below_buffer": len(below_weeks), "weeks_negative": len(neg_weeks),
+        "shortage_only_after_13w": bool(first_below and first_below > W13),
+        "persistent": recovery is None and need > 0,
+        "recovers_after_horizon": est_recovery_days is not None,
+        "est_days_after_horizon": est_recovery_days,
+        "trend_26w": trend, "closing_balance": weeks[-1]["B"],
+        "main_outflow_weeks": [{"tuan": w["tuan"], "net": w["thu"] - w["chi"], "chi": w["chi"]} for w in drivers],
+        "scenario_applied": applied or [],
+    }

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="hero">
+  <h1>Phát hiện sớm nhu cầu vốn lưu động và chọn phương án phù hợp</h1>
+  <p>Phân tích → Dự báo 26 tuần → So sánh phương án → Khuyến nghị → RM duyệt. Mọi con số có nguồn; AI chỉ giải thích và soạn nháp.</p>
+</section>
+<h2>Tình huống trình diễn</h2>
+<div class="cards">
+  {% for c in demo %}
+  <a class="card" href="{{ url_for('case_page', sme_id=c.id) }}">
+    <div class="tag">{{ c.scope }}</div>
+    <div class="ct">{{ c.title }}</div>
+    <div class="cid">{{ alias(c.id) }}</div>
+    <div class="cn">{{ c.note }}</div>
+  </a>
+  {% endfor %}
+</div>
+<h2>Tìm hồ sơ khác</h2>
+<form class="search" method="get">
+  <input name="q" value="{{ q }}" placeholder="Mã hồ sơ (SME0123), ngành, loại hình…">
+  <select name="scope"><option value="">Mọi phạm vi</option>
+    <option value="thi_truong" {% if scope=='thi_truong' %}selected{% endif %}>Thị trường</option>
+    <option value="chi_vpbank" {% if scope=='chi_vpbank' %}selected{% endif %}>Chỉ VPBank</option></select>
+  <button>Tìm</button>
+</form>
+{% if rows %}
+<table class="tbl">
+  <tr><th>Hồ sơ</th><th>Loại hình</th><th>Ngành</th><th>Phạm vi</th><th class="r">Doanh thu 12 tháng</th><th>CIC</th></tr>
+  {% for r in rows %}
+  <tr><td><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ alias(r.sme_id) }}</a></td><td>{{ r.loai_hinh }}</td><td>{{ r.nganh }}</td>
+    <td>{{ 'VPBank' if r.pham_vi_tu_van=='chi_vpbank' else 'Thị trường' }}</td><td class="r">{{ r.doanh_thu_12_thang_vnd|vnd }}</td><td>{{ r.nhom_no_cic }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

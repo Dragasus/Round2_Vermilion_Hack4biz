@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Thư gửi khách · {{ alias(sme_id) }}{% endblock %}
+{% block body %}
+<section class="panel narrow customer">
+  <p class="muted">Bản khách hàng nhận · {{ alias(sme_id) }} · RM duyệt lúc {{ rv.ts }}</p>
+  <div class="letter">{{ rv.message }}</div>
+  <p class="muted">Ứng dụng không giải ngân, không ký hợp đồng và không thực hiện giao dịch. Mọi khoản tài trợ cần thẩm định của ngân hàng.</p>
+  <p><a href="{{ url_for('case_page', sme_id=sme_id) }}#review">← Quay lại màn hình RM</a></p>
+</section>
+{% endblock %}

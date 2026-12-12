@@ -1,0 +1,307 @@
+"""Evaluate: every in-scope product (eligibility, amount, total cost, disbursement time,
+days of use vs tenor, collateral, documents, risk) plus non-credit options.
+
+Amount  = min(need, product cap, funding-source value x advance rate)
+Cost    = amount x (annual rate x days of use / 365 + upfront fee)
+Days of use run from the date the money is needed to the date the named repayment source
+arrives (receivable, order, export documents, harvest) or, for general lines, to the week
+in which the forecast balance is back above the buffer.
+"""
+from datetime import date, timedelta
+
+from . import eligibility as EL
+from .forecast import cash_position, week_dates, week_of
+from .fmt import num
+from .params import P, eval_date, documents
+
+GROUP_LABEL = {
+    "han_muc_san_co": "Hạn mức sẵn có", "thau_chi": "Thấu chi", "vay_von_luu_dong": "Vay vốn lưu động",
+    "bao_thanh_toan": "Bao thanh toán", "tai_tro_don_hang": "Tài trợ đơn hàng", "tai_tro_chuoi": "Tài trợ chuỗi cung ứng",
+    "xuat_khau": "Chiết khấu chứng từ xuất khẩu", "nong_nghiep": "Vay thời vụ nông nghiệp", "tmdt": "Ứng vốn doanh thu sàn",
+    "fintech": "Vay nhanh fintech",
+}
+RISK_NOTE = {
+    "han_muc_san_co": "Dùng hết hạn mức sẵn có làm giảm vùng đệm cho các khoản chi bất ngờ.",
+    "thau_chi": "Thấu chi là nguồn ngắn hạn; nếu dòng thu chậm, dư nợ kéo dài và chi phí tăng.",
+    "vay_von_luu_dong": "Cần tài sản/hàng tồn được định giá; giải ngân theo chứng từ nên phải chuẩn bị hồ sơ sớm.",
+    "bao_thanh_toan": "Phụ thuộc người mua thanh toán đúng hạn; nếu người mua chậm trả, doanh nghiệp vẫn phải hoàn trả.",
+    "tai_tro_don_hang": "Rủi ro giao hàng: nếu đơn hàng bị hủy hoặc trễ, nguồn trả nợ không còn.",
+    "tai_tro_chuoi": "Phụ thuộc doanh nghiệp đầu chuỗi; giới hạn theo chương trình của người mua.",
+    "xuat_khau": "Rủi ro bộ chứng từ có sai sót và rủi ro tỷ giá.",
+    "nong_nghiep": "Rủi ro mùa vụ và giá nông sản lúc thu hoạch.",
+    "tmdt": "Kỳ hạn rất ngắn; phụ thuộc lịch đối soát của sàn.",
+    "fintech": "Chi phí cao; chỉ nên dùng ngắn hạn khi các kênh khác không kịp.",
+}
+
+
+def _date(x):
+    s = str(x)
+    return date.fromisoformat(s[:10]) if s not in ("", "nan", "None", "NaT") else None
+
+
+def timing(case, pos):
+    """When is the money needed and how many days are available?"""
+    ev = eval_date()
+    critical = _date(case.ngay_chi_trong_yeu)
+    first = pos["first_below_buffer_week"]
+    first_start = week_dates(first)[0] if first else None
+    needed_by = critical or first_start
+    if needed_by and needed_by < ev:
+        needed_by = ev
+    days_to = (needed_by - ev).days if needed_by else None
+    capped = days_to
+    if days_to is not None and first == 1:
+        capped = min(days_to, P("urgent_days"))
+    self_fund = int(case.so_ngay_co_the_tu_xoay or 0)
+    available = None if capped is None else capped + self_fund
+    urgent = days_to is not None and days_to <= P("urgent_days") and self_fund == 0
+    return {"critical_date": critical, "needed_by": needed_by, "days_to_needed": days_to,
+            "self_fund_days": self_fund, "days_available": available, "urgent": urgent,
+            "needed_by_basis": "ngày chi bắt buộc (ngay_chi_trong_yeu)" if critical else
+            (f"ngày đầu tuần {first}, tuần đầu tiên số dư dưới mức an toàn" if first else None)}
+
+
+def rate_for(case, p):
+    if p.nguon_tai_san == "han_muc_hien_huu":
+        return float(case.lai_suat_han_muc_hien_huu), "lãi suất hạn mức hiện hữu của hồ sơ"
+    lo, hi = float(p.lai_suat_nam_toi_thieu), float(p.lai_suat_nam_toi_da)
+    if lo == hi:
+        return lo, "lãi suất cố định trong danh mục"
+    pos = P("cic_rate_position")[str(int(min(case.nhom_no_cic, 5)))]
+    if case.so_nam_hoat_dong < P("young_business_years"):
+        pos = min(1.0, pos + P("young_business_rate_add"))
+    return round(lo + pos * (hi - lo), 4), f"nội suy trong dải {lo:.1%}-{hi:.1%} theo CIC (giả định minh họa)"
+
+
+def _source_value(case, p):
+    src = p.nguon_tai_san
+    return {
+        "han_muc_hien_huu": float(case.han_muc_chua_dung_vnd),
+        "khoan_phai_thu": float(case.cong_no_xac_nhan_vnd), "chuoi_cung_ung": float(case.cong_no_xac_nhan_vnd),
+        "don_hang": float(case.chi_phi_don_hang_vnd), "chung_tu_xuat": float(case.chung_tu_xuat_vnd),
+        "san_tmdt": float(case.doanh_thu_san_cho_ve_vnd), "nong_san": float(case.gia_tri_tsbd_vnd),
+        "tsbd_cung": float(case.gia_tri_tsbd_vnd), "hang_ton_hoac_tsbd": float(case.gia_tri_tsbd_vnd),
+    }.get(src)
+
+
+def _cap(case, p):
+    cap = float(p.han_muc_toi_da_vnd)
+    if p.ma_san_pham == "P-VPB-REV" and case.loai_tsbd not in EL.HARD | EL.INVENTORY:
+        return P("rev_unsecured_cap_vnd"), "tín chấp theo CIC + doanh thu: trần 2 tỷ"
+    return (cap if cap > 0 else None), "trần sản phẩm"
+
+
+def repayment_source(repo, case, p, pos, needed_by, amount):
+    """Name the inflow that repays the money and its date. Returns (end_date, description, kind)."""
+    src = p.nguon_tai_san
+    ar = repo.rows("accounts_receivable", case.sme_id)
+    ar = ar[ar.con_lai_vnd > 0].copy()
+    ar["due"] = ar.ngay_thu_du_kien.map(_date)
+    adv = float(p.ty_le_ung_truoc) or 1.0
+    if src in ("khoan_phai_thu", "chuoi_cung_ung"):
+        # only receivables collected after the money is needed can repay it; earlier ones are already in the forecast
+        conf = ar[(ar.xac_nhan_cong_no == 1) & (ar.due > needed_by)].sort_values("due")
+        # the receivable recorded as confirmed in the case file is the one pledged, if it can be identified
+        pledged = conf[(conf.con_lai_vnd - float(case.cong_no_xac_nhan_vnd)).abs() <= 1_000_000]
+        if len(pledged):
+            conf = pledged
+        acc = 0.0
+        for r in conf.itertuples():
+            acc += r.con_lai_vnd
+            if acc * adv >= amount - 1:
+                return r.due, f"Khoản phải thu đã xác nhận {r.invoice_id} của {r.ten_khach_hang}, {num(r.con_lai_vnd)} VND, dự kiến thu {r.due:%d/%m/%Y}", "receivable"
+    if src == "don_hang":
+        so = repo.rows("sales_orders", case.sme_id)
+        so = so[so.la_nguon_tai_tro_don_hang == 1]
+        if len(so):
+            r = so.sort_values("ngay_thu_tien_du_kien").iloc[-1]
+            d = _date(r.ngay_thu_tien_du_kien)
+            return d, f"Tiền thu từ hợp đồng {r.order_id} với {r.ten_khach_hang}, {num(r.gia_tri_hop_dong_vnd)} VND, dự kiến thu {d:%d/%m/%Y}", "order"
+    if src == "chung_tu_xuat":
+        ex = ar[ar.bo_chung_tu_xuat == 1].sort_values("due")
+        if len(ex):
+            r = ex.iloc[-1]
+            return r.due, f"Tiền thu theo bộ chứng từ xuất khẩu {r.invoice_id} ({r.ten_khach_hang}), dự kiến {r.due:%d/%m/%Y}", "export"
+    if src == "san_tmdt":
+        mk = ar[ar.phan_loai_khach == "san_tmdt"].sort_values("due")
+        if len(mk):
+            r = mk.iloc[-1]
+            return r.due, f"Doanh thu sàn TMĐT chờ về ({r.ten_khach_hang}), dự kiến {r.due:%d/%m/%Y}", "marketplace"
+        d = needed_by + timedelta(days=P("ecom_payout_days"))
+        return d, f"Doanh thu sàn chờ về, giả định sàn trả sau {P('ecom_payout_days')} ngày", "marketplace"
+    if src == "nong_san" and _date(case.ngay_thu_vu_du_kien):
+        d = _date(case.ngay_thu_vu_du_kien)
+        return d, f"Tiền bán nông sản vụ thu hoạch dự kiến {d:%d/%m/%Y}", "harvest"
+    return general_repayment(repo, case, pos)
+
+
+def general_repayment(repo, case, pos):
+    rw = pos["recovery_week"]
+    if rw is None:
+        end = week_dates(P("horizon_weeks"))[1]
+        if pos.get("recovers_after_horizon"):
+            end = end + timedelta(days=pos["est_days_after_horizon"])
+            return end, (f"Lợi nhuận vận hành sau tuần 26: theo tốc độ hồi phục bình quân từ tuần {pos['min_week']}, "
+                         f"số dư dự kiến trở lại mức an toàn khoảng {end:%d/%m/%Y} (ngoại suy, RM cần xác minh)"), "extrapolated"
+        return end, "Không có nguồn trả nợ: số dư không trở lại mức an toàn trong 26 tuần", "none"
+    s, e = week_dates(rw)
+    w = pos["weeks"][rw - 1]
+    ar = repo.rows("accounts_receivable", case.sme_id)
+    ar = ar[ar.con_lai_vnd > 0].copy()
+    ar["due"] = ar.ngay_thu_du_kien.map(_date)
+    named = ar[(ar.due >= s) & (ar.due <= e)].sort_values("con_lai_vnd", ascending=False)
+    if len(named):
+        r = named.iloc[0]
+        return s, (f"Khoản phải thu {r.invoice_id} của {r.ten_khach_hang}, {num(r.con_lai_vnd)} VND, dự kiến thu "
+                   f"{r.due:%d/%m/%Y} (tuần {rw}, khi số dư trở lại trên mức an toàn)"), "receivable"
+    return s, (f"Dòng thu dự báo tuần {rw} ({s:%d/%m}-{e:%d/%m/%Y}), {num(w['thu'])} VND, khi số dư trở lại trên mức an toàn; "
+               f"chưa gắn với hóa đơn cụ thể nên RM cần xác minh"), "forecast"
+
+
+def doc_checklist(repo, case, group, code=None):
+    cfg = documents()
+    hkd = case.loai_hinh == "Hộ kinh doanh"
+    have = {r.ma_ho_so: r.trang_thai for r in repo.rows("credit_file_items", case.sme_id).itertuples()}
+    items = []
+    for d in cfg["general_household" if hkd else "general_enterprise"]:
+        st = have.get(d["code"], "chua_ro")
+        items.append({**d, "status": st, "scope": "chung"})
+    specific = cfg.get("by_product", {}).get(code)
+    for d in (specific if specific is not None else cfg["by_group"].get(group, [])):
+        items.append({**d, "status": "can_bo_sung", "scope": "theo sản phẩm"})
+    return items
+
+
+def evaluate_products(repo, case, pos, tm):
+    need = pos["need"]
+    out = []
+    for p in repo.products.itertuples():
+        if not EL.in_scope(case, p):
+            continue
+        ok, cond, reason = EL.check(case, p)
+        row = {"code": p.ma_san_pham, "name": p.ten_san_pham, "provider": p.nha_cung_cap, "group": p.nhom,
+               "group_label": GROUP_LABEL.get(p.nhom, p.nhom), "vpbank": EL.is_vpbank(p, case),
+               "eligible": ok, "blocking_condition": cond, "reason": reason, "type": "credit",
+               "rate_basis": p.co_so_lai_suat, "url": p.url_tham_chieu if str(p.url_tham_chieu) != "nan" else None,
+               "collateral": p.yeu_cau_tsbd, "source_type": p.nguon_tai_san, "disb_days": int(p.so_ngay_giai_ngan),
+               "tenor_max": int(p.ky_han_toi_da_ngay), "fee": float(p.phi_khoan_vay_pct)}
+        if not ok:
+            out.append(row)
+            continue
+        cap, cap_note = _cap(case, p)
+        src_val = _source_value(case, p)
+        adv = float(p.ty_le_ung_truoc)
+        limits = {"need": need}
+        if cap is not None:
+            limits["cap"] = cap
+        if src_val is not None:
+            limits["source"] = src_val * adv
+        if p.ma_san_pham == "P-VPB-REV" and case.loai_tsbd in EL.HARD | EL.INVENTORY:
+            limits["source"] = float(case.gia_tri_tsbd_vnd)
+        amount = float(min(limits.values())) if need > 0 else 0.0
+        capacity = float(min(v for k, v in limits.items() if k != "need")) if len(limits) > 1 else None
+        rate, rate_note = rate_for(case, p)
+        start = tm["needed_by"] or eval_date()
+        end, repay_desc, repay_kind = repayment_source(repo, case, p, pos, start, amount)
+        days = max(P("min_days_of_use"), (end - start).days) if end else P("min_days_of_use")
+        cost = amount * (rate * days / 365 + float(p.phi_khoan_vay_pct))
+        ratio = days / int(p.ky_han_toi_da_ngay)
+        on_time = tm["days_available"] is None or int(p.so_ngay_giai_ngan) <= tm["days_available"] + P("late_risk_tolerance_days")
+        row.update({
+            "amount": amount, "capacity": capacity, "binding_limit": min(limits, key=limits.get) if need > 0 else None,
+            "cap_note": cap_note, "advance_rate": adv, "source_value": src_val,
+            "coverage": (amount / need) if need else 0.0, "rate": rate, "rate_note": rate_note,
+            "days_of_use": days, "cost": cost, "cost_ratio": (cost / amount) if amount else None,
+            "disb_date": eval_date() + timedelta(days=int(p.so_ngay_giai_ngan)), "on_time": on_time,
+            "tenor_ratio": ratio, "repayment_source": repay_desc, "repayment_kind": repay_kind, "repayment_date": end,
+            "risk": RISK_NOTE.get(p.nhom, ""), "documents": doc_checklist(repo, case, p.nhom, p.ma_san_pham),
+        })
+        if p.nguon_tai_san == "don_hang":
+            so = repo.rows("sales_orders", case.sme_id)
+            so = so[so.la_nguon_tai_tro_don_hang == 1]
+            margin = float((so.gia_tri_hop_dong_vnd - so.chi_phi_thuc_hien_vnd).sum()) if len(so) else None
+            row["order_margin"] = margin
+            row["loss_order"] = margin is not None and margin < 0
+        out.append(row)
+    return out
+
+
+def score(row, tm):
+    w = P("weights_urgent") if tm["urgent"] else P("weights_normal")
+    cost_score = min(1.0, max(0.0, (P("cost_score_ceiling") - (row["cost_ratio"] or 0)) / P("cost_score_ceiling")))
+    timely = 1.0 if row["on_time"] else P("late_timeliness_score")
+    r = row["tenor_ratio"]
+    tenor = 1.0 if r <= 1 else (0.5 if r <= P("tenor_penalty_ratio") else 0.0)
+    cov = min(1.0, row["coverage"])
+    s = 100 * (w["coverage"] * cov + w["cost"] * cost_score + w["timeliness"] * timely + w["tenor"] * tenor)
+    if r > P("tenor_penalty_ratio"):
+        s -= P("tenor_penalty_points")
+    return round(s, 1), {"coverage": cov, "cost": cost_score, "timeliness": timely, "tenor": tenor,
+                         "weights": "khẩn cấp" if tm["urgent"] else "bình thường"}
+
+
+def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
+    """Non-credit actions, sized by re-running the forecast with the cash item moved (no new money)."""
+    need = pos["need"]
+    opts = []
+    if need <= 0:
+        return opts
+    first = pos["first_below_buffer_week"] or 1
+    low = pos["min_week"]
+    ext = P("supplier_extension_days")
+    # 1) supplier extension for bills due inside the shortage window
+    moves, names = [], []
+    for it in analysis["payables"]["items"]:
+        d = _date(it["han"])
+        if d is None or d < eval_date():
+            continue
+        wk = week_of(d)
+        if first <= wk <= low:
+            moves.append({"direction": "outflow", "amount": it["con_lai"], "from_week": wk,
+                          "to_week": week_of(d + timedelta(days=ext)), "label": f"Giãn {it['id']}"})
+            names.append(f"{it['ncc']} ({it['id']}, hạn {d:%d/%m/%Y}, {num(it['con_lai'])} VND)")
+    if moves:
+        new = cash_position(case, fc_rows, {"moves": moves})
+        relief = max(0.0, min(need, new["min_balance"] - pos["min_balance"]))
+        if relief > 0:
+            opts.append({"code": "NC-SUPPLIER", "type": "non_credit", "eligible": True,
+                         "name": f"Đàm phán giãn thanh toán nhà cung cấp thêm {ext} ngày",
+                         "group_label": "Điều khoản nhà cung cấp", "amount": relief, "coverage": relief / need,
+                         "cost": 0.0, "certainty": "Phụ thuộc nhà cung cấp đồng ý; có thể mất chiết khấu thanh toán sớm",
+                         "detail": "Hóa đơn trong cửa sổ thiếu hụt: " + "; ".join(names),
+                         "remaining_need_after": max(0.0, need - relief), "moves": moves})
+    # 2) collect overdue receivables / ask the largest buyer to pay early
+    ar_items = analysis["receivables"]["items"]
+    overdue = [i for i in ar_items if i["trang_thai"] == "qua_han"]
+    if overdue:
+        amt = sum(i["con_lai"] for i in overdue)
+        opts.append({"code": "NC-COLLECT", "type": "non_credit", "eligible": True,
+                     "name": "Thu hồi phải thu quá hạn", "group_label": "Thu nợ",
+                     "amount": min(amt, need), "coverage": min(amt, need) / need, "cost": 0.0,
+                     "certainty": "Thấp-trung bình: khoản đã quá hạn; không cộng vào nhu cầu cho đến khi khách xác nhận ngày trả",
+                     "detail": f"{len(overdue)} hóa đơn quá hạn, tổng {num(amt)} VND",
+                     "remaining_need_after": max(0.0, need - amt)})
+    nb = tm["needed_by"]
+    later = sorted([i for i in ar_items if i["trang_thai"] != "qua_han" and _date(i["du_kien"]) and nb and _date(i["du_kien"]) > nb],
+                   key=lambda i: -i["con_lai"])
+    if later and nb:
+        it = later[0]
+        d = _date(it["du_kien"])
+        mv = [{"direction": "inflow", "amount": it["con_lai"], "from_week": week_of(d), "to_week": week_of(nb),
+               "label": f"Thu sớm {it['id']}"}]
+        if 1 <= week_of(d) <= P("horizon_weeks"):
+            new = cash_position(case, fc_rows, {"moves": mv})
+            relief = max(0.0, min(need, new["min_balance"] - pos["min_balance"]))
+            if relief > 0:
+                opts.append({"code": "NC-EARLYPAY", "type": "non_credit", "eligible": True,
+                             "name": f"Đề nghị {it['khach']} thanh toán sớm", "group_label": "Thu nợ sớm",
+                             "amount": relief, "coverage": relief / need, "cost": 0.0,
+                             "certainty": "Thấp: người mua lớn hiếm khi trả trước hạn nếu không có chiết khấu",
+                             "detail": f"Hóa đơn {it['id']} {num(it['con_lai'])} VND, hạn {d:%d/%m/%Y}",
+                             "remaining_need_after": max(0.0, need - relief), "moves": mv})
+    # 3) owner funds / smaller scope - always listed, amount unknown
+    opts.append({"code": "NC-OWNER", "type": "non_credit", "eligible": True, "name": "Vốn chủ sở hữu hoặc giảm quy mô mua hàng",
+                 "group_label": "Vốn chủ / quy mô", "amount": None, "coverage": None, "cost": 0.0,
+                 "certainty": "Phụ thuộc khả năng của chủ doanh nghiệp; cần RM hỏi trực tiếp",
+                 "detail": "Dùng để bù phần nhu cầu mà kênh tài trợ không phủ hết"})
+    return opts

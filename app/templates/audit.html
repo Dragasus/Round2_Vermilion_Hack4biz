@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Nhật ký kiểm toán{% endblock %}
+{% block body %}
+<h1>Nhật ký kiểm toán {% if case %}· {{ alias(case) }}{% endif %}</h1>
+<p class="muted">Đã che thông tin định danh. Ghi lại: đồng ý dữ liệu, kịch bản what-if, mỗi lần gọi AI (mô hình, mã băm prompt, kết quả kiểm tra) và quyết định của RM.</p>
+<table class="tbl small">
+  <tr><th>Thời điểm</th><th>Sự kiện</th><th>Hồ sơ</th><th>Chi tiết</th></tr>
+  {% for x in rows %}<tr><td>{{ x.ts }}</td><td>{{ x.event }}</td><td>{{ x.case }}</td><td><code>{{ x.details|tojson }}</code></td></tr>{% else %}<tr><td colspan="4" class="muted">Chưa có sự kiện.</td></tr>{% endfor %}
+</table>
+{% endblock %}
