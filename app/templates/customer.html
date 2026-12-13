@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Tình hình tiền của doanh nghiệp{% endblock %}
 {% block bodyclass %} class="custpage"{% endblock %}
-{% block header %}<header class="top"><div class="strip thin"></div><div class="navbar"><div class="wrap">{{ brand(false, "Tư vấn vốn lưu động") }}<span class="muted upd">Cập nhật ngày {{ ts|d }}</span></div></div></header>{% endblock %}
+{% block header %}<header class="top"><div class="strip hbar"><div class="wrap">
+    {{ brand(false, "Tư vấn vốn lưu động") }}
+    <div class="tools">
+      <span class="mode"><i></i><span>Cập nhật ngày {{ ts|d }}</span></span>
+    </div>
+</div></div></header>{% endblock %}
 {% block crumb %}{% endblock %}
 {% block buddy %}{{ guide(page) }}{% endblock %}
 {% block body %}{% include "_customer_body.html" %}{% endblock %}

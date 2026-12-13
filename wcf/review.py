@@ -8,7 +8,7 @@ import json
 from collections import Counter
 from functools import lru_cache
 
-from . import audit
+from . import audit, insight
 from .agent import guard
 from .agent.context import build_context
 from .customer import customer_page, page_text
@@ -29,20 +29,91 @@ def options():
             "reason": {x["code"]: x["label"] for x in o["reasons"]}, "step": {x["code"]: x["label"] for x in o["next_steps"]}}
 
 
-def submit(result, case, status, reason="", next_step="", note="", actor="RM-demo"):
-    """Record a decision. Raises ReviewError when it is incomplete or the customer page is unsafe."""
+# What the RM may rewrite on the customer page before approving. Figures in the new text must still trace to the engine (guard).
+EDITABLE = {"situation": "Tình hình của khách", "explain": "Giải thích đề xuất", "rm_note": "Lời nhắn của chuyên viên"}
+
+
+def originals(page):
+    return {"situation": page.get("situation") or "", "explain": page.get("advice_sub") or page.get("reason") or "", "rm_note": page.get("rm_note") or ""}
+
+
+def apply_edits(page, draft):
+    """The customer page with the RM's saved edits, and a record of which parts the RM wrote."""
+    edits = (draft or {}).get("edits") or {}
+    if not edits:
+        return page
+    page = dict(page)
+    if "situation" in edits:
+        page["situation"] = edits["situation"]
+    if "explain" in edits:
+        page["advice_sub" if page.get("advice_sub") or page.get("tone") == "vay" else "reason"] = edits["explain"]
+    if "rm_note" in edits:
+        page["rm_note"] = edits["rm_note"]
+    page["edited"] = {"fields": sorted(edits), "by": draft.get("by"), "ts": draft.get("ts")}
+    return page
+
+
+def draft_page(result, ctx=None):
+    """The page the RM is reviewing: the system's draft plus any saved edits."""
+    return apply_edits(customer_page(result, ctx), audit.get_draft(result["sme_id"]))
+
+
+def save_draft(result, case, fields, reason="", actor="RM-demo"):
+    """Save the RM's edits as a draft. Unchanged fields are dropped; a change needs a reason; the edited page must pass the guard."""
+    ctx = build_context(result)
+    base = customer_page(result, ctx)
+    orig = originals(base)
+    edits = {}
+    for k in EDITABLE:
+        if k not in (fields or {}):
+            continue  # a field the caller did not send stays as drafted
+        v = " ".join(str(fields[k] or "").split())[:600]
+        if v != " ".join(orig[k].split()):
+            edits[k] = v
+    if not edits:
+        audit.clear_draft(result["sme_id"])
+        return None
+    reason = " ".join(str(reason or "").split())[:300]
+    if not reason:
+        raise ReviewError(["Ghi lý do sửa để lưu vào nhật ký"])
+    if "situation" in edits and not edits["situation"]:
+        raise ReviewError(["Không để trống phần tình hình của khách"])
+    page = apply_edits(base, {"edits": edits})
+    issues = guard.check(page_text(page), ctx, case)["issues"]
+    if issues:
+        raise ReviewError(["Nội dung sửa chưa qua kiểm tra: " + x for x in issues])
+    return audit.save_draft(result["sme_id"], {"edits": edits, "original": {k: orig[k] for k in edits}, "reason": reason, "by": actor,
+                                               "basis": {"decision": result["recommendation"]["decision"], "need": result["forecast"]["need"]}})
+
+
+def blockers(result):
+    """Data-quality checks that found a contradiction. Policy: approval needs the RM to confirm each was verified with the
+    customer and to say how in the note; a warning (to verify) does not block, it shows in the pre-approval checklist."""
+    return [c["title"] for c in insight.quality(result)["checks"] if c["status"] == "bad"]
+
+
+def submit(result, case, status, reason="", next_step="", note="", actor="RM-demo", ack=False):
+    """Record a decision. Raises ReviewError when it is incomplete, a data contradiction is not confirmed, or the customer page is unsafe."""
     rec, o = result["recommendation"], options()
     note = str(note or "").strip()[:500]
     snap = {"decision": rec["decision"], "label": rec["label"], "product": rec["codes"], "need": result["forecast"]["need"],
             "factual_deficit": result["forecast"]["factual_deficit"], "scenario": result["scenario"]}
     if status == "approved":
+        block = blockers(result)
+        if block and not (ack and note):
+            issues = [f"Hồ sơ còn {len(block)} mâu thuẫn dữ liệu: {'; '.join(block).lower()}. Xác nhận đã xác minh với khách và ghi vào ô ghi chú đã xác minh gì trước khi duyệt"]
+            audit.log("rm_review_blocked", result["sme_id"], {"issues": issues, "blockers": block})
+            raise ReviewError(issues)
         ctx = build_context(result)
-        page = customer_page(result, ctx)
+        draft = audit.get_draft(result["sme_id"])
+        page = apply_edits(customer_page(result, ctx), draft)
         issues = guard.check(page_text(page), ctx, case)["issues"]
         if issues:
             audit.log("rm_review_blocked", result["sme_id"], {"issues": issues})
             raise ReviewError(issues)
-        return audit.record_review(result["sme_id"], {"status": "approved", "note": note, "by": actor, "snapshot": snap, "page": page})
+        edits = {k: draft[k] for k in ("edits", "original", "reason", "by", "ts")} if draft and draft.get("edits") else None
+        return audit.record_review(result["sme_id"], {"status": "approved", "note": note, "by": actor, "snapshot": snap, "page": page, "edits": edits,
+                                                      "blockers_confirmed": block or None})
     if status != "flagged":
         raise ReviewError(["Chọn Duyệt hoặc Không duyệt"])
     issues = []

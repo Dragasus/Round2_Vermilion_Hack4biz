@@ -1,26 +1,47 @@
 {% extends "base.html" %}
-{# The analyst's customer profile: who the customer is, how the business and its credit look, who it deals with,
-   what is verified and what is missing. Every figure is the engine's own; hover one to see its source column or formula. #}
+{# Tab "Hồ sơ & dữ liệu": what is missing or conflicting first, then the key figures, who the customer is, the business,
+   credit and counterparties, then documents and sources. Every figure is the engine's own; hover one to see its source. #}
+{% block bodyclass %} class="wb cw-page"{% endblock %}
 {% block title %}Hồ sơ khách hàng, {{ r.case_alias }}{% endblock %}
 {% block body %}
 {% set an = r.analysis %}{% set pr = an.profile %}{% set fin = an.financing %}{% set pos = r.forecast %}{% set cx = an.cross_check %}{% set stage = p.stage %}
 {% include "_casehead.html" %}
 {% set hl = {} %}{% for h in v.health %}{% set _ = hl.update({h.label: h}) %}{% endfor %}
 {% set u = hl.get('Hạn mức ngân hàng đã dùng') %}{% set cov = hl.get('Lợi nhuận so với lãi vay') %}{% set gm = hl.get('Lãi gộp so với chi phí vận hành') %}{% set conc = hl.get('Khách nợ nhiều nhất chiếm') %}
-{% set file = v.milestones|selectattr('kind','equalto','file')|first %}{% set stg = p.stage %}
+{% set file = v.milestones|selectattr('kind','equalto','file')|first %}{% set stg = p.stage %}{% set q = v.insight.quality %}
+{% set exc = q.checks|rejectattr('status','equalto','ok')|list %}{% set okc = q.checks|selectattr('status','equalto','ok')|list %}
 {% set cic_bad = fin.cic >= 3 %}{% set cic_warn = fin.cic == 2 or fin.qua_han %}
 
 
 
-<div class="wb-grid">
-<div class="wb-main">
+<div class="cw">
+  <nav class="subnav" aria-label="Trong trang hồ sơ">
+    <a href="#quality">Cần xác minh</a><a href="#kpi">Chỉ số chính</a><a href="#identity">Định danh</a><a href="#business">Kinh doanh</a>
+    <a href="#credit">Tín dụng</a><a href="#parties">Các bên liên quan</a><a href="#docs">Giấy tờ và nguồn</a>
+  </nav>
 
-  <section class="pn" id="summary" aria-labelledby="h-sum">
-    <header><h2 id="h-sum">Tóm tắt thẩm định</h2><span class="meta">Hệ thống tính từ dữ liệu, RM kiểm tra lại</span></header>
-    <p class="verdict t-{{ v.answer.tone }}"><b>{{ v.answer.head }}.</b> {{ v.answer.sub }}</p>
-    {% if p.drivers %}<table class="dt drv"><thead><tr><th>Nguyên nhân thiếu vốn</th><th>Căn cứ</th></tr></thead><tbody>
-      {% for d in p.drivers %}<tr><td>{{ d.title }}</td><td>{{ d.evidence|soft }}</td></tr>{% endfor %}</tbody></table>{% endif %}
-    <p class="meta">Xem căn cứ chi tiết ở <a href="{{ url_for('case_page', sme_id=sme_id) }}#analyze">Phân tích</a>, <a href="{{ url_for('case_page', sme_id=sme_id) }}#forecast">Dự báo</a> và <a href="{{ url_for('case_page', sme_id=sme_id) }}#evaluate">Đánh giá phương án</a>.</p>
+  <section class="pn" id="quality" aria-labelledby="h-q">
+    <header><h2 id="h-q">Cần xác minh trước</h2><span class="meta">Kiểm tra dữ liệu chạy trước khi phân tích: {{ okc|length }}/{{ q.checks|length }} đạt</span></header>
+    {% if exc %}<ul class="qlist">{% for c in exc %}<li class="q-{{ c.status }}"><span class="st {{ 'st-bad' if c.status=='bad' else 'st-warn' }}">{{ 'Mâu thuẫn' if c.status=='bad' else 'Cần xác minh' }}</span>
+      <div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Nguồn: {{ c.src }}{% if c.codes %} · Mã kiểm tra {{ c.codes|join(', ') }}{% endif %}</small>
+      {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix"><input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="quiet">{{ c.fix.label }}</button></form>{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Dữ liệu khớp giữa các nguồn, không có điểm nào cần xác minh.</p>{% endif %}
+    {% if okc %}<details class="more"><summary>Xem {{ okc|length }} kiểm tra đã đạt</summary><ul class="qlist">{% for c in okc %}<li class="q-ok"><span class="st st-ok">Đạt</span><div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Nguồn: {{ c.src }}</small></div></li>{% endfor %}</ul></details>{% endif %}
+    {% if v.asks %}<h3>Hỏi khách <span class="cnt2">{{ v.asks|length }}</span></h3>
+    <ol class="asks">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='cao' else 'mid' }}">{{ a.text }}</li>{% endfor %}</ol>{% endif %}
+  </section>
+
+  <section class="pn" id="kpi" aria-labelledby="h-kpi">
+    <header><h2 id="h-kpi">Chỉ số chính</h2><span class="meta">Rê chuột lên số để xem nguồn</span></header>
+    <dl class="kgrid">
+      <div><dt>Doanh thu 12 tháng</dt><dd>{{ fig(facts,'revenue_12m') }}</dd><small>Theo báo cáo tháng {{ fig(facts,'revenue_mf_12m') }}</small></div>
+      <div><dt>Biên gộp, chi phí vận hành</dt><dd>{{ fig(facts,'gross_margin') }} <span class="sep">/</span> {{ fig(facts,'opex_ratio') }}</dd>{% if gm %}<small class="st {{ 'st-ok' if gm.ok else 'st-bad' }}">{{ gm.word }}</small>{% endif %}</div>
+      <div><dt>EBITDA so với lãi vay</dt><dd>{% if facts.ebitda_12m.value < 0 %}<span title="EBITDA 12 tháng âm nên tỷ lệ không có ý nghĩa">EBITDA âm</span>{% else %}{{ fig(facts,'interest_cover') }}{% endif %}</dd>{% if cov %}<small class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</small>{% endif %}</div>
+      <div><dt>Dư nợ, tổng hạn mức</dt><dd>{{ fig(facts,'debt_outstanding') }} <span class="sep">/</span> {{ fig(facts,'limit_total') }}</dd>{% if u %}<small class="st {{ 'st-ok' if u.ok else 'st-bad' }}">Đã dùng {{ u.text }}{{ '' if u.ok else ', ngưỡng 90%' }}</small>{% endif %}</div>
+      <div><dt>Nhóm nợ CIC</dt><dd>{{ fig(facts,'cic_group') }}</dd><small class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Có nợ quá hạn' if fin.qua_han else 'Không có nợ quá hạn' }}</small></div>
+      <div><dt>Dự báo 26 tuần</dt>{% if pos.factual_deficit %}<dd>Thiếu {{ fig(facts,'factual_deficit') }}</dd><small class="st st-bad">Từ {{ pos.weeks[pos.first_negative_week - 1].start|d }}</small>
+        {% elif pos.need %}<dd>Dưới mức an toàn</dd><small class="st st-warn">Cần {{ fig(facts,'need') }}</small>{% else %}<dd>Đủ tiền</dd><small class="st st-ok">Không tuần nào thiếu</small>{% endif %}</div>
+    </dl>
   </section>
 
   <section class="pn" id="identity" aria-labelledby="h-id">
@@ -129,31 +150,21 @@
         <td class="n">{{ a.book|tr }}{% if a.book != a.avail %} <span class="st st-warn" title="Số dư sổ sách khác số dư khả dụng">Lệch</span>{% endif %}</td><td class="n">{{ a.pending|tr }}</td><td class="n">{{ a.date|d }}</td></tr>{% endfor %}</tbody>
     </table></div>{% else %}<p class="empty">Chưa có sao kê tài khoản nào.</p>{% endif %}
   </section>
-</div>
 
-<aside class="wb-side" aria-label="Kiểm tra hồ sơ">
-  <section class="sd" aria-labelledby="h-st">
-    <h2 id="h-st">Tiến độ hồ sơ</h2>
-    <ol class="stp">{% for s in stg.steps %}<li class="{{ 'done' if s.done }}{{ ' bad' if s.bad }}"><b>{{ s.name }}</b>{% if s.note %}<small>{{ s.note }}</small>{% endif %}</li>{% endfor %}</ol>
-    <p class="next"><b>Việc tiếp theo.</b> {{ stg.next }}</p>
+  <section class="pn" id="docs" aria-labelledby="h-docs">
+    <header><h2 id="h-docs">Giấy tờ và nguồn dữ liệu</h2><span class="meta">Tách phần ngân hàng đã có với phần khách phải nộp</span></header>
+    <div class="cols">
+      <div><h3>Giấy tờ{% if p.docs.rows %} <span class="cnt2">{{ p.docs.have }}/{{ p.docs.rows|length }} đã có</span>{% endif %}</h3>
+      {% if not p.docs.rows %}<p class="muted">Chưa đề xuất khoản vay nên chưa lập danh sách giấy tờ.</p>
+      {% else %}<ul class="docl">{% for d in p.docs.rows if d.code != 'co_san' %}<li><span>{{ d.name }}</span><span class="st {{ 'st-bad' if d.code=='thieu' else ('st-warn' if d.code=='can_bo_sung' else 'st-na') }}">{{ d.label }}</span></li>{% endfor %}</ul>
+        {% if p.docs.have %}<details class="more"><summary>{{ p.docs.have }} giấy tờ đã có</summary><ul class="docl">{% for d in p.docs.rows if d.code == 'co_san' %}<li><span>{{ d.name }}</span><span class="st st-ok">Đã có</span></li>{% endfor %}</ul></details>{% endif %}{% endif %}</div>
+      <div><h3>Nguồn dữ liệu</h3>
+        <dl class="srcl">{% for s in p.sources.rows %}<div><dt>{{ s.name }}</dt><dd>{% if s.note %}{{ s.note }}{% else %}<span class="na">Chưa có</span>{% endif %}</dd></div>{% endfor %}</dl>
+        <h3>Chưa có trong dữ liệu</h3>
+        <ul class="miss">{% for m in p.sources.missing %}<li>{{ m }}</li>{% endfor %}</ul></div>
+    </div>
   </section>
-  <section class="sd" aria-labelledby="h-ck">
-    <h2 id="h-ck">Cần xác minh <span class="cnt2">{{ v.asks|length }}</span></h2>
-    {% if v.asks %}<ul class="vchk">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='cao' else 'mid' }}"><span class="st {{ 'st-bad' if a.level=='cao' else 'st-warn' }}">{{ 'Mức cao' if a.level=='cao' else 'Trung bình' }}</span>{{ a.text }}</li>{% endfor %}</ul>
-    {% else %}<p class="empty">Không có điểm nào cần xác minh thêm.</p>{% endif %}
-  </section>
-  <section class="sd" aria-labelledby="h-doc">
-    <h2 id="h-doc">Giấy tờ <span class="cnt2">{{ p.docs.have }}/{{ p.docs.rows|length }}</span></h2>
-    <ul class="docl">{% for d in p.docs.rows if d.code != 'co_san' %}<li><span>{{ d.name }}</span><span class="st {{ 'st-bad' if d.code=='thieu' else ('st-warn' if d.code=='can_bo_sung' else 'st-na') }}">{{ d.label }}</span></li>{% endfor %}</ul>
-    {% if p.docs.have %}<details class="more"><summary>{{ p.docs.have }} giấy tờ đã có</summary><ul class="docl">{% for d in p.docs.rows if d.code == 'co_san' %}<li><span>{{ d.name }}</span><span class="st st-ok">Đã có</span></li>{% endfor %}</ul></details>{% endif %}
-  </section>
-  <section class="sd" aria-labelledby="h-src">
-    <h2 id="h-src">Nguồn dữ liệu</h2>
-    <dl class="srcl">{% for s in p.sources.rows %}<div><dt>{{ s.name }}</dt><dd>{% if s.note %}{{ s.note }}{% else %}<span class="na">Chưa có</span>{% endif %}</dd></div>{% endfor %}</dl>
-    <h3>Chưa có trong dữ liệu</h3>
-    <ul class="miss">{% for m in p.sources.missing %}<li>{{ m }}</li>{% endfor %}</ul>
-  </section>
-</aside>
 </div>
+{% include "_decision.html" %}
 {% endblock %}
 {% block buddy %}{% call buddy(r.sme_id, r.case_alias) %}{% if r.analysis.negotiation %}<button type="button" data-tasks="negotiation">Cách nói với nhà cung cấp</button>{% endif %}{% endcall %}{% endblock %}

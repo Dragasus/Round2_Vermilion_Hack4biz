@@ -33,8 +33,64 @@ def ceil_to(x, step):
 
 
 def safety_buffer(case):
+    override = case.get("buffer_override") if hasattr(case, "get") else None
+    if override is not None and override == override:
+        return int(override)
     raw = P("buffer_opex_days") / 30 * float(case.chi_phi_van_hanh_thang_vnd)
     return int(round(max(raw, P("buffer_floor_vnd")), -3))
+
+
+STRESS_LIMITS = {"delay_days": (0, 30), "revenue_drop": (0, 0.4), "buffer": (0, 500_000_000)}
+
+
+def clean_stress(raw):
+    """Sensitivity inputs the RM moves with sliders. Unknown keys and out-of-range values are dropped or clipped."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {}
+    for k, (lo, hi) in STRESS_LIMITS.items():
+        v = raw.get(k)
+        if isinstance(v, bool) or v is None or v == "":
+            continue
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(v):
+            continue
+        v = min(hi, max(lo, v))
+        if k == "delay_days":
+            v = int(round(v))
+        elif k == "buffer":
+            v = int(round(v, -6))
+        if v or k == "buffer":
+            out[k] = v
+    return out
+
+
+def stress_forecast(fc_rows, stress):
+    """Re-run the weekly table under the RM's assumptions, from the same rows (nothing invented):
+    - delay_days: every expected receipt arrives d days later; the share of a week that slips past
+      week 26 leaves the horizon (it is not counted as collected).
+    - revenue_drop: every expected receipt is cut by x%; costs are kept, the cautious reading
+      (cost of goods would partly fall with sales, which the data does not split out).
+    Outflows, opening balance and open bills are unchanged."""
+    stress = stress or {}
+    d, x = stress.get("delay_days", 0), stress.get("revenue_drop", 0)
+    if not d and not x:
+        return fc_rows
+    fc = fc_rows.sort_values("tuan").copy()
+    thu = [float(v) * (1 - x) for v in fc.thu_ky_vong_vnd]
+    if d:
+        whole, part = divmod(d, 7)
+        frac = part / 7
+        moved = [0.0] * len(thu)
+        for i, v in enumerate(thu):
+            for j, share in ((i + whole, 1 - frac), (i + whole + 1, frac)):
+                if share and j < len(thu):
+                    moved[j] += v * share
+        thu = moved
+    fc["thu_ky_vong_vnd"] = thu
+    return fc
 
 
 def apply_scenario(weeks, scenario):

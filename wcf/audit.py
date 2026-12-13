@@ -90,7 +90,7 @@ def record_review(sme_id, review):
             s["flags"].append({k: v for k, v in review.items() if k != "status"})
         s["review"] = review
         _save(st)
-    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note") if review.get(k)})
+    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed") if review.get(k)})
     return review
 
 
@@ -98,10 +98,40 @@ def all_flags():
     return [(sid, f) for sid, s in _load().items() for f in s.get("flags") or []]
 
 
-def reset_review(sme_id, reason):
-    """New numbers withdraw an approval. A flag stays open until the RM decides again."""
+def get_draft(sme_id):
+    return get_state(sme_id).get("draft")
+
+
+def save_draft(sme_id, draft):
+    """The RM's edits to the customer text before deciding: original, edited text, reason, who and when."""
+    draft = {**draft, "ts": _now()}
     with _lock:
         st = _load()
+        s = st.setdefault(sme_id, {"consent": None, "review": None})
+        s["draft"] = draft
+        _save(st)
+    log("rm_draft_saved", sme_id, {"fields": sorted(draft.get("edits") or {}), "reason": draft.get("reason"), "by": draft.get("by")})
+    return draft
+
+
+def clear_draft(sme_id):
+    with _lock:
+        st = _load()
+        s = st.get(sme_id) or {}
+        had = s.pop("draft", None)
+        _save(st)
+    if had:
+        log("rm_draft_cleared", sme_id, {})
+
+
+def reset_review(sme_id, reason):
+    """New numbers withdraw an approval. A flag stays open until the RM decides again. A saved draft is kept but marked."""
+    with _lock:
+        st = _load()
+        d = (st.get(sme_id) or {}).get("draft")
+        if d:
+            d["changed"] = reason
+            _save(st)
         rv = (st.get(sme_id) or {}).get("review")
         if not rv:
             return  # nothing had been decided, nothing to log

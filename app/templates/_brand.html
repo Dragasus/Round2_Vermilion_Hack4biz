@@ -10,7 +10,7 @@
 {% if sparkle %}<path class="spark" d="M63 7q1.5 6.5 8 8-6.5 1.5-8 8-1.5-6.5-8-8 6.5-1.5 8-8z" fill="#00b74f"/>{% endif %}
 </svg>{% endmacro %}
 
-{% macro brand(link=true, title="Trợ lý vốn lưu động") %}{% if link %}<a class="brand" href="{{ url_for('index') }}">{% else %}<span class="brand">{% endif %}{{ face("logo", false) }}<span><b>{{ title }}</b><small>Đội VERMILION, HACK4BIZ</small></span>{% if link %}</a>{% else %}</span>{% endif %}{% endmacro %}
+{% macro brand(link=true, title="Trợ lý vốn lưu động") %}{% if link %}<a class="brand" href="{{ url_for('index') }}">{% else %}<span class="brand">{% endif %}{{ face("logo", false) }}<span><b>{{ title }}</b><small>VERMILION</small></span>{% if link %}</a>{% else %}</span>{% endif %}{% endmacro %}
 
 {% macro spark() %}<svg class="sp" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2q1.3 6.7 8 8-6.7 1.3-8 8-1.3-6.7-8-8 6.7-1.3 8-8zM19 13q.6 2.9 3.5 3.5-2.9.6-3.5 3.5-.6-2.9-3.5-3.5 2.9-.6 3.5-3.5z" fill="currentColor"/></svg>{% endmacro %}
 

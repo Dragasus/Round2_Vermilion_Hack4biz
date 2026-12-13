@@ -5,32 +5,14 @@
 {% set urgent = radar.summary|selectattr('group','equalto','goi_ngay')|first %}
 {% set ind_name = (industries|selectattr(0,'equalto',industry)|first or [none, none])[1] %}
 {% set scope_txt = (' ngành ' ~ ind_name|lower if ind_name else '') ~ (' thuộc ngành trọng tâm' if seg=='focus' else '') %}
+
+
+
 <header class="wb-page"><div><h1>Danh mục khách hàng</h1>
-  <p>{{ radar.total }} khách doanh nghiệp tại VPBank{{ scope_txt }}, dữ liệu chốt ngày {{ as_of()|d }}. Tìm một khách bằng mã, hoặc lọc danh mục rồi xem ai cần gọi trước.</p></div></header>
+  <p>{{ radar.total }} khách doanh nghiệp tại VPBank{{ scope_txt }}, dữ liệu chốt ngày {{ as_of()|d }}. Khách cần gọi xếp trước, thống kê và tìm kiếm ở dưới.</p></div>
+  <details class="demo-menu"><summary class="btn quiet">Hồ sơ mẫu (demo)</summary><ul>{% for c in demo %}<li><a href="{{ url_for('case_page', sme_id=c.id) }}">{{ alias(c.id) }}<small>{{ c.title }}</small></a></li>{% endfor %}</ul></details></header>
 
-<section class="pn finder" id="search"><header><h2>Tìm và lọc khách hàng</h2></header>
-  <form class="findbar" method="get" action="{{ url_for('index') }}">
-    <label class="q"><span>Mã khách</span><input name="q" value="{{ q }}" placeholder="Ví dụ SME1091, hoặc tên ngành" autocomplete="off"></label>
-    <label><span>Nhóm ngành</span><select name="seg"><option value="">Mọi nhóm ngành</option><option value="focus" {% if seg=='focus' %}selected{% endif %}>Ngành trọng tâm</option></select></label>
-    <label><span>Ngành</span><select name="industry"><option value="">Mọi ngành</option>{% for c, n in industries %}<option value="{{ c }}" {% if industry==c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
-    <label><span>Tình trạng</span><select name="group"><option value="">Mọi tình trạng</option>{% for s in radar.summary %}<option value="{{ s.group }}" {% if group==s.group %}selected{% endif %}>{{ names[s.group] }}</option>{% endfor %}</select></label>
-    <button class="primary">Tìm và lọc</button>
-    {% if q or seg or industry or group %}<a class="reset" href="{{ url_for('index') }}">Bỏ lọc</a>{% endif %}
-  </form>
-  <p class="samples"><span>Hồ sơ mẫu:</span>{% for c in demo %}<a href="{{ url_for('case_page', sme_id=c.id) }}" title="{{ c.note }}">{{ alias(c.id) }} <small>{{ c.title }}</small></a>{% endfor %}</p>
-  {% if rows is not none %}
-  <h3>{{ rows|length }} hồ sơ khớp "{{ q }}"{% if rows|length == 60 %}, hiện 60 hồ sơ đầu{% endif %}</h3>
-  <div class="results"><table class="dt cards-sm">
-    <thead><tr><th>Hồ sơ</th><th>Loại hình</th><th>Ngành</th><th>Phạm vi tư vấn</th></tr></thead>
-    <tbody>{% for r in rows %}
-    <tr><td data-l="Hồ sơ"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ alias(r.sme_id) }}</a></td><td data-l="Loại hình">{{ r.loai_hinh }}</td><td data-l="Ngành">{{ r.nganh }}</td><td data-l="Phạm vi">{{ 'Chỉ sản phẩm VPBank' if r.pham_vi_tu_van=='chi_vpbank' else 'Mọi ngân hàng' }}</td></tr>
-    {% else %}<tr><td colspan="4" class="muted">Không tìm thấy hồ sơ nào. Thử mã dạng SME0123 hoặc tên ngành.</td></tr>{% endfor %}</tbody>
-  </table></div>
-  <p class="meta">Doanh thu và nhóm nợ CIC chỉ hiện sau khi ghi nhận đồng ý của khách.</p>
-  {% endif %}
-</section>
-
-<section class="pn" id="status"><header><h2>Tình trạng danh mục</h2><span class="meta">Theo dự báo số dư 26 tuần của từng khách</span></header>
+<section class="pn st-row" id="status"><header><h2>Tình trạng danh mục</h2><span class="meta">Theo dự báo số dư 26 tuần của từng khách</span></header>
   <p class="lead"><b>{{ radar.with_need }} trong {{ radar.total }} khách</b> sẽ thiếu tiền trong 26 tuần tới, tổng nhu cầu <b>{{ radar.need|vnd }}</b>.{% if urgent.count %} {{ urgent.count }} khách xuống dưới mức an toàn ngay trong 2 tuần tới.{% endif %}</p>
   {% set live = radar.summary|selectattr('count')|list %}
   <div class="mix" role="img" aria-label="{% for s in live %}{{ names[s.group] }} {{ s.count }} khách{{ ', ' if not loop.last }}{% endfor %}">{% for s in live %}<i class="w-{{ s.group }}" style="width:{{ (s.count / radar.total * 100)|round(2) }}%" title="{{ names[s.group] }}: {{ s.count }} khách"></i>{% endfor %}</div>
@@ -38,8 +20,8 @@
     <li><a class="{{ 'on' if group==s.group }}" href="{{ link('' if group==s.group else s.group, false) }}" aria-current="{{ 'true' if group==s.group else 'false' }}">
       <span class="sk"><i class="w-{{ s.group }}"></i>{{ names[s.group] }}</span><b>{{ s.count }} <small>khách</small></b>
       <span class="v">{{ 'cần ' ~ s.need|vnd if s.need else 'không cần thêm vốn' }}</span><span class="h">{{ s.hint }}</span></a></li>{% endfor %}</ul>
-  <h3>Tuần bắt đầu thiếu tiền{% if group %}, nhóm {{ names[group]|lower }}{% endif %}</h3>
-  {{ starts|safe }}
+  <details class="more"><summary>Radar nhu cầu vốn 26 tuần: tuần bắt đầu thiếu tiền{% if group %}, nhóm {{ names[group]|lower }}{% endif %}</summary>
+  {{ starts|safe }}</details>
 </section>
 
 <section class="pn" id="calls"><header><h2>{{ 'Hôm nay gọi ' ~ [urgent.count, 10]|min ~ ' khách này trước' if urgent.count and not group and not show_all else (names[group] ~ ': ' ~ radar.matched ~ ' khách' if group else 'Khách cần gọi') }}</h2>
@@ -55,5 +37,26 @@
   </table>
   {% if radar.matched > radar.rows|length %}<p class="more"><a href="{{ link(group, true) }}">Xem tất cả {{ radar.matched }} khách</a></p>{% endif %}
   <p class="meta">Chỉ dùng dữ liệu tài khoản tại VPBank. Chưa tra CIC, chưa chọn sản phẩm khi khách chưa đồng ý.</p>
+</section>
+
+<section class="pn finder" id="search"><header><h2>Tìm và lọc khách hàng</h2></header>
+  <form class="findbar" method="get" action="{{ url_for('index') }}">
+    <label class="q"><span>Mã khách</span><input name="q" value="{{ q }}" placeholder="Ví dụ SME1091, hoặc tên ngành" autocomplete="off"></label>
+    <label><span>Nhóm ngành</span><select name="seg"><option value="">Mọi nhóm ngành</option><option value="focus" {% if seg=='focus' %}selected{% endif %}>Ngành trọng tâm</option></select></label>
+    <label><span>Ngành</span><select name="industry"><option value="">Mọi ngành</option>{% for c, n in industries %}<option value="{{ c }}" {% if industry==c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+    <label><span>Tình trạng</span><select name="group"><option value="">Mọi tình trạng</option>{% for s in radar.summary %}<option value="{{ s.group }}" {% if group==s.group %}selected{% endif %}>{{ names[s.group] }}</option>{% endfor %}</select></label>
+    <button class="primary">Tìm và lọc</button>
+    {% if q or seg or industry or group %}<a class="reset" href="{{ url_for('index') }}">Bỏ lọc</a>{% endif %}
+  </form>
+  {% if rows is not none %}
+  <h3>{{ rows|length }} hồ sơ khớp "{{ q }}"{% if rows|length == 60 %}, hiện 60 hồ sơ đầu{% endif %}</h3>
+  <div class="results"><table class="dt cards-sm">
+    <thead><tr><th>Hồ sơ</th><th>Loại hình</th><th>Ngành</th><th>Phạm vi tư vấn</th></tr></thead>
+    <tbody>{% for r in rows %}
+    <tr><td data-l="Hồ sơ"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ alias(r.sme_id) }}</a></td><td data-l="Loại hình">{{ r.loai_hinh }}</td><td data-l="Ngành">{{ r.nganh }}</td><td data-l="Phạm vi">{{ 'Chỉ sản phẩm VPBank' if r.pham_vi_tu_van=='chi_vpbank' else 'Mọi ngân hàng' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Không tìm thấy hồ sơ nào. Thử mã dạng SME0123 hoặc tên ngành.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="meta">Doanh thu và nhóm nợ CIC chỉ hiện sau khi ghi nhận đồng ý của khách.</p>
+  {% endif %}
 </section>
 {% endblock %}

@@ -40,7 +40,7 @@ def test_search_results_hide_financials_before_consent(client):
 @pytest.mark.parametrize("sme", ["SME0009", "SME1091", "SME0007", "SME1319"])
 def test_case_pages_render(agreed, sme):
     html = agreed.get(f"/case/{sme}").get_data(as_text=True)
-    assert "href=\"#recommend\">Khuyến nghị</a>" in html and "None" not in html and "Undefined" not in html
+    assert "href=\"#advisory\">Tư vấn &amp; duyệt</a>" in html and "None" not in html and "Undefined" not in html
 
 
 def test_changed_numbers_withdraw_the_approval(agreed):
@@ -86,7 +86,7 @@ def test_flag_survives_new_numbers_and_closes_on_the_next_decision(agreed):
 @pytest.mark.parametrize("sme", ["SME0009", "SME1091", "SME0007", "SME1319"])
 def test_customer_page_is_plain_and_anonymous_to_internal_codes(agreed, sme):
     import re
-    agreed.post(f"/api/cases/{sme}/review", json={"status": "approved", "note": "ghi chú nội bộ"})
+    agreed.post(f"/api/cases/{sme}/review", json={"status": "approved", "note": "ghi chú nội bộ", "ack_blockers": True})
     html = agreed.get(f"/khach/{sme}").get_data(as_text=True)
     text = re.sub(r"<[^>]+>", " ", html)
     assert "Đề xuất" in text and "không phải quyết định cấp tín dụng" in text
@@ -170,15 +170,15 @@ def test_assistant_lives_in_the_corner(agreed):
     html = agreed.get("/case/SME0009").get_data(as_text=True)
     corner = html.split('id="buddy"')[1]
     assert 'href="#ai"' not in html and 'id="aiout" data-case="SME0009"' in corner and 'data-tasks="rm_brief"' in corner
-    assert 'aria-controls="bpanel"' in corner and "data-open-ai" in html
+    assert 'aria-controls="bpanel"' in corner and 'class="bbtn"' in corner  # the mascot is the one way in
     home = agreed.get("/").get_data(as_text=True)
     assert 'id="buddy"' in home and 'id="aiout"' not in home  # no case open: the assistant says how to start
 
 
 def test_case_opens_on_one_summary(agreed):
     html = agreed.get("/case/SME0009").get_data(as_text=True)
-    assert html.count("data-panel") == 5 and html.count("sheet show") == 1 and 'id="overview" class="sheet show"' in html
-    first = re.sub(r"<[^>]+>", " ", html.split('id="overview"')[1].split("<!-- 1. ANALYZE -->")[0])
+    assert html.count("data-panel") == 3 and html.count("sheet show") == 1 and 'id="overview" class="sheet show"' in html
+    first = re.sub(r"<[^>]+>", " ", html.split('id="overview"')[1].split("<!-- 2. PHƯƠNG ÁN")[0])
     assert "5,31 tỷ" in first and not re.search(r"\bP-[A-Z]|\b(AP|AR)-SME", first)  # names on the first screen, codes only in the details
 
 
@@ -261,17 +261,18 @@ def test_decision_from_profile_returns_to_profile(agreed):
 
 
 def test_case_screens_share_one_header(agreed):
-    """Every screen of a case shows the same header and tab row; the RM/customer switch lives only in the top strip."""
-    for url, current in (("/case/SME0009/profile", "Hồ sơ khách hàng"), ("/case/SME0009", "Tóm tắt"), ("/audit?case=SME0009", "Nhật ký")):
+    """Every screen of a case shows the same one-row header and four tabs; the RM/customer switch lives only in the top strip.
+    The seven key figures sit in the Customer data tab, not above every screen."""
+    for url, current in (("/case/SME0009/profile", "Hồ sơ &amp; dữ liệu"), ("/case/SME0009", "Tổng quan"), ("/audit?case=SME0009", "Tư vấn &amp; duyệt")):
         html = agreed.get(url).get_data(as_text=True)
         tabs = html.split('class="wb-nav"')[1].split("</nav>")[0]
-        assert html.count('class="wb-case"') == 1 and html.count('class="wb-kpi"') == 1, url
+        assert html.count('class="wb-case"') == 1 and 'class="wb-kpi"' not in html and tabs.count("<a ") == 4, url
         assert "Bản cho khách hàng" not in tabs and re.search(rf'aria-current="[a-z]+"[^>]*>{current}</a>|class="on" aria-current="true">{current}</a>', tabs), url
     assert 'class="wb-case"' not in agreed.get("/audit?case=SME0001").get_data(as_text=True)  # no consent, no figures in the header
 
 
 def test_preview_is_the_owner_page_plus_the_rm_decision(agreed):
-    """The RM previews exactly what the owner gets; only the top strip carries the RM's switch and decision."""
+    """The RM previews exactly what the owner gets, in the RM frame: the strip switch and the decision in the bottom bar."""
     html = agreed.get("/case/SME0009/customer").get_data(as_text=True)
     assert 'class="wb-kpi"' not in html and 'class="menu"' not in html and 'class="wb-case"' not in html
     assert 'name="status" value="approved"' in html and 'id="c-top"' in html and 'class="c-sum"' in html

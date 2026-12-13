@@ -24,7 +24,7 @@ from wcf.agent.llm import settings as llm_settings  # noqa: E402
 from wcf.agent.prompts import DISCLAIMER  # noqa: E402
 from wcf.customer import customer_page, guide_items, page_text  # noqa: E402
 from wcf.data import repo  # noqa: E402
-from wcf.forecast import week_dates, week_of  # noqa: E402
+from wcf.forecast import STRESS_LIMITS, clean_stress, week_dates, week_of  # noqa: E402
 from wcf.params import P, eval_date  # noqa: E402
 from wcf.pipeline import parse_as_of, run_case  # noqa: E402
 from wcf.privacy import alias, mask_tax  # noqa: E402
@@ -177,7 +177,7 @@ def index():
 
 def _what_changed(sme_id, res):
     """Before / after line when the RM applied a what-if or the customer's constraints."""
-    if not (res["scenario"].get("moves") or res["prefs"]):
+    if not (res["scenario"].get("moves") or res["prefs"] or res["scenario"].get("stress")):
         return None
     base = result_for(sme_id, {k: v for k, v in res["scenario"].items() if k == "as_of"})
 
@@ -190,14 +190,41 @@ def _what_changed(sme_id, res):
     return {"before": short(base), "after": short(res)}
 
 
-def render_case(sme_id, error=None, draft=None, status=200, notice=None):
+def _mil(v):
+    """The buffer slider moves in whole millions: the case's own buffer, rounded the same way, counts as unchanged."""
+    return int(round(v / 1e6)) * 1_000_000
+
+
+def _stress_default(res):
+    """Slider start values: the saved assumption, else none, with the case's own safety buffer."""
+    st = res["scenario"].get("stress") or {}
+    return {"delay_days": st.get("delay_days", 0), "revenue_drop": st.get("revenue_drop", 0), "buffer": st.get("buffer", _mil(res["forecast"]["buffer"]))}
+
+
+def _sens(sme_id, res):
+    """Scenario panel content: the saved base against the saved stress (equal when no stress is saved)."""
+    stress = res["scenario"].get("stress") or {}
+    base = result_for(sme_id, {k: v for k, v in res["scenario"].items() if k != "stress"}) if stress else res
+    return {"base": base, "new": res, "x": view.explain_change(base, res, stress), "sc": view.sens_chart(base, res), "rows": view.sens_rows(base, res)}
+
+
+def _history(sme_id):
+    keep = {"rm_review", "rm_draft_saved", "rm_draft_cleared", "review_reset", "rm_review_blocked", "consent_recorded"}
+    return [audit_row(x) for x in audit.read_log(sme_id) if x["event"] in keep][:8]
+
+
+def render_case(sme_id, error=None, draft=None, status=200, notice=None, edit_error=None, edit_draft=None):
     res = result_for(sme_id)
     pos, rec, gp = res["forecast"], res["recommendation"], res["gap_plan"]
     names = {o["code"]: f"{o['name'][:1].lower()}{o['name'][1:]}" + ("" if o["provider"] in o["name"] else f" ({o['provider']})") for o in res["options"]["products"]}
     after = [w["B"] for w in rec["after"]["weeks"]] if rec["after"] else None
     plan = gp["after"] if gp and gp["worth_it"] else None
     st = audit.get_state(sme_id)
+    draft_pg = rm_review.draft_page(res)
     html = render_template("case.html", r=res, sme_id=sme_id, tab="rm", st=st, options=rm_review.options(), facts=res["facts"],
+                           editable=rm_review.EDITABLE, orig=rm_review.originals(customer_page(res)), cur=rm_review.originals(draft_pg),
+                           edit_error=edit_error, edit_draft=edit_draft or {}, stress=res["scenario"].get("stress") or {}, limits=STRESS_LIMITS,
+                           base_stress=_stress_default(res), history=_history(sme_id), **_sens(sme_id, res),
                            case=repo().case(sme_id), stage=view.stage(st, rm_review.options()), v=view.build(res), names=names, flows=flows_chart(pos["weeks"]), after=after, plan_line=plan,
                            scenario=res["scenario"], changed=_what_changed(sme_id, res), error=error, draft=draft or {}, notice=notice,
                            date_min=eval_date(), date_max=week_dates(P("horizon_weeks"))[1])
@@ -295,15 +322,47 @@ def constraints(sme_id):
     return _back(sme_id)
 
 
+@app.post("/case/<sme_id>/draft")
+@needs_consent
+def save_draft(sme_id):
+    """RM edits the customer text (HITL step 4): original, edit and reason go to the audit trail."""
+    f = request.form
+    if f.get("clear"):
+        audit.clear_draft(sme_id)
+        return _back(sme_id, "approve")
+    fields = {k: f.get(k, "") for k in rm_review.EDITABLE}
+    try:
+        rm_review.save_draft(result_for(sme_id), repo().case(sme_id), fields, f.get("edit_reason"))
+    except rm_review.ReviewError as e:
+        return render_case(sme_id, edit_error=e.issues, edit_draft={**fields, "edit_reason": f.get("edit_reason", "")}, status=422)
+    return _back(sme_id, "approve")
+
+
+@app.post("/case/<sme_id>/stress")
+@needs_consent
+def save_stress(sme_id):
+    """Keep the slider assumptions as the case scenario: the recommendation and the customer page then use them."""
+    sc = dict(audit.get_scenario(sme_id))
+    if request.form.get("clear"):
+        sc.pop("stress", None)
+    else:
+        st = clean_stress({k: request.form.get(k) for k in STRESS_LIMITS})
+        if st.get("buffer") == _mil(result_for(sme_id, {k: v for k, v in sc.items() if k != "stress"})["forecast"]["buffer"]):
+            st.pop("buffer")
+        sc["stress"] = st or None
+    _save_scenario(sme_id, sc, "Giả định kịch bản thay đổi")
+    return _back(sme_id, "forecast")
+
+
 @app.post("/case/<sme_id>/review")
 @needs_consent
 def review(sme_id):
     f = request.form
     try:
-        rm_review.submit(result_for(sme_id), repo().case(sme_id), f.get("status"), f.get("reason"), f.get("next_step"), f.get("note"))
+        rm_review.submit(result_for(sme_id), repo().case(sme_id), f.get("status"), f.get("reason"), f.get("next_step"), f.get("note"), ack=f.get("ack") == "1")
     except rm_review.ReviewError as e:
         view = {"customer": render_preview, "profile": render_profile}.get(f.get("from"), render_case)
-        return view(sme_id, error=e.issues, draft={k: f.get(k, "") for k in ("reason", "next_step", "note")}, status=422)
+        return view(sme_id, error=e.issues, draft={k: f.get(k, "") for k in ("reason", "next_step", "note", "status")}, status=422)
     if f.get("from") == "customer":
         return redirect(url_for("customer_preview", sme_id=sme_id) + "#review")
     if f.get("from") == "profile":
@@ -314,7 +373,8 @@ def review(sme_id):
 def render_preview(sme_id, error=None, draft=None, status=200):
     st = audit.get_state(sme_id)
     res = result_for(sme_id)
-    page = (st.get("review") or {}).get("page") or customer_page(res)
+    rv = st.get("review") or {}
+    page = rv.get("page") if rv.get("status") == "approved" else rm_review.draft_page(res)
     return render_template("customer_preview.html", sme_id=sme_id, tab="customer", st=st, page=page, options=rm_review.options(),
                            r=res, v=view.build(res), facts=res["facts"], case=repo().case(sme_id), stage=view.stage(st, rm_review.options()),
                            error=error, draft=draft or {}), status
@@ -365,7 +425,8 @@ def flags_csv():
 
 
 EVENTS = {"consent_recorded": "Ghi nhận đồng ý", "agent_call": "AI trả lời", "constraints_read": "Đọc yêu cầu của khách", "scenario_set": "Đổi giả định",
-          "review_reset": "Hủy duyệt vì số liệu đổi", "rm_review": "RM quyết định", "rm_review_blocked": "Chặn bản khách hàng chưa đạt"}
+          "review_reset": "Hủy duyệt vì số liệu đổi", "rm_review": "RM quyết định", "rm_review_blocked": "Chặn duyệt",
+          "rm_draft_saved": "RM sửa bản nháp", "rm_draft_cleared": "RM bỏ bản sửa"}
 TASK_NAMES = {"rm_brief": "tóm tắt cho RM", "credit_memo": "tờ trình nháp", "owner_explain": "bản cho chủ doanh nghiệp", "customer_message": "tin nhắn cho khách",
               "data_review": "câu hỏi về dữ liệu", "negotiation": "gợi ý nói chuyện với nhà cung cấp", "qa": "hỏi đáp"}
 REVIEW_NAMES = {"approved": "Duyệt, cho khách xem", "flagged": "Không duyệt"}
@@ -383,12 +444,26 @@ def audit_row(x):
         s = REVIEW_NAMES.get(d.get("status"), "")
         s += f": {o['reason'].get(d['reason'])}. Tiếp theo: {o['step'].get(d['next_step'])}" if d.get("reason") else ""
         s += (f". Ghi chú: {d['note']}" if d.get("note") else "")
+        if d.get("edits"):
+            s += f". Duyệt kèm {len(d['edits'].get('edits') or {})} đoạn RM sửa (lý do: {d['edits'].get('reason')})"
+        if d.get("blockers_confirmed"):
+            s += f". RM xác nhận đã xác minh {len(d['blockers_confirmed'])} mâu thuẫn dữ liệu: {'; '.join(d['blockers_confirmed']).lower()}"
+    elif ev == "rm_draft_saved":
+        names = rm_review.EDITABLE
+        s = "Sửa " + ", ".join(names.get(k, k).lower() for k in d.get("fields") or []) + (f". Lý do: {d['reason']}" if d.get("reason") else "")
     elif ev == "consent_recorded":
         s = f"Tra cứu CIC: {'có' if d.get('cic') else 'không'}; dùng dữ liệu tài chính: {'có' if d.get('data_sharing') else 'không'}"
     elif ev == "rm_review_blocked":
         s = "; ".join(d.get("issues") or [])
     elif ev == "scenario_set":
-        s = "; ".join(m.get("label") or m.get("direction", "") for m in (d.get("scenario") or d).get("moves") or []) or "Không còn giả định"
+        sc = d.get("scenario") or d
+        parts = [m.get("label") or m.get("direction", "") for m in sc.get("moves") or []]
+        stv = sc.get("stress") or {}
+        if stv:
+            parts.append("Kịch bản: " + ", ".join(x for x in (f"người mua trả chậm {stv['delay_days']} ngày" if stv.get("delay_days") else "",
+                                                              f"tiền thu giảm {fmt.pct(stv['revenue_drop'], 0)}" if stv.get("revenue_drop") else "",
+                                                              f"mức an toàn {fmt.vnd(stv['buffer'])}" if "buffer" in stv else "") if x))
+        s = "; ".join(parts) or "Không còn giả định"
     else:
         s = d.get("text") or d.get("reason") or ""
     return {**x, "label": EVENTS.get(ev, ev), "summary": s[:1].upper() + s[1:], "raw": json.dumps(d, ensure_ascii=False, indent=1)}
@@ -450,7 +525,7 @@ def api_result(sme_id):
 @needs_consent
 def api_scenario(sme_id):
     b = _body()
-    sc = {"moves": b.get("moves"), "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs"))}
+    sc = {"moves": b.get("moves"), "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs")), "stress": clean_stress(b.get("stress"))}
     sc = {k: v for k, v in sc.items() if v}
     try:
         run_case(sme_id, sc, extras=False)  # validate before saving
@@ -458,6 +533,41 @@ def api_scenario(sme_id):
         return _err(422, f"Kịch bản không hợp lệ: {e}")
     _save_scenario(sme_id, sc, "Kịch bản dự báo thay đổi")
     return jsonify(result_for(sme_id)["forecast"])
+
+
+@app.get("/api/cases/<sme_id>/sensitivity")
+@needs_consent
+def api_sensitivity(sme_id):
+    """Recompute under the RM's assumptions without saving anything (docs/API.md). ?delay_days=0-30&revenue_drop=0-0.4&buffer=0-500000000"""
+    a = request.args
+    stress = clean_stress({k: a.get(k) for k in STRESS_LIMITS})
+    saved = {k: v for k, v in audit.get_scenario(sme_id).items() if k != "stress"}
+    base = result_for(sme_id, saved)
+    if stress.get("buffer") == _mil(base["forecast"]["buffer"]):
+        stress.pop("buffer")
+    new = result_for(sme_id, {**saved, "stress": stress}) if stress else base
+    if request.args.get("format") == "html":
+        return render_template("_sensitivity.html", base=base, new=new, stress=stress, x=view.explain_change(base, new, stress),
+                               sc=view.sens_chart(base, new), rows=view.sens_rows(base, new))
+    pick = lambda r: {"first_short_week": r["forecast"]["first_negative_week"] or r["forecast"]["first_below_buffer_week"], "weeks_negative": r["forecast"]["weeks_negative"],
+                      "factual_deficit": r["forecast"]["factual_deficit"], "need": r["forecast"]["need"], "buffer": r["forecast"]["buffer"],
+                      "decision": r["recommendation"]["decision"], "label": r["recommendation"]["label"],
+                      "product": r["recommendation"]["plan"]["code"] if r["recommendation"]["lending"] else None,
+                      "cost": r["recommendation"]["plan"]["cost"] if r["recommendation"]["lending"] else None,
+                      "repayment_date": r["recommendation"]["plan"].get("repayment_date") if r["recommendation"]["lending"] else None,
+                      "balances": [w["B"] for w in r["forecast"]["weeks"]]}
+    return jsonify({"stress": stress, "base": pick(base), "scenario": pick(new), "explanation": view.explain_change(base, new, stress)})
+
+
+@app.post("/api/cases/<sme_id>/draft")
+@needs_consent
+def api_draft(sme_id):
+    b = _body()
+    try:
+        d = rm_review.save_draft(result_for(sme_id), repo().case(sme_id), {**((audit.get_draft(sme_id) or {}).get("edits") or {}), **{k: b[k] for k in rm_review.EDITABLE if k in b}}, b.get("reason"), str(b.get("actor", "api")))
+    except rm_review.ReviewError as e:
+        return jsonify({"error": str(e), "issues": e.issues}), 422
+    return jsonify({"saved": bool(d), "draft": d})
 
 
 @app.post("/api/cases/<sme_id>/constraints")
@@ -490,7 +600,7 @@ def api_review(sme_id):
     b = _body()
     try:
         return jsonify(rm_review.submit(result_for(sme_id), repo().case(sme_id), b.get("status"), b.get("reason"), b.get("next_step"),
-                                        b.get("note"), str(b.get("actor", "api"))))
+                                        b.get("note"), str(b.get("actor", "api")), ack=b.get("ack_blockers") is True))
     except rm_review.ReviewError as e:
         return jsonify({"error": str(e), "issues": e.issues}), 422
 

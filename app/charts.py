@@ -39,7 +39,7 @@ def _pill(x, y, text, w, cls, lo, hi):
 
 def _svg(d, size, toggle, show_buffer, full=False):
     w, h = ((1100, 300) if full else (1060, 380) if show_buffer else (730, 330)) if size == "wide" else (360, 270 if full else 290)
-    pl, pr, pt, pb = (66, 14, 34, 30) if size == "wide" else (52, 8, 34, 26)
+    pl, pr, pt, pb = (66, 14, 34, (54 if d.get("events") else 30)) if size == "wide" else (52, 8, 34, 26)
     uid = f"c{next(_uid)}"
     keys = [k for k in ("now", "after", "plan") if d.get(k)]
     ys = [v for k in keys for v in d[k]] + [0] + ([d["buffer"]] if show_buffer else [])
@@ -114,6 +114,15 @@ def _svg(d, size, toggle, show_buffer, full=False):
         if mid:
             j = mid[len(mid) // 2]
             out.append('<g class="v-after">' + _pill(X(j), (Y(d["after"][j]) + Y(d["now"][j])) / 2 + 4, "Khoản vay bù vào đây", w, "t-fill", pl, x1) + "</g>")
+    if size == "wide" and d.get("events"):  # dated cash events: a numbered marker on the axis, the words in the key under the chart
+        for j, ev in enumerate(d["events"]):
+            k = ev["week"] - 1
+            if not 0 <= k < n:
+                continue
+            ex = X(k)
+            out.append(f'<g class="ev ev-{ev["kind"]}"><title>{ev["label"]}</title>'
+                       f'<path d="M{ex - 6:.1f},{y1:.1f} L{ex:.1f},{y1 - 9:.1f} L{ex + 6:.1f},{y1:.1f} Z"/>'
+                       f'<circle cx="{ex:.1f}" cy="{y1 + 13:.1f}" r="8"/><text x="{ex:.1f}" y="{y1 + 17:.1f}">{j + 1}</text></g>')
     out.append(f'<line class="cross" y1="{pt}" y2="{y1}" x1="0" x2="0" visibility="hidden"/></svg>')
     return "".join(out)
 
@@ -132,13 +141,17 @@ def balance_chart(d, toggle=False, show_buffer=False, full=False):
         out.append(f'<div class="switch" role="radiogroup" aria-label="Xem số dư"><input type="radio" name="{uid}" id="{uid}n" class="sw-now" checked><label for="{uid}n">Nếu không làm gì</label>'
                    f'<input type="radio" name="{uid}" id="{uid}a" class="sw-after"><label for="{uid}a">Nếu vay theo đề xuất</label></div>')
     out.append('<div class="plot">' + _svg(d, "wide", toggle, show_buffer, full) + _svg(d, "narrow", toggle, show_buffer) + '<div class="ctip" hidden></div></div>')
+    evs = [ev for ev in d.get("events") or [] if 1 <= ev["week"] <= len(d["now"])]
+    if evs:
+        out.append('<p class="evkey">' + "".join(f'<span class="ev-{ev["kind"]}"><b>{j + 1}</b>{ev["label"]}</span>' for j, ev in enumerate(evs)) + "</p>")
     keys = [k for k in ("now", "after", "plan") if d.get(k) and not (toggle and k == "plan")]
-    tip = {"series": [{"key": k, "name": NAMES[k], "values": [fmt.vnd(v) for v in d[k]]} for k in keys], "weeks": [f"Tuần từ {fmt.d(s)}" for s in d["starts"]]}
+    names = {**NAMES, **(d.get("names") or {})}
+    tip = {"series": [{"key": k, "name": names[k], "values": [fmt.vnd(v) for v in d[k]]} for k in keys], "weeks": [f"Tuần từ {fmt.d(s)}" for s in d["starts"]]}
     if d.get("thu") and not toggle:
         tip.update(thu=[fmt.vnd(v) for v in d["thu"]], chi=[fmt.vnd(v) for v in d["chi"]])
     out.append(f'<script type="application/json">{json.dumps(tip, ensure_ascii=False).replace("<", chr(92) + "u003c")}</script>')
     if not toggle:
-        out.append('<p class="legend">' + "".join(f'<span><i class="k k-{k}"></i>{NAMES[k]}</span>' for k in keys)
+        out.append('<p class="legend">' + "".join(f'<span><i class="k k-{k}"></i>{names[k]}</span>' for k in keys)
                    + (f'<span><i class="k k-buf"></i>Mức an toàn {fmt.vnd(d["buffer"])}</span>' if show_buffer else "") + "</p>")
     out.append("</div>")
     return Markup("".join(out))

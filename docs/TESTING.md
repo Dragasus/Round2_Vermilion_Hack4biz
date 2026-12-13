@@ -38,7 +38,7 @@ VPBank alternative: P-VPB-REV, chi phí cao hơn 32 triệu; tốt hơn nếu l�
 P-VPB-FACT (VPBank), 4,04 tỷ, lãi 13,70%, 54 ngày, chi phí 98 triệu, giải ngân 4 ngày. Nguồn trả nợ: Khoản phải thu đã xác nhận AR-SME1091-0061 của Khách hàng siêu thị chuỗi 01, 5.519.000.000 VND, dự kiến thu 11/02/2027.
 Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22/12/2026 (đã tính 7 ngày khách tự xoay được).
 
-**Cheapest plan:** 45 triệu, rẻ hơn 53 triệu. Đề nghị Nhà cung cấp nguyên liệu 01 dời hạn hóa đơn AP-SME1091-0036 từ 19/12 sang 18/01/2027 (30 ngày). Rút vốn: Giải ngân hạn mức VPBank đang có (VPBank), dùng 24 ngày. Rút vốn: Bao thanh toán nội địa VPBank (VPBank), dùng 24 ngày.
+**Cheapest plan:** 45 triệu, rẻ hơn 53 triệu. Đề nghị Nhà cung cấp nguyên liệu 01 dời hạn hóa đơn AP-SME1091-0036 từ 19/12 sang 18/01/2027 (30 ngày). Rút vốn: Giải ngân hạn mức VPBank đang có, dùng 24 ngày. Rút vốn: Bao thanh toán nội địa VPBank, dùng 24 ngày.
 
 **Warnings:** (R02) Nguồn trả nợ đến từ Khách hàng siêu thị chuỗi 01, nhưng người mua này đang quá hạn 2.881.755.000 VND (AR-SME1091-0049). Cần hỏi rõ lý do trễ trước khi trình. (R01) Khách hàng siêu thị chuỗi 01 chiếm 57% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay.
 
@@ -77,7 +77,7 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Forecast:** số dư thấp nhất -980 triệu ở tuần 20; tuần âm đầu tiên 4; thiếu hụt thực tế 980 triệu; mức an toàn 30 triệu; nhu cầu 1,01 tỷ; hồi phục tuần -.
 
-**Output:** `can_xac_minh_kha_nang_tra_no` - Chưa khuyên vay thêm - cần xác minh khả năng trả nợ.
+**Output:** `can_xac_minh_kha_nang_tra_no` - Chưa khuyên vay thêm: cần xác minh khả năng trả nợ.
 
 **Actions:** Rà soát khoản nợ hiện có với ngân hàng cho vay: 38 triệu mỗi tháng. Chi phí vay tránh được: 63 triệu. Xét lại việc vay khi EBITDA tăng thêm: 40 triệu mỗi tháng.
 
@@ -96,7 +96,7 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Forecast:** số dư thấp nhất -3,31 tỷ ở tuần 4; tuần âm đầu tiên 3; thiếu hụt thực tế 3,31 tỷ; mức an toàn 267 triệu; nhu cầu 3,58 tỷ; hồi phục tuần 14.
 
-**Output:** `khong_nen_vay_hop_dong_lo` - Không nên vay để thực hiện hợp đồng lỗ - đàm phán lại trước.
+**Output:** `khong_nen_vay_hop_dong_lo` - Không nên vay để thực hiện hợp đồng lỗ: đàm phán lại trước.
 
 **Actions:** Đàm phán giãn thanh toán nhà cung cấp thêm 30 ngày: 297 triệu. Thu hồi tiền khách nợ quá hạn: 2,45 tỷ.
 
@@ -116,7 +116,7 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Forecast:** số dư thấp nhất -795 triệu ở tuần 2; tuần âm đầu tiên 2; thiếu hụt thực tế 795 triệu; mức an toàn 300 triệu; nhu cầu 1,10 tỷ; hồi phục tuần 9.
 
-**Output:** `khong_du_dieu_kien_tin_dung` - Không đủ điều kiện tín dụng phù hợp - dùng giải pháp phi tín dụng.
+**Output:** `khong_du_dieu_kien_tin_dung` - Không đủ điều kiện tín dụng phù hợp: dùng giải pháp phi tín dụng.
 
 **Actions:** Đàm phán giãn thanh toán nhà cung cấp thêm 30 ngày: 568 triệu.
 

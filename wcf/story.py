@@ -12,7 +12,26 @@ def balance(result):
             "now": [w["B"] for w in pos["weeks"]], "after": [w["B"] for w in rec["after"]["weeks"]] if rec["after"] else None,
             "plan": gp["after"] if gp and gp["worth_it"] else None, "thu": [w["thu"] for w in pos["weeks"]], "chi": [w["chi"] for w in pos["weeks"]],
             "buffer": pos["buffer"], "low": pos["min_week"], "first": pos["first_negative_week"] or pos["first_below_buffer_week"],
-            "back": pos["recovery_week"], "short": pos["factual_deficit"] > 0}
+            "back": pos["recovery_week"], "short": pos["factual_deficit"] > 0, "events": events(result)}
+
+
+def events(result):
+    """Dated cash events to mark on the RM's chart: the bill that opens the gap and the receipt that repays the loan."""
+    from .forecast import week_of
+    from . import fmt
+    pos, rec = result["forecast"], result["recommendation"]
+    if not pos["need"]:
+        return []
+    out = []
+    g = money_gap(pos, result["analysis"]["payables"]["items"])
+    if g["big"]:
+        out.append({"week": week_of(g["big"]["due"]), "kind": "out", "label": f"Trả NCC {fmt.vnd(g['big']['amount'])}, {g['big']['due'][8:10]}/{g['big']['due'][5:7]}"})
+    p = rec["plan"] if rec["lending"] else None
+    if p and p.get("repayment_date"):
+        k = week_of(p["repayment_date"])
+        if 1 <= k <= len(pos["weeks"]):
+            out.append({"week": k, "kind": "in", "label": "Tiền về, trả nợ " + p["repayment_date"][8:10] + "/" + p["repayment_date"][5:7]})
+    return out
 
 
 def money_gap(pos, payables=()):
@@ -47,7 +66,7 @@ def milestones(result):
     if not rec["lending"]:
         return []
     p = rec["plan"]
-    rows = [(as_of, "today", "Hôm nay"), (p["on_time_by"] or p["submit_by"], "file", "Hạn nộp hồ sơ"),
+    rows = [(as_of, "today", "Ngày chốt dữ liệu"), (p["on_time_by"] or p["submit_by"], "file", "Hạn nộp hồ sơ"),
             (result["timing"]["needed_by"], "need", "Ngày cần tiền"), (p["repayment_date"], "repay", "Tiền về, trả nợ")]
     today = date.fromisoformat(as_of)
     out = [{"date": str(d)[:10], "kind": k, "label": t, "days": (date.fromisoformat(str(d)[:10]) - today).days} for d, k, t in rows if d]

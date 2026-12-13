@@ -11,20 +11,9 @@
 </head>
 <body{% block bodyclass %} class="wb"{% endblock %}>
 {% from "_brand.html" import brand, buddy, guide, face, spark with context %}
-{% block header %}<header class="top">
-  <div class="strip"><div class="wrap">
-    <nav class="aud" aria-label="Chọn bản xem">
-      {% if sme_id is defined and tab is defined %}
-      <a href="{{ url_for('case_page', sme_id=sme_id) }}"{% if tab in ('rm', 'profile', 'audit') %} aria-current="page"{% endif %}>Bản cho RM</a>
-      <a href="{{ url_for('customer_preview', sme_id=sme_id) }}"{% if tab=='customer' %} aria-current="page"{% endif %}>Bản cho khách hàng</a>
-      {% else %}
-      <a href="{{ url_for('index') }}" aria-current="true">Bản cho RM</a>
-      <span class="off" title="Mở hồ sơ một khách để xem bản cho khách hàng">Bản cho khách hàng</span>
-      {% endif %}
-    </nav>
-    <span class="mode" title="Chế độ của trợ lý AI"><i></i>{{ llm_label }}</span>
-  </div></div>
-  <div class="navbar"><div class="wrap">
+{% block header %}{# One gradient bar: brand and main menu on the left; the RM / customer switch and search on the right.
+   The assistant opens from the mascot in the corner (its panel shows the AI mode). #}
+<header class="top"><div class="strip hbar"><div class="wrap">
     {{ brand() }}
     <nav class="menu" aria-label="Trang chính">
       <a href="{{ url_for('index') }}"{% if request.endpoint=='index' %} aria-current="page"{% endif %}>Danh mục khách</a>
@@ -32,13 +21,20 @@
       <a href="{{ url_for('audit_page') }}"{% if request.endpoint=='audit_page' and not request.args.get('case') %} aria-current="page"{% endif %}>Nhật ký</a>
     </nav>
     <div class="tools">
+      <nav class="aud" aria-label="Chọn bản xem">
+        {% if sme_id is defined and tab is defined %}
+        <a href="{{ url_for('case_page', sme_id=sme_id) }}"{% if tab in ('rm', 'profile', 'audit') %} aria-current="page"{% endif %}>Bản cho RM</a>
+        <a href="{{ url_for('customer_preview', sme_id=sme_id) }}"{% if tab=='customer' %} aria-current="page"{% endif %}>Bản cho khách hàng</a>
+        {% else %}
+        <a href="{{ url_for('index') }}" aria-current="true">Bản cho RM</a>
+        <span class="off" title="Mở hồ sơ một khách để xem bản cho khách hàng">Bản cho khách hàng</span>
+        {% endif %}
+      </nav>
       <details class="find"><summary aria-label="Tìm khách"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
-        <form method="get" action="{{ url_for('index') }}#search" role="search"><input name="q" aria-label="Mã hồ sơ hoặc ngành" placeholder="Mã hồ sơ, ví dụ SME0123"><button class="primary">Tìm</button></form>
+      <form method="get" action="{{ url_for('index') }}#search" role="search"><input name="q" aria-label="Mã hồ sơ hoặc ngành" placeholder="Mã hồ sơ, ví dụ SME0123"><button class="primary">Tìm</button></form>
       </details>
-      <button type="button" class="ask-ai" data-open-ai>{{ spark() }}Hỏi trợ lý AI</button>
     </div>
-  </div></div>
-</header>{% endblock %}
+</div></div></header>{% endblock %}
 <main>{% block crumb %}{% if tab is defined and sme_id is defined %}<nav class="crumb" aria-label="Vị trí"><a href="{{ url_for('index') }}">Danh mục khách</a><span aria-hidden="true">/</span>{% if tab in ('customer', 'profile', 'audit') %}<a href="{{ url_for('case_page', sme_id=sme_id) }}">{{ alias(sme_id) }}</a><span aria-hidden="true">/</span><span aria-current="page">{{ {'profile': 'Hồ sơ khách hàng', 'audit': 'Nhật ký'}.get(tab, 'Bản cho khách hàng') }}</span>{% else %}<span aria-current="page">{{ alias(sme_id) }}</span>{% endif %}</nav>{% endif %}{% endblock %}{% block body %}{% endblock %}</main>
 <footer class="foot">{% block foot %}Công cụ hỗ trợ RM, không phải quyết định cấp tín dụng. Dữ liệu giả lập HACK4BIZ.{% endblock %}</footer>
 {% block buddy %}{{ buddy() }}{% endblock %}

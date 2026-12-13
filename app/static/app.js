@@ -88,6 +88,26 @@
       wide.setAttribute("aria-label", on ? "Thu nhỏ khung trợ lý" : "Mở rộng khung trợ lý");
     });
     document.querySelectorAll("[data-open-ai]").forEach((b) => b.addEventListener("click", () => show(true)));
+    // the side panel's question box asks through the assistant's own (guarded) question field
+    const askVia = (q) => {
+      q = (q || "").trim();
+      if (!q || !$("q")) return;
+      show(true);
+      $("q").value = q;
+      $("qbtn").click();
+    };
+    document.querySelectorAll("[data-ask]").forEach((f) => f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      askVia(f.elements.q.value);
+      f.elements.q.value = "";
+    }));
+    document.querySelectorAll("[data-ask-q]").forEach((b) => b.addEventListener("click", () => askVia(b.dataset.askQ)));
+    // the side panel's shortcuts run the same guarded tasks as the buttons inside the assistant
+    document.querySelectorAll("[data-proxy]").forEach((b) => b.addEventListener("click", () => {
+      show(true);
+      const t = panel.querySelector(`[data-tasks="${b.dataset.proxy}"]`);
+      if (t) t.click();
+    }));
     // customer page: each question shows a part of the approved page, never new text
     const gout = $("guideout");
     if (gout) panel.querySelectorAll("[data-a]").forEach((b) => b.addEventListener("click", () => {
@@ -135,7 +155,7 @@
   }
 
   // ---------------------------------------------------------------- balance charts: crosshair + one tooltip for all lines
-  document.querySelectorAll(".bal").forEach((box) => {
+  const initCharts = (root) => root.querySelectorAll(".bal").forEach((box) => {
     const data = JSON.parse(box.querySelector("script").textContent), n = data.weeks.length;
     const tip = box.querySelector(".ctip"), after = box.querySelector(".sw-after");
     box.querySelectorAll("svg.chart").forEach((svg) => {
@@ -174,15 +194,46 @@
       });
     });
   });
+  initCharts(document);
+
+  // ---------------------------------------------------------------- scenario sliders: recompute on the server, save nothing
+  const sens = document.querySelector("[data-sens]");
+  if (sens) {
+    const box = document.querySelector(".sens-out");
+    const fmtVnd = (v) => v >= 1e9 ? (v / 1e9).toFixed(2).replace(".", ",") + " tỷ" : Math.round(v / 1e6).toLocaleString("vi-VN") + " triệu";
+    const label = (inp) => {
+      const o = sens.querySelector(`output[data-for="${inp.name}"]`), v = +inp.value;
+      o.textContent = inp.dataset.unit === "%" ? Math.round(v * 100) + "%" : inp.dataset.unit === "vnd" ? (v ? fmtVnd(v) : "0") : v + " ngày";
+    };
+    let timer, seq = 0;
+    const update = () => {
+      const q = new URLSearchParams([...sens.querySelectorAll("input[type=range]")].map((i) => [i.name, i.value]));
+      q.set("format", "html");
+      const my = ++seq;
+      box.classList.add("busy");
+      fetch(`${sens.dataset.sens}?${q}`).then((r) => r.ok ? r.text() : Promise.reject(r.status)).then((html) => {
+        if (my !== seq) return;
+        const t = document.createElement("template");
+        t.innerHTML = html;  // our own server's template, escaped by Jinja; no model text
+        box.replaceChildren(t.content);
+        initCharts(box);
+      }).catch((e) => { box.prepend(el("p", "alert", "Không tính lại được: " + e)); }).finally(() => box.classList.remove("busy"));
+    };
+    sens.querySelectorAll("input[type=range]").forEach((i) => {
+      label(i);
+      i.addEventListener("input", () => { label(i); clearTimeout(timer); timer = setTimeout(update, 250); });
+    });
+  }
 
   // ---------------------------------------------------------------- one part of the case at a time (all parts show without JS)
-  const panels = [...document.querySelectorAll("[data-panel]")], bar = document.querySelector(".wb-nav") || document.querySelector(".tabbar");
+  const panels = [...document.querySelectorAll("[data-panel]")], bars = [...document.querySelectorAll(".wb-nav, .tabbar")], bar = bars[0];
+  const barLinks = () => bars.flatMap((b) => [...b.querySelectorAll("a")]);
   if (panels.length && bar) {
     const seenKey = "seen:" + location.pathname, prog = $("prog");
     let seen;
     try { seen = new Set(JSON.parse(sessionStorage.getItem(seenKey) || "[]")); } catch (e) { seen = new Set(); }
     const progress = () => {
-      bar.querySelectorAll("a").forEach((a) => {
+      barLinks().forEach((a) => {
         const done = seen.has(a.hash.slice(1));
         a.classList.toggle("seen", done);
         a.setAttribute("aria-label", a.textContent + (done ? ", đã xem" : ""));
@@ -198,25 +249,36 @@
       prog.hidden = false;
     };
     const open = (move) => {
-      const id = location.hash.slice(1), hit = panels.find((p) => p.id === id) || panels[0];
+      const id = location.hash.slice(1), inner = id && document.getElementById(id);
+      const hit = panels.find((p) => p.id === id) || (inner && panels.find((p) => p.contains(inner))) || panels[0];
       panels.forEach((p) => p.classList.toggle("show", p === hit));
       seen.add(hit.id);
       try { sessionStorage.setItem(seenKey, JSON.stringify([...seen])); } catch (e) { /* private mode: progress is not kept */ }
       progress();
-      bar.querySelectorAll("a").forEach((a) => {
+      barLinks().forEach((a) => {
         const on = a.hash === "#" + hit.id;
         a.classList.toggle("on", on);
-        if (on) { a.setAttribute("aria-current", "true"); a.scrollIntoView({ block: "nearest", inline: "center" }); } else a.removeAttribute("aria-current");
+        if (on) { a.setAttribute("aria-current", "true"); if (a.closest(".wb-tabs")) a.scrollIntoView({ block: "nearest", inline: "center" }); } else if (a.hash) a.removeAttribute("aria-current");
       });
-      if (move) bar.scrollIntoView({ block: "start" }); else if (id) window.scrollTo(0, 0);
+      document.body.dataset.tab = hit.id;  // the decision bar shows approve and flag only on the Advisory tab
+      // an old tab's id (#analyze, #approve...) is an anchor at the top of the tab that now holds it: open that tab, no jump
+      const jump = inner && !panels.includes(inner) && !inner.classList.contains("anchor") && inner;
+      if (jump) {
+        for (let d = jump.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+        jump.scrollIntoView({ block: "start" });
+      } else if (move || id) window.scrollTo(0, 0);
     };
-    window.addEventListener("hashchange", () => open(panels.some((p) => "#" + p.id === location.hash)));
+    window.addEventListener("hashchange", () => open(true));
     open(false);
-    window.addEventListener("load", () => { if (location.hash) window.scrollTo(0, 0); });  // a link to one part starts at the case headline
+    window.addEventListener("load", () => {  // a link to a tab starts at the case headline; a link inside a tab goes to that spot
+      const t = location.hash && document.getElementById(location.hash.slice(1));
+      if (t && (panels.includes(t) || t.classList.contains("anchor"))) window.scrollTo(0, 0);
+      else if (t) open(false);
+    });
   }
 
   // ---------------------------------------------------------------- pop-up panels close with Escape or a click outside
-  const pops = [...document.querySelectorAll(".tweak, .flagbox, .find")];
+  const pops = [...document.querySelectorAll(".tweak, .flagbox, .find, .demo-menu")];
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") pops.forEach((d) => { if (d.open) { d.open = false; d.querySelector("summary").focus(); } }); });
   document.addEventListener("click", (e) => pops.forEach((d) => { if (d.open && !d.contains(e.target)) d.open = false; }));
 })();
@@ -226,6 +288,19 @@
   const head = document.querySelector(".wb-case");
   if (!head || !window.ResizeObserver) return;
   new ResizeObserver(() => document.body.style.setProperty("--wbh", head.offsetHeight + "px")).observe(head);
+})();
+
+// ---------------------------------------------------------------- customer profile: the left rail's sub-links follow the reader
+(() => {
+  const sub = document.querySelector(".ws-sub");
+  if (!sub || !("IntersectionObserver" in window)) return;
+  const links = [...sub.querySelectorAll("a")], seen = new Map();
+  const io = new IntersectionObserver((es) => {
+    es.forEach((e) => seen.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null));
+    const on = [...seen].filter(([, t]) => t !== null).sort((a, b) => a[1] - b[1])[0];
+    links.forEach((a) => a.toggleAttribute("aria-current", !!on && a.hash === "#" + on[0]));
+  }, { rootMargin: "-160px 0px -55% 0px" });
+  links.forEach((a) => { const t = document.getElementById(a.hash.slice(1)); if (t) io.observe(t); });
 })();
 
 // ---------------------------------------------------------------- customer page: the section tabs follow the reader
@@ -241,4 +316,47 @@
     if (on && byId.get(on[0])) byId.get(on[0]).setAttribute("aria-current", "true");
   }, { rootMargin: "-80px 0px -55% 0px" });
   byId.forEach((_, id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+})();
+
+// RM / customer switch: a white thumb slides to the chosen view before the page changes,
+// and on the next page it slides in from where it was, so the two views feel like one control.
+(() => {
+  const nav = document.querySelector(".hbar .aud");
+  if (!nav) return;
+  const items = [...nav.querySelectorAll("a, .off")];
+  const cur = items.findIndex((a) => a.hasAttribute("aria-current"));
+  if (cur < 0) return;
+  const thumb = document.createElement("i");
+  thumb.className = "thumb";
+  thumb.setAttribute("aria-hidden", "true");
+  nav.prepend(thumb);
+  nav.classList.add("slide");
+  const place = (i, anim) => {
+    const a = items[i];
+    thumb.style.transition = anim ? "" : "none";
+    thumb.style.width = a.offsetWidth + "px";
+    thumb.style.transform = `translateX(${a.offsetLeft}px)`;
+    items.forEach((x, k) => x.classList.toggle("on", k === i));
+  };
+  const saved = sessionStorage.getItem("audFrom");
+  sessionStorage.removeItem("audFrom");
+  const from = saved === null ? -1 : Number(saved);
+  if (from >= 0 && from !== cur && items[from]) {
+    place(from, false);
+    requestAnimationFrame(() => requestAnimationFrame(() => place(cur, true)));
+  } else {
+    place(cur, false);
+  }
+  items.forEach((a, i) => {
+    if (a.tagName !== "A" || i === cur) return;
+    a.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      sessionStorage.setItem("audFrom", String(cur));
+      place(i, true);
+      setTimeout(() => { location.href = a.href; }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260);
+    });
+  });
+  addEventListener("pageshow", (e) => { if (e.persisted) place(cur, false); });
+  addEventListener("resize", () => place(cur, false));
 })();

@@ -146,10 +146,10 @@ def customer_page(result, ctx=None):
                      {"label": "Số tiền vay", "value": _s(ctx, "rec_amount")},
                      {"label": "Lãi suất tham khảo", "value": f"{p['lai_suat_nam']} một năm"},
                      {"label": "Thời gian dùng tiền", "value": p["so_ngay_dung_von"]},
-                     {"label": "Tiền lãi ước tính", "value": f"Khoảng {cost} cho cả thời gian vay"},
+                     {"label": "Tổng chi phí ước tính", "value": f"Khoảng {cost} cho cả thời gian vay, gồm tiền lãi và phí"},
                      {"label": "Thời gian giải ngân", "value": f"Khoảng {p['giai_ngan']} sau khi nộp đủ hồ sơ"},
                      {"label": "Trả nợ bằng", "value": _cap(_plain(p["nguon_tra_no_de_hieu"]))}]
-    page["costs"] = [{**c, "text": fmt.vnd(c["value"]) if c["value"] >= 1 else "Không tốn lãi"} for c in story.costs(result)]
+    page["costs"] = [{**c, "text": fmt.vnd(c["value"]) if c["value"] >= 1 else "Không tốn lãi, phí"} for c in story.costs(result)]
     page["milestones"] = story.milestones(result)
     page["notes"].append(OWNER_RISK.get(p["ma"], _cap(_plain(p["rui_ro"]).rstrip("."))) + ".")
     if result["recommendation"]["after"]["reshort"]:
@@ -176,7 +176,7 @@ def page_text(page):
         parts += [f"{r['label']}: {r['text']}." for r in page["compare"]["rows"]]
     parts += [f"{c['label']}: {c['text'].lower()}." for c in page["costs"]] + [page["cheaper"]]
     parts += [f"{m['label']}: {fmt.d(m['date'])}." for m in page["milestones"] if m["kind"] != "today"]
-    parts += [s(t) for t in page["todo"]] + page["notes"]
+    parts += [s(t) for t in page["todo"]] + page["notes"] + [page.get("rm_note") or ""]
     return "\n".join(x for x in parts if x) + "\n\n" + page["disclaimer"]
 
 
@@ -187,7 +187,7 @@ def guide_items(page):
     dates = [f"{m['label']}: {fmt.d(m['date'])}." for m in page["milestones"] if m["kind"] != "today"]
     rows = [("Tài khoản của tôi có bị thiếu tiền không?", "c-top", [s(page["headline"]), page["situation"]]),
             ("Vì sao lại thiếu?", "c-gap", [page["why"]] if page["gap"] else []),
-            ("Tôi nên làm gì?", "c-advice", [s(page["advice"]), page["advice_sub"], page["reason"]] + [f"{f['label']}: {f['value']}." for f in page["facts"]]),
+            ("Tôi nên làm gì?", "c-advice", [s(page["advice"]), page["advice_sub"], page["reason"], page.get("rm_note") or ""] + [f"{f['label']}: {f['value']}." for f in page["facts"]]),
             ("Tốn bao nhiêu?", "c-costs", [f"{c['label']}: {c['text'].lower()}." for c in page["costs"]] + ([page["cheaper"]] if page["costs"] else [])),
             ("Cần làm gì, khi nào?", "c-todo", dates + [s(t) for t in page["todo"]])]
     return [{"q": q, "at": at, "lines": [x for x in lines if x]} for q, at, lines in rows if any(lines)]

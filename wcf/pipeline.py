@@ -5,7 +5,7 @@ from datetime import date
 from .analyze import analyze
 from .data import repo as default_repo
 from .evaluate import evaluate_products, non_credit_options, timing
-from .forecast import cash_position, week_dates
+from .forecast import cash_position, clean_stress, stress_forecast, week_dates
 from .params import P, eval_date
 from .planner import build_plan
 from .prefs import clean, describe
@@ -16,8 +16,11 @@ from .trace import TraceBook
 from .unlock import price_documents
 
 
-def _register_forecast(tb, pos, tm):
-    tb.add("buffer", "Mức an toàn", pos["buffer"], formula="max(14/30 × chi phí vận hành tháng; 30.000.000), làm tròn nghìn", inputs=["opex_month"])
+def _register_forecast(tb, pos, tm, stress=None):
+    if stress and "buffer" in stress:
+        tb.add("buffer", "Mức an toàn (RM đặt trong kịch bản)", pos["buffer"], source="Giả định của RM khi thử kịch bản")
+    else:
+        tb.add("buffer", "Mức an toàn", pos["buffer"], formula="max(14/30 × chi phí vận hành tháng; 30.000.000), làm tròn nghìn", inputs=["opex_month"])
     tb.add("opening_balance", "Số dư đầu kỳ B(0)", pos["opening_balance"], source="working_capital_cases.tien_kha_dung_vnd")
     tb.add("min_balance", f"Số dư thấp nhất (tuần {pos['min_week']})", pos["min_balance"],
            formula="min B(k), B(k) = B(k-1) + thu_ky_vong_vnd - chi_ky_vong_vnd", source="weekly_cashflow_forecast")
@@ -88,11 +91,18 @@ def run_case(sme_id, scenario=None, repo=None, extras=True):
     case = repo.case(sme_id)
     tb = TraceBook(sme_id)
     fc = repo.rows("weekly_cashflow_forecast", sme_id)
+    stress = clean_stress(scenario.get("stress"))
+    if stress:  # the RM's sensitivity test: same rows, other assumptions (forecast.stress_forecast)
+        fc = stress_forecast(fc, stress)
+        if "buffer" in stress:
+            case = case.copy()
+            case["buffer_override"] = stress["buffer"]
+        scenario = {**scenario, "stress": stress}
     pos = cash_position(case, fc, scenario)
     base_pos = cash_position(case, fc) if scenario.get("moves") else pos
     tm = timing(case, pos, as_of, base_pos)
     analysis = analyze(repo, case, tb, pos, tm["needed_by"])
-    _register_forecast(tb, pos, tm)
+    _register_forecast(tb, pos, tm, stress)
     analysis["negotiation"] = negotiation(repo, case, tm["needed_by"]) if pos["need"] else None
     products = evaluate_products(repo, case, pos, tm, prefs)
     ncs = non_credit_options(repo, case, pos, tm, fc, analysis)
