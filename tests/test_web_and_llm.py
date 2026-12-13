@@ -1,0 +1,277 @@
+"""Web gates (consent, review, input checks) and the language-model client with a fake network."""
+import re
+
+import pytest
+
+from wcf import radar, story
+from wcf.agent import guard, llm
+from wcf.agent.agent import run_task
+from wcf.agent.context import build_context
+from wcf.data import repo
+from wcf.pipeline import run_case
+
+
+@pytest.fixture(scope="module")
+def r9():
+    return run_case("SME0009")
+
+
+# ---------------------------------------------------------------- consent and review
+@pytest.mark.parametrize("path", ["whatif", "constraints", "review", "today"])
+def test_no_consent_no_action(client, path):
+    assert client.post(f"/case/SME0009/{path}", data={"text": "x"}).status_code == 409
+
+
+@pytest.mark.parametrize("method,path", [("get", "result"), ("post", "scenario"), ("post", "agent/rm_brief"), ("post", "constraints"), ("post", "review")])
+def test_no_consent_no_api(client, method, path):
+    assert getattr(client, method)(f"/api/cases/SME0009/{path}", **({"json": {}} if method == "post" else {})).status_code == 409
+
+
+def test_half_consent_is_not_consent(client):
+    client.post("/case/SME0009/consent", data={"cic": "on"})
+    assert client.get("/api/cases/SME0009/result").status_code == 409
+
+
+def test_search_results_hide_financials_before_consent(client):
+    html = client.get("/?q=SME0009").get_data(as_text=True)
+    assert "DN-SME0009" in html and "CIC nhóm" not in html
+
+
+@pytest.mark.parametrize("sme", ["SME0009", "SME1091", "SME0007", "SME1319"])
+def test_case_pages_render(agreed, sme):
+    html = agreed.get(f"/case/{sme}").get_data(as_text=True)
+    assert "href=\"#recommend\">Khuyến nghị</a>" in html and "None" not in html and "Undefined" not in html
+
+
+def test_changed_numbers_withdraw_the_approval(agreed):
+    assert agreed.post("/api/cases/SME0009/review", json={"status": "approved"}).status_code == 200
+    assert agreed.get("/khach/SME0009").status_code == 200
+    agreed.post("/case/SME0009/whatif", data={"kind": "supplier", "item": "AP-SME0009-0037", "days": "30"})
+    assert agreed.get("/khach/SME0009").status_code == 403
+
+
+# ---------------------------------------------------------------- not approved: flag, reason, next step
+FLAG = {"status": "flagged", "reason": "nguon_tra_no", "next_step": "xac_nhan_nguoi_mua"}
+
+
+@pytest.mark.parametrize("body", [
+    {"status": "flagged"}, {**FLAG, "reason": "bịa"}, {**FLAG, "next_step": ""}, {**FLAG, "reason": "khac"}, {"status": "maybe"},
+])
+def test_incomplete_flags_are_refused(agreed, body):
+    assert agreed.post("/api/cases/SME1091/review", json=body).status_code == 422
+    assert agreed.get("/api/flags").get_json()["total"] == 0
+
+
+def test_flag_hides_the_customer_page_and_can_be_classified(agreed):
+    agreed.post("/api/cases/SME1091/review", json={"status": "approved"})
+    assert agreed.post("/api/cases/SME1091/review", json={**FLAG, "note": "=1+1"}).status_code == 200
+    assert agreed.get("/khach/SME1091").status_code == 403                # an approval is withdrawn by the flag
+    f = agreed.get("/api/flags?reason=nguon_tra_no").get_json()
+    assert f["open"] == 1 and f["rows"][0]["next_label"] == "Xác nhận công nợ với người mua" and f["rows"][0]["snapshot"]["product"] == "P-VPB-FACT"
+    assert agreed.get("/api/flags?reason=khac").get_json()["rows"] == []
+    assert ",'=1+1," in agreed.get("/flags.csv").get_data(as_text=True)    # never a live spreadsheet formula
+    assert "Nguồn trả nợ chưa chắc chắn" in agreed.get("/flags").get_data(as_text=True)
+
+
+def test_flag_survives_new_numbers_and_closes_on_the_next_decision(agreed):
+    agreed.post("/api/cases/SME0009/review", json=FLAG)
+    agreed.post("/case/SME0009/whatif", data={"kind": "supplier", "item": "AP-SME0009-0037", "days": "30"})
+    assert agreed.get("/api/flags").get_json()["open"] == 1
+    agreed.post("/api/cases/SME0009/review", json={"status": "approved"})
+    f = agreed.get("/api/flags").get_json()
+    assert f["open"] == 0 and f["total"] == 1 and f["rows"][0]["closed_ts"]
+
+
+# ---------------------------------------------------------------- the customer's page
+@pytest.mark.parametrize("sme", ["SME0009", "SME1091", "SME0007", "SME1319"])
+def test_customer_page_is_plain_and_anonymous_to_internal_codes(agreed, sme):
+    import re
+    agreed.post(f"/api/cases/{sme}/review", json={"status": "approved", "note": "ghi chú nội bộ"})
+    html = agreed.get(f"/khach/{sme}").get_data(as_text=True)
+    text = re.sub(r"<[^>]+>", " ", html)
+    assert "Đề xuất" in text and "không phải quyết định cấp tín dụng" in text
+    assert not re.search(r"\bP-[A-Z]|\bA[PR]-|EBITDA|Gắn cờ|Nhật ký|ghi chú nội bộ|DN-SME|None", text)
+
+
+@pytest.mark.parametrize("body", [
+    {"moves": "x"}, {"moves": [{"direction": "outflow", "amount": -1, "from_week": 4, "to_week": 5}]}, {"as_of": "2030-01-01"},
+])
+def test_bad_scenarios_are_refused(agreed, body):
+    assert agreed.post("/api/cases/SME0009/scenario", json=body).status_code == 422
+
+
+# ---------------------------------------------------------------- guard
+@pytest.mark.parametrize("text", ["Hồ sơ này chắc chắn đậu.", "Ngân hàng sẽ duyệt khoản vay của Anh/Chị.", "Khoản vay đã được phê duyệt."])
+def test_promises_are_blocked(r9, text):
+    assert not guard.check(text, build_context(r9))["ok"]
+
+
+def test_saying_it_is_not_approved_is_allowed(r9):
+    assert guard.check("Khoản vay này chưa được duyệt.", build_context(r9))["ok"]
+
+
+def test_right_number_under_the_wrong_name_is_blocked(r9):
+    assert not guard.check("Thiếu hụt thực tế là 5,31 tỷ.", build_context(r9))["ok"]  # 5.31bn is the need, not the deficit
+
+
+# ---------------------------------------------------------------- language model client
+class _Reply:
+    def __init__(self, body, code=200):
+        self.status_code, self._b, self.text = code, body, str(body)
+
+    def json(self):
+        return self._b
+
+
+def _claude(monkeypatch, *bodies):
+    sent, left = [], list(bodies)
+    monkeypatch.setenv("WCF_LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+    def post(url, timeout, headers, json):
+        sent.append(json)
+        return _Reply(left.pop(0) if len(left) > 1 else left[0])
+    monkeypatch.setattr(llm.requests, "post", post)
+    return sent
+
+
+def _say(text, stop="end_turn"):
+    return {"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": text}], "stop_reason": stop}
+
+
+def test_claude_request_has_no_temperature(monkeypatch):
+    sent = _claude(monkeypatch, _say("Xin chào"))
+    assert llm.complete("s", [{"role": "user", "content": "q"}]) == "Xin chào"
+    assert "temperature" not in sent[0] and sent[0]["output_config"]["effort"] == "low"
+
+
+@pytest.mark.parametrize("body", [_say("nửa câu", "max_tokens"), _say("", "refusal"), _say("  ")])
+def test_cut_refused_or_empty_answers_are_errors(monkeypatch, body):
+    _claude(monkeypatch, body)
+    with pytest.raises(llm.LLMError):
+        llm.complete("s", [{"role": "user", "content": "q"}])
+
+
+def test_unsafe_model_text_never_reaches_the_screen(monkeypatch, r9):
+    _claude(monkeypatch, _say("Khoản vay 9,99 tỷ đã được duyệt."))
+    out = run_task("customer_message", r9, repo().case("SME0009"))
+    assert out["source"] == "template_fallback" and "9,99" not in out["text"] and out["guard"]["ok"]
+
+
+def test_identity_is_not_sent_to_the_model(monkeypatch, r9):
+    case = repo().case("SME0009")
+    sent = _claude(monkeypatch, _say("Nhu cầu vốn là 5,31 tỷ."))
+    run_task("qa", r9, case, question=f"{case.ten_doanh_nghiep} thiếu bao nhiêu?")
+    assert case.ten_doanh_nghiep not in str(sent) and str(case.ma_so_thue_gia_lap) not in str(sent)
+
+
+# ---------------------------------------------------------------- what each page shows first
+def test_assistant_lives_in_the_corner(agreed):
+    html = agreed.get("/case/SME0009").get_data(as_text=True)
+    corner = html.split('id="buddy"')[1]
+    assert 'href="#ai"' not in html and 'id="aiout" data-case="SME0009"' in corner and 'data-tasks="rm_brief"' in corner
+    assert 'aria-controls="bpanel"' in corner and "data-open-ai" in html
+    home = agreed.get("/").get_data(as_text=True)
+    assert 'id="buddy"' in home and 'id="aiout"' not in home  # no case open: the assistant says how to start
+
+
+def test_case_opens_on_one_summary(agreed):
+    html = agreed.get("/case/SME0009").get_data(as_text=True)
+    assert html.count("data-panel") == 5 and html.count("sheet show") == 1 and 'id="overview" class="sheet show"' in html
+    first = re.sub(r"<[^>]+>", " ", html.split('id="overview"')[1].split("<!-- 1. ANALYZE -->")[0])
+    assert "5,31 tỷ" in first and not re.search(r"\bP-[A-Z]|\b(AP|AR)-SME", first)  # names on the first screen, codes only in the details
+
+
+@pytest.mark.parametrize("sme", ["SME0009", "SME1091", "SME0007", "SME0006"])
+def test_gap_bars_add_up(sme):
+    r = run_case(sme)
+    g = story.money_gap(r["forecast"], r["analysis"]["payables"]["items"])
+    assert abs(g["have"] + g["in"] - g["funds"]) < 1 and abs(g["funds"] - g["out"] - g["left"]) < 1
+    assert abs(g["left"] - r["forecast"]["min_balance"]) < 1  # the bars end at the lowest point of the chart
+
+
+def test_radar_weeks_cover_every_customer_short_of_cash():
+    found = radar.scan(limit=5)
+    assert sum(w["count"] for w in found["by_week"]) == found["with_need"]
+    assert all(sum(w["groups"].values()) == w["count"] for w in found["by_week"])
+
+
+def test_rm_summary_uses_names_not_codes(r9):
+    text = run_task("rm_brief", r9, repo().case("SME0009"))["text"]
+    assert not re.search(r"\bP-[A-Z]|\b(AP|AR)-SME", text) and "4,96 tỷ" in text
+
+
+def test_page_from_an_older_layout_needs_a_new_decision(agreed):
+    from wcf import audit
+    agreed.post("/case/SME0009/review", data={"status": "approved"})
+    assert agreed.get("/khach/SME0009").status_code == 200
+    st = audit._load()
+    st["SME0009"]["review"]["page"]["v"] = 1
+    audit._save(st)
+    assert agreed.get("/khach/SME0009").status_code == 403
+
+
+@pytest.mark.parametrize("sme", ["SME0009", "SME0007"])
+def test_customer_assistant_only_repeats_the_approved_page(agreed, sme):
+    import html as H
+    from wcf import audit
+    from wcf.customer import page_text
+    agreed.post(f"/api/cases/{sme}/review", json={"status": "approved"})
+    page = agreed.get(f"/khach/{sme}").get_data(as_text=True)
+    corner = page.split('id="buddy"')[1]
+    assert "data-a=" in corner and "data-tasks" not in corner and 'id="aiout"' not in corner and 'id="q"' not in corner
+    approved = page_text(audit.get_state(sme)["review"]["page"])
+    answers = re.findall(r'<template id="ga[1-9]\d*">(.*?)</template>', corner, re.S)
+    assert len(answers) >= 3
+    for a in answers:
+        for line in re.findall(r"<p>(.*?)</p>", a):
+            if "data-go" not in line:
+                assert H.unescape(line) in approved, line
+    for anchor in re.findall(r'href="#(c-[a-z]+)" data-go', corner):
+        assert f'id="{anchor}"' in page
+
+
+# ---------------------------------------------------------------- the analyst's customer profile
+def test_profile_needs_consent(client):
+    assert client.get("/case/SME0009/profile").status_code == 409
+
+
+@pytest.mark.parametrize("sme", ["SME0009", "SME1091", "SME0007", "SME1319"])
+def test_profile_shows_the_customer_without_its_name(agreed, sme):
+    html = agreed.get(f"/case/{sme}/profile").get_data(as_text=True)
+    case = repo().case(sme)
+    assert case.ten_doanh_nghiep not in html and str(case.ma_so_thue_gia_lap) not in html
+    for part in ('id="identity"', 'id="business"', 'id="credit"', 'id="parties"', "Cần xác minh", "Nguồn dữ liệu"):
+        assert part in html
+    assert "Cơ cấu sở hữu" in html  # data the set does not hold is named as missing, never filled in
+    assert f"{round(case.du_no_hien_huu_vnd / 1e6):,}".replace(",", ".") in html  # debt in millions, as in the source
+
+
+def test_profile_keeps_zero_apart_from_missing():
+    from app.server import _tr
+    assert str(_tr(0)) == "0" and str(_tr(-2_600_000)) == "−3" and str(_tr(5_517_712_000)) == "5.518"
+    assert "Chưa có dữ liệu" in str(_tr(None)) and "Chưa có dữ liệu" in str(_tr(float("nan")))
+
+
+def test_decision_from_profile_returns_to_profile(agreed):
+    r = agreed.post("/case/SME0009/review", data={"status": "approved", "from": "profile"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/case/SME0009/profile")
+    html = agreed.get("/case/SME0009/profile").get_data(as_text=True)
+    assert "Đã duyệt" in html and "Gửi đường link trang khách hàng cho khách." in html
+
+
+def test_case_screens_share_one_header(agreed):
+    """Every screen of a case shows the same header and tab row; the RM/customer switch lives only in the top strip."""
+    for url, current in (("/case/SME0009/profile", "Hồ sơ khách hàng"), ("/case/SME0009", "Tóm tắt"), ("/audit?case=SME0009", "Nhật ký")):
+        html = agreed.get(url).get_data(as_text=True)
+        tabs = html.split('class="wb-nav"')[1].split("</nav>")[0]
+        assert html.count('class="wb-case"') == 1 and html.count('class="wb-kpi"') == 1, url
+        assert "Bản cho khách hàng" not in tabs and re.search(rf'aria-current="[a-z]+"[^>]*>{current}</a>|class="on" aria-current="true">{current}</a>', tabs), url
+    assert 'class="wb-case"' not in agreed.get("/audit?case=SME0001").get_data(as_text=True)  # no consent, no figures in the header
+
+
+def test_preview_is_the_owner_page_plus_the_rm_decision(agreed):
+    """The RM previews exactly what the owner gets; only the top strip carries the RM's switch and decision."""
+    html = agreed.get("/case/SME0009/customer").get_data(as_text=True)
+    assert 'class="wb-kpi"' not in html and 'class="menu"' not in html and 'class="wb-case"' not in html
+    assert 'name="status" value="approved"' in html and 'id="c-top"' in html and 'class="c-sum"' in html

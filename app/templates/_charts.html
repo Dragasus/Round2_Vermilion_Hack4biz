@@ -1,0 +1,23 @@
+{# Small HTML charts shared by the RM page and the customer page. Values are always written next to the bars. #}
+{% macro seg(kind, value, total, label) %}{% if value > 0 %}<i class="b-{{ kind }}" style="flex-grow:{{ '%.2f'|format(value / total * 100) }}" title="{{ label }}: {{ value|vnd }}"></i>{% endif %}{% endmacro %}
+
+{% macro gap_bars(g) %}
+{% set total = [g.funds, g.out]|max or 1 %}{% set have = [g.have, 0]|max %}
+<div class="gapbars">
+  <div class="gb"><p><b>Tiền có được</b><span>{{ g.funds|vnd }}</span></p>
+    <div class="bar">{{ seg('have', have, total, 'Đang có') }}{{ seg('in', g.in, total, 'Sẽ thu về') }}{{ seg('gap', -g.left, total, 'Còn thiếu') }}</div>
+    <ul class="keys"><li><i class="b-have"></i>Đang có <b>{{ g.have|vnd }}</b></li><li><i class="b-in"></i>Sẽ thu về <b>{{ g.in|vnd }}</b></li>{% if g.left < 0 %}<li class="short"><i class="b-gap"></i>Còn thiếu <b>{{ (-g.left)|vnd }}</b></li>{% endif %}</ul></div>
+  <div class="gb"><p><b>Tiền phải trả</b><span>{{ g.out|vnd }}</span></p>
+    <div class="bar">{% if g.big %}{{ seg('big', g.big.amount, total, g.big.who) }}{{ seg('out', g.out - g.big.amount, total, 'Các khoản khác') }}{% else %}{{ seg('out', g.out, total, 'Tiền phải trả') }}{% endif %}{% if g.left > 0 %}<i class="b-none" style="flex-grow:{{ '%.2f'|format(g.left / total * 100) }}"></i>{% endif %}</div>
+    {% if g.big %}<ul class="keys"><li><i class="b-big"></i>{{ g.big.who }}, hạn {{ g.big.due|dm }} <b>{{ g.big.amount|vnd }}</b></li><li><i class="b-out"></i>Các khoản khác <b>{{ (g.out - g.big.amount)|vnd }}</b></li></ul>{% endif %}</div>
+</div>
+{% endmacro %}
+
+{% macro value_bars(rows) %}
+{% set top = rows|map(attribute='value')|max or 1 %}
+<ul class="vbars">{% for x in rows %}<li class="v-{{ x.kind }}"><span>{{ x.label }}</span><div class="track"><i style="width:{{ '%.1f'|format(x.value / top * 100) }}%"></i></div><b>{{ x.text or x.value|vnd }}</b></li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro timeline(rows) %}
+<ol class="tl">{% for m in rows %}<li class="m-{{ m.kind }} {{ 'past' if m.days < 0 }}"><b>{{ m.date|dm }}</b><span>{{ m.label }}</span><small>{% if m.days > 0 %}còn {{ m.days }} ngày{% elif m.days < 0 %}đã qua {{ -m.days }} ngày{% elif m.kind != 'today' %}hôm nay{% endif %}</small></li>{% endfor %}</ol>
+{% endmacro %}

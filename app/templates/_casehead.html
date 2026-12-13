@@ -1,0 +1,40 @@
+{# The case header every case screen shares: who, where the case stands, approve or flag, the case's parts, seven key figures.
+   Needs r, v, facts, st, options, case, stage, sme_id, tab. #}
+{% set an = r.analysis %}{% set pr = an.profile %}{% set fin = an.financing %}{% set pos = r.forecast %}
+{% set hl = {} %}{% for h in v.health %}{% set _ = hl.update({h.label: h}) %}{% endfor %}
+{% set u = hl.get('Hạn mức ngân hàng đã dùng') %}{% set cov = hl.get('Lợi nhuận so với lãi vay') %}{% set gm = hl.get('Lãi gộp so với chi phí vận hành') %}{% set conc = hl.get('Khách nợ nhiều nhất chiếm') %}
+{% set file = v.milestones|selectattr('kind','equalto','file')|first %}{% set stg = stage %}
+{% set cic_bad = fin.cic >= 3 %}{% set cic_warn = fin.cic == 2 or fin.qua_han %}
+
+<header class="wb-case">
+  <div class="wb-bar">
+    <div class="wb-id">
+      <h1>{{ r.case_alias }}</h1>
+      <p>{{ pr.nganh }}, {{ pr.loai_hinh }}, {{ pr.tinh_thanh }}. Mã khách hàng {{ sme_id }}{% if case.case_id != sme_id %}, mã hồ sơ {{ case.case_id }}{% endif %}</p>
+    </div>
+    <p class="wb-state s-{{ stg.code }}"><b>{{ stg.label }}</b><span>{{ stg.next }}</span></p>
+    <div class="wb-acts">{% include "_decision.html" %}</div>
+  </div>
+  {% set base = '' if tab == 'rm' else url_for('case_page', sme_id=sme_id) %}
+  <div class="wb-tabs"><nav class="wb-nav" aria-label="Các phần của hồ sơ">
+    <a href="{{ url_for('customer_profile', sme_id=sme_id) }}"{% if tab == 'profile' %} aria-current="page"{% endif %}>Hồ sơ khách hàng</a>
+    <a href="{{ base }}#overview"{% if tab == 'rm' %} class="on" aria-current="true"{% endif %}>Tóm tắt</a>
+    <a href="{{ base }}#analyze">Phân tích</a>
+    <a href="{{ base }}#forecast">Dự báo</a>
+    <a href="{{ base }}#evaluate">Đánh giá</a>
+    <a href="{{ base }}#recommend">Khuyến nghị</a>
+    <a href="{{ url_for('audit_page', case=sme_id) }}"{% if tab == 'audit' %} aria-current="page"{% endif %}>Nhật ký</a>
+  </nav>{% if tab == 'rm' and stg.code == 'open' %}<span class="prog" id="prog" hidden></span>{% endif %}
+  </div>
+</header>
+
+<dl class="wb-kpi">
+  <div><dt>Doanh thu 12 tháng</dt><dd>{{ fig(facts,'revenue_12m') }}</dd><small>Theo báo cáo tháng {{ fig(facts,'revenue_mf_12m') }}</small></div>
+  <div><dt>Biên gộp, chi phí vận hành</dt><dd>{{ fig(facts,'gross_margin') }} <span class="sep">/</span> {{ fig(facts,'opex_ratio') }}</dd>{% if gm %}<small class="st {{ 'st-ok' if gm.ok else 'st-bad' }}">{{ gm.word }}</small>{% endif %}</div>
+  <div><dt>EBITDA so với lãi vay</dt><dd>{% if facts.ebitda_12m.value < 0 %}<span title="EBITDA 12 tháng âm nên tỷ lệ không có ý nghĩa">EBITDA âm</span>{% else %}{{ fig(facts,'interest_cover') }}{% endif %}</dd>{% if cov %}<small class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</small>{% endif %}</div>
+  <div><dt>Dư nợ, tổng hạn mức</dt><dd>{{ fig(facts,'debt_outstanding') }} <span class="sep">/</span> {{ fig(facts,'limit_total') }}</dd>{% if u %}<small class="st {{ 'st-ok' if u.ok else 'st-bad' }}">Đã dùng {{ u.text }}{{ '' if u.ok else ', ngưỡng 90%' }}</small>{% endif %}</div>
+  <div><dt>Nhóm nợ CIC</dt><dd>{{ fig(facts,'cic_group') }}</dd><small class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Có nợ quá hạn' if fin.qua_han else 'Không có nợ quá hạn' }}</small></div>
+  <div><dt>Dự báo 26 tuần</dt>{% if pos.factual_deficit %}<dd>Thiếu {{ fig(facts,'factual_deficit') }}</dd><small class="st st-bad">Từ {{ pos.weeks[pos.first_negative_week - 1].start|d }}</small>
+    {% elif pos.need %}<dd>Dưới mức an toàn</dd><small class="st st-warn">Cần {{ fig(facts,'need') }}</small>{% else %}<dd>Đủ tiền</dd><small class="st st-ok">Không tuần nào thiếu</small>{% endif %}</div>
+  <div><dt>Hạn nộp hồ sơ</dt>{% if file %}<dd>{{ file.date|d }}</dd><small class="st {{ 'st-bad' if file.days <= 3 else 'st-warn' if file.days <= 10 else '' }}">{% if file.days > 0 %}Còn {{ file.days }} ngày{% elif file.days == 0 %}Hôm nay{% else %}Đã qua {{ -file.days }} ngày{% endif %}</small>{% else %}<dd><span class="na" title="Không có khoản vay đề xuất nên không có hạn nộp">—</span></dd><small>Không có khoản vay đề xuất</small>{% endif %}</div>
+</dl>

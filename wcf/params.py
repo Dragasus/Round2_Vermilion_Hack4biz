@@ -36,5 +36,9 @@ def eval_date():
     return date.fromisoformat(P("evaluation_date"))
 
 
+def tet_date():
+    return date.fromisoformat(P("tet_date"))
+
+
 def week1_start():
     return date.fromisoformat(P("week1_start"))

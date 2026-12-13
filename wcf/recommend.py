@@ -3,39 +3,53 @@ name the repayment source, the VPBank alternative, conditional advice and net be
 
 Ranking method (documented in docs/PARAMETERS.md):
   1. Hard gates: eligible (Appendix A), amount >= min ticket, days of use <= 1.5 x tenor,
-     and no order financing for a loss-making contract (cost > contract value).
+     no order financing for a loss-making contract (cost > contract value), and the customer's
+     own constraints (wcf/prefs.py).
   2. Score 0-100 = coverage, cost, timeliness, tenor (weights switch to 'urgent' when the
-     critical payment is <= 4 days away and the owner cannot self-fund).
-  3. Ties: lower total cost, then faster disbursement.
+     critical payment is <= 4 days away and the owner cannot self-fund). Focus segment: +2 points
+     for self-liquidating products.
+  3. A product ranks behind the others when the plan is simulated and (a) the balance is negative
+     again after the loan is repaid, or (b) the money arrives after the date needed.
+  4. Ties: lower total cost, then faster disbursement.
 Decision rules:
   - need = 0                                   -> khong_can_von
   - shortage only in weeks 14-26                 -> chua_can_vay_ngay (plan, re-check)
   - gross margin < opex ratio - 0.5pp and need > 1 month opex -> khong_nen_vay_thieu_hut_co_cau
   - the shortage comes from executing a loss-making signed contract -> khong_nen_vay_hop_dong_lo
+  - 12-month EBITDA below 12-month interest       -> can_xac_minh_kha_nang_tra_no (no additional loan)
   - balance never recovers and is not improving -> khong_nen_vay_ngan_han (no repayment source)
-    (if it improves after the low point, recovery is extrapolated beyond week 26 and tenor must fit)
+    (recovery beyond week 26 is extrapolated only from the trend WITHOUT the largest inflow week,
+    and the tenor must fit)
   - best product covers >= 70%                   -> borrow (group code); combine with existing limit if cheaper
   - best covers 45-70% (or two products reach 70%) -> tai_tro_mot_phan_va_von_chu / ket_hop
   - otherwise                                    -> khong_du_dieu_kien_tin_dung (non-credit actions)
 """
+from .capacity import is_structural_loss
 from .evaluate import score
-from .forecast import week_dates
 from .fmt import num, pct
+from .forecast import simulate_financing, week_dates, week_of
 from .params import P
+from .prefs import blocked_by
+from .segment import is_focus
 
 DECISION_LABEL = {
     "khong_can_von": "Không cần thêm vốn lưu động",
-    "chua_can_vay_ngay": "Chưa cần vay ngay - thiếu hụt chỉ xuất hiện sau tuần 13",
-    "khong_nen_vay_thieu_hut_co_cau": "Không nên vay - thiếu hụt do lỗ vận hành",
-    "khong_nen_vay_ngan_han": "Không nên vay ngắn hạn - không có nguồn trả nợ trong 26 tuần",
-    "khong_du_dieu_kien_tin_dung": "Không đủ điều kiện tín dụng phù hợp - dùng giải pháp phi tín dụng",
-    "khong_nen_vay_hop_dong_lo": "Không nên vay để thực hiện hợp đồng lỗ - đàm phán lại trước",
+    "chua_can_vay_ngay": "Chưa cần vay ngay: thiếu hụt chỉ xuất hiện sau tuần 13",
+    "khong_nen_vay_thieu_hut_co_cau": "Không nên vay: thiếu hụt do lỗ vận hành",
+    "can_xac_minh_kha_nang_tra_no": "Chưa khuyên vay thêm: cần xác minh khả năng trả nợ",
+    "khong_nen_vay_ngan_han": "Không nên vay ngắn hạn: chưa xác định được nguồn trả nợ",
+    "khong_du_dieu_kien_tin_dung": "Không đủ điều kiện tín dụng phù hợp: dùng giải pháp phi tín dụng",
+    "khong_nen_vay_hop_dong_lo": "Không nên vay để thực hiện hợp đồng lỗ: đàm phán lại trước",
     "tai_tro_mot_phan_va_von_chu": "Tài trợ một phần kết hợp vốn chủ",
     "ket_hop": "Kết hợp hai nguồn tài trợ",
 }
 
 
-def rank(products, tm):
+NOT_LENDING = ("khong_can_von", "chua_can_vay_ngay", "khong_nen_vay_thieu_hut_co_cau", "khong_nen_vay_hop_dong_lo",
+               "khong_nen_vay_ngan_han", "khong_du_dieu_kien_tin_dung", "can_xac_minh_kha_nang_tra_no")
+
+
+def rank(products, tm, prefs=None, focus=False):
     ranked = []
     for r in products:
         if not r["eligible"] or r.get("amount") is None:
@@ -50,10 +64,14 @@ def rank(products, tm):
         if r["tenor_ratio"] > P("tenor_exclude_ratio"):
             r["rankable"], r["gate"] = False, "Thời gian dùng vốn vượt 1,5 lần kỳ hạn tối đa"
             continue
+        why = blocked_by(r, prefs)
+        if why:
+            r["rankable"], r["gate"] = False, why
+            continue
         r["rankable"], r["gate"] = True, None
-        r["score"], r["score_parts"] = score(r, tm)
+        r["score"], r["score_parts"] = score(r, tm, focus)
         ranked.append(r)
-    ranked.sort(key=lambda r: (-r["score"], r["cost"], r["disb_days"]))
+    ranked.sort(key=lambda r: (r["after"]["reshort"], not r["on_time"], -r["score"], r["cost"], r["disb_days"]))
     for i, r in enumerate(ranked, 1):
         r["rank"] = i
     return ranked
@@ -132,40 +150,127 @@ def vpbank_alternative(case, ranked, products, top):
             "blocking": f"Điều kiện {closest['blocking_condition']} (Phụ lục A): {closest['reason']}"}
 
 
-def conditional_advice(case, products, analysis):
-    """'Eligible for P-X if document/condition Y is provided' (case 6.2)."""
-    adv = []
-    unconf = analysis["receivables"]["unconfirmed_anchor"]
-    for r in products:
-        if r["eligible"] or r["type"] != "credit":
-            continue
-        if r["blocking_condition"] == 9 and r["source_type"] in ("khoan_phai_thu",) and unconf > 0:
-            adv.append({"product": r["code"], "name": r["name"],
-                        "condition": f"người mua lớn xác nhận công nợ (hiện có {num(unconf)} VND phải thu chưa xác nhận)",
-                        "potential": unconf * r.get("advance_rate", 0.8) if r.get("advance_rate") else unconf * 0.8})
-        if r["blocking_condition"] == 7:
-            adv.append({"product": r["code"], "name": r["name"], "condition": "người mua mở chương trình tài trợ chuỗi với ngân hàng", "potential": None})
-        if r["blocking_condition"] == 6 and r["code"] == "P-VPB-OD-HDDT":
-            adv.append({"product": r["code"], "name": r["name"], "condition": "doanh nghiệp đăng ký dùng hóa đơn điện tử", "potential": None})
-    # dedupe by product family
-    seen, out = set(), []
-    for a in adv:
-        if a["product"] not in seen:
-            seen.add(a["product"])
-            out.append(a)
-    return out[:4]
+def conditional_advice(unlocks):
+    """'Eligible for P-X if document/condition Y is provided' (case 6.2), from the re-run in unlock.py."""
+    return [{"product": u["product"], "name": u["product_name"], "condition": u["title"][0].lower() + u["title"][1:],
+             "potential": u["amount"], "verdict": u["verdict"], "note": u["note"]} for u in unlocks[:4]]
 
 
-def decide(repo, case, tb, pos, tm, products, ncs, analysis):
+def _points(r):
+    return str(r["score"]).replace(".", ",")
+
+
+def _times(x):
+    return f"{x:.2f}".replace(".", ",")
+
+
+def _risk_flags(analysis, plan=None, cost=0.0, gross_profit=0.0):
+    """Warnings shown next to the recommendation, most serious first."""
+    out = []
+
+    def add(code, level, text):
+        out.append({"code": code, "level": level, "text": text})
+    cap, rcv, tet = analysis["capacity"], analysis["receivables"], analysis.get("tet")
+    if plan:
+        buyer = plan.get("repayment_buyer")
+        late = [i for i in rcv["items"] if buyer and i["khach"] == buyer and i["trang_thai"] == "qua_han"]
+        if late:
+            add("R02", "cao", f"Nguồn trả nợ đến từ {buyer}, nhưng người mua này đang quá hạn {num(sum(i['con_lai'] for i in late))} VND "
+                              f"({', '.join(i['id'] for i in late[:3])}). Cần hỏi rõ lý do trễ trước khi trình.")
+        if plan["after"]["reshort"]:
+            add("R05", "cao", f"Sau khi trả khoản vay, số dư âm lại từ tuần {plan['after']['reshort_week']}, sâu nhất {num(plan['after']['reshort_amount'])} VND: "
+                              "cần kỳ hạn dài hơn hoặc nguồn thứ hai.")
+        if not plan["on_time"]:
+            add("R08", "cao", f"Giải ngân {plan['disb_days']} ngày, không kịp ngày cần tiền.")
+    if cap["level"] == "canh_bao":
+        add("R04", "cao", f"EBITDA 12 tháng chỉ bằng {_times(cap['cover'])} lần lãi vay đã trả: khả năng trả nợ mỏng.")
+    if gross_profit and cost / gross_profit > P("cost_to_gross_profit_warn"):
+        add("R03", "trung bình", f"Chi phí vốn bằng {pct(cost / gross_profit, 0)} lợi nhuận gộp của lượng hàng được tài trợ, vượt ngưỡng {pct(P('cost_to_gross_profit_warn'), 0)}.")
+    if plan and plan.get("repayment_kind") in ("forecast", "extrapolated"):
+        add("R09", "trung bình", "Nguồn trả nợ là dự báo, chưa có hợp đồng hoặc hóa đơn bán đi kèm.")
+    if rcv["top_share"] > P("concentration_warn"):
+        add("R01", "trung bình", f"{rcv['top_customer']} chiếm {pct(rcv['top_share'], 0)} phải thu đang mở, vượt ngưỡng {pct(P('concentration_warn'), 0)}: "
+                                 "khách này trả chậm là thiếu tiền ngay.")
+    if tet:
+        add("R06", "thông tin", f"Ngày cần tiền cách Tết {tet['days_before']} ngày ({tet['tet']:%d/%m/%Y}): hàng nhập trước, bán và thu tiền sau." + (" Nên nộp hồ sơ sớm hơn hạn chót." if plan else ""))
+    return out
+
+
+def _actions(case, pos, rec, ranked, ncs, analysis, tb):
+    """What to do instead of borrowing: each action has an amount with a source, or says none exists."""
+    out = []
+
+    def add(kind, title, amount, detail, per=""):
+        out.append({"kind": kind, "title": title, "amount": amount, "detail": detail, "per": per})
+    d = rec["decision"]
+    sup = next((o for o in ncs if o["code"] == "NC-SUPPLIER"), None)
+    col = next((o for o in ncs if o["code"] == "NC-COLLECT"), None)
+    if d == "khong_nen_vay_thieu_hut_co_cau":
+        gap = float(case.chi_phi_van_hanh_tren_doanh_thu) - float(case.loi_nhuan_gop_pct)
+        monthly = gap * float(case.doanh_thu_12_thang_vnd) / 12
+        share = monthly / float(case.chi_phi_van_hanh_thang_vnd) if case.chi_phi_van_hanh_thang_vnd else 0.0
+        start = P("turnaround_start_week")
+        extra = monthly * 12 / 52 * (P("horizon_weeks") - start + 1)
+        tb.add("gap_close_month", "Mức cải thiện cần có mỗi tháng để hòa vốn vận hành", monthly,
+               formula="(chi phí vận hành/doanh thu - biên gộp) × doanh thu 12 tháng / 12", inputs=["opex_ratio", "gross_margin", "revenue_12m"])
+        tb.add("gap_close_share", "Mức cải thiện so với chi phí vận hành tháng", share, unit="%", formula="mức cải thiện / chi phí vận hành tháng", inputs=["gap_close_month", "opex_month"])
+        tb.add("gap_close_w26", "Số dư tuần 26 tăng thêm nếu cải thiện kịp", extra, formula=f"mức cải thiện × 12/52 × số tuần từ tuần {start} đến tuần 26", inputs=["gap_close_month"])
+        add("lam_ngay", "Tăng giá bán hoặc cắt chi phí để hòa vốn vận hành", monthly,
+            f"Biên gộp {pct(case.loi_nhuan_gop_pct)} thấp hơn chi phí vận hành {pct(case.chi_phi_van_hanh_tren_doanh_thu)}. Mức cần cải thiện bằng {pct(share, 0)} chi phí vận hành. "
+            f"Làm được từ tuần {start} thì số dư tuần 26 tốt hơn {num(extra)} VND", "mỗi tháng")
+    if d == "can_xac_minh_kha_nang_tra_no":
+        cap = analysis["capacity"]
+        target = max(0.0, P("interest_cover_warn") * cap["interest_12m"] - cap["ebitda_12m"]) / 12
+        tb.add("interest_month", "Lãi vay bình quân mỗi tháng", cap["interest_12m"] / 12, formula="lãi vay 12 tháng / 12", inputs=["interest_12m"])
+        tb.add("ebitda_month", "EBITDA bình quân mỗi tháng", cap["ebitda_12m"] / 12, formula="EBITDA 12 tháng / 12", inputs=["ebitda_12m"])
+        tb.add("cover_target_month", "EBITDA cần tăng thêm mỗi tháng để đạt 1,2 lần lãi vay", target, formula="(1,2 × lãi vay 12 tháng - EBITDA 12 tháng) / 12", inputs=["interest_12m", "ebitda_12m"])
+        add("lam_ngay", "Rà soát khoản nợ hiện có với ngân hàng cho vay", cap["interest_12m"] / 12,
+            f"Đây là lãi vay bình quân, trong khi EBITDA bình quân là {num(cap['ebitda_12m'] / 12)} VND mỗi tháng: bàn lại kỳ hạn hoặc giảm dư nợ trước khi vay thêm", "mỗi tháng")
+    if sup:
+        add("lam_ngay", sup["name"], sup["amount"], sup["detail"] + ". Cần nhà cung cấp đồng ý")
+    if col:
+        add("lam_ngay", "Thu hồi tiền khách nợ quá hạn", col["pull_forward"], "Kéo tiền về sớm hơn; không phải tiền mới so với dự báo")
+    if d in ("khong_nen_vay_thieu_hut_co_cau", "can_xac_minh_kha_nang_tra_no", "khong_nen_vay_ngan_han"):
+        full = [r["cost"] for r in ranked if r["coverage"] >= P("coverage_full")]
+        if full:
+            rng = f"{num(min(full))} VND" if len(full) == 1 else f"từ {num(min(full))} đến {num(max(full))} VND tùy sản phẩm"
+            add("tranh_duoc", "Chi phí vay tránh được", min(full), f"Ước tính {rng}")
+        if float(case.gia_tri_tsbd_vnd) > 0:
+            add("tranh_duoc", "Tài sản không phải đem bảo đảm", float(case.gia_tri_tsbd_vnd), "Giữ lại cho nhu cầu vốn có nguồn trả nợ rõ ràng")
+    if d == "khong_nen_vay_thieu_hut_co_cau":
+        add("dieu_kien", "Xét lại việc vay", None, "Khi biên gộp cao hơn tỷ lệ chi phí vận hành ít nhất 3 tháng liên tiếp, hoặc chủ doanh nghiệp góp thêm vốn")
+    if d == "can_xac_minh_kha_nang_tra_no":
+        add("dieu_kien", "Xét lại việc vay khi EBITDA tăng thêm", target, "Để EBITDA đạt 1,2 lần lãi vay, hoặc khi khách chứng minh được nguồn thu chưa có trong dữ liệu", "mỗi tháng")
+    if d == "khong_nen_vay_ngan_han":
+        add("dieu_kien", "Xét lại việc vay", None, "Khi khách có hợp đồng bán hoặc nguồn thu cụ thể đủ trả khoản vay")
+    return out
+
+
+def _benefit(tb, plan, amt, cost, gm):
+    """Net benefit as a range: what the forecast itself supports (low) to the full theoretical margin (high)."""
+    high = amt * gm / (1 - gm) if gm < 1 else 0.0
+    bill = plan.get("linked_bill")
+    low = min(high, max(0.0, plan["repayment_spike"] - bill["amount"])) if bill else 0.0
+    basis = (f"phần thu đột biến trong dự báo trừ giá trị lô hàng {bill['id']}" if bill else
+             "dự báo không cho thấy lãi thêm gắn với khoản vay; lợi ích chính là trả đúng hạn và giữ nguồn hàng")
+    tb.add("gp_low", "Lợi nhuận gộp thêm, mức thấp", low, formula=basis)
+    tb.add("gp_preserved", "Lợi nhuận gộp giữ được, mức cao", high,
+           formula="số tiền tài trợ × biên gộp / (1 - biên gộp): giả định toàn bộ tiền vay thành hàng bán được ở biên hiện tại", inputs=["rec_amount", "gross_margin"])
+    tb.add("net_low", "Lợi ích ròng, mức thấp", low - cost, formula="lợi nhuận gộp thêm mức thấp - chi phí vốn", inputs=["gp_low", "rec_cost"])
+    tb.add("net_benefit", "Lợi ích ròng, mức cao", high - cost, formula="lợi nhuận gộp mức cao - chi phí vốn", inputs=["gp_preserved", "rec_cost"])
+    return {"gp_preserved": high, "gp_low": low, "cost": cost, "net": high - cost, "net_low": low - cost, "low_basis": basis}
+
+
+def decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None):
     need = pos["need"]
-    ranked = rank(products, tm)
-    gm, opr = float(case.loi_nhuan_gop_pct), float(case.chi_phi_van_hanh_tren_doanh_thu)
-    structural = (gm < opr - P("structural_margin_gap")) and need > P("structural_need_months_opex") * float(case.chi_phi_van_hanh_thang_vnd)
+    ranked = rank(products, tm, prefs, is_focus(case))
+    cap = analysis["capacity"]
+    structural = is_structural_loss(case, need)
     bank_ready = [r["code"] for r in ranked if r["coverage"] >= P("coverage_full")]
     loss_orders = [r for r in products if r.get("loss_order")]
     rec = {"ranked": ranked, "bank_would_consider": bank_ready, "structural": structural,
            "decision": None, "plan": None, "combo": None, "vpbank_alt": None,
-           "conditional": conditional_advice(case, products, analysis), "benefit": None, "reasons": []}
+           "conditional": [], "benefit": None, "reasons": [], "warnings": [], "actions": [], "after": None, "tipping": None}
     full = [r for r in ranked if r["coverage"] >= P("coverage_full")]
     top = full[0] if full else (ranked[0] if ranked else None)
 
@@ -181,7 +286,7 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis):
         rec["decision"] = "khong_nen_vay_thieu_hut_co_cau"
         rec["reasons"].append("Biên lợi nhuận gộp thấp hơn tỷ lệ chi phí vận hành: khoản vay chỉ bù lỗ, không tạo nguồn trả nợ.")
         if bank_ready:
-            rec["reasons"].append("Một số sản phẩm vẫn đủ điều kiện hồ sơ (ngân hàng có thể xét), nhưng từ chối vì lý do kinh doanh.")
+            rec["reasons"].append("Một số sản phẩm vẫn đủ điều kiện hồ sơ (ngân hàng có thể xét), nhưng vẫn khuyên không vay vì lý do kinh doanh.")
     elif loss_orders and need <= float(case.chi_phi_don_hang_vnd):
         lo = loss_orders[0]
         rec["decision"] = "khong_nen_vay_hop_dong_lo"
@@ -191,19 +296,27 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis):
         rec["reasons"].append(f"Để hòa vốn, giá hợp đồng cần tăng ít nhất {num(-lo['order_margin'])} VND cộng chi phí vốn; nếu không đàm phán được, cân nhắc điều chỉnh phạm vi giao hàng.")
         tb.add("order_loss", "Lỗ trên hợp đồng đã ký", -lo["order_margin"], source="sales_orders: gia_tri_hop_dong_vnd - chi_phi_thuc_hien_vnd",
                formula="chi phí thực hiện - giá trị hợp đồng")
+    elif cap["level"] == "khong_du":
+        rec["decision"] = "can_xac_minh_kha_nang_tra_no"
+        how = "âm, trong khi lãi vay đã trả" if cap["ebitda_12m"] < 0 else f"chỉ bằng {_times(cap['cover'])} lần lãi vay đã trả"
+        rec["reasons"].append(f"EBITDA 12 tháng {num(cap['ebitda_12m'])} VND {how} {num(cap['interest_12m'])} VND: lợi nhuận chưa đủ trả lãi của khoản nợ hiện có.")
+        if pos["persistent"] and not pos.get("recovers_after_horizon"):
+            rec["reasons"].append("Số dư dự báo cũng không trở lại mức an toàn, nên chưa xác định được nguồn trả nợ cho khoản vay mới.")
+        if bank_ready:
+            rec["reasons"].append("Một số sản phẩm vẫn đủ điều kiện hồ sơ, nhưng vay thêm lúc này làm tăng gánh nặng lãi. RM cần xác minh nguồn trả nợ trước.")
     elif pos["persistent"] and not pos.get("recovers_after_horizon"):
         rec["decision"] = "khong_nen_vay_ngan_han"
-        rec["reasons"].append("Số dư không trở lại mức an toàn trong 26 tuần: vốn lưu động ngắn hạn không có nguồn trả nợ rõ ràng.")
+        rec["reasons"].append("Số dư không trở lại mức an toàn trong 26 tuần và xu hướng sau điểm thấp nhất không cải thiện: khoản vay ngắn hạn chưa có nguồn trả nợ.")
     elif full:
         rec["decision"] = top["group"]
         rec["plan"] = top
-        why = (f"{top['code']} đứng đầu với {top['score']} điểm: phủ {pct(top['coverage'], 0)} nhu cầu, chi phí ước tính {num(top['cost'])} VND "
+        why = (f"{top['code']} đứng đầu với {_points(top)} điểm: phủ {pct(top['coverage'], 0)} nhu cầu, chi phí ước tính {num(top['cost'])} VND "
                f"({pct(top['cost_ratio'], 2)} số tiền), giải ngân {top['disb_days']} ngày "
                f"{'kịp' if top['on_time'] else 'KHÔNG kịp'} ngày cần tiền.")
         rec["reasons"].append(why)
         second = next((r for r in full[1:]), None)
         if second:
-            rec["reasons"].append(f"Phương án kế tiếp {second['code']} ({second['score']} điểm) tốn hơn {num(second['cost'] - top['cost'])} VND"
+            rec["reasons"].append(f"Phương án kế tiếp {second['code']} ({_points(second)} điểm) tốn hơn {num(second['cost'] - top['cost'])} VND"
                                   + (f" nhưng giải ngân nhanh hơn {top['disb_days'] - second['disb_days']} ngày." if second['disb_days'] < top['disb_days'] else "."))
         nc_best = max((o for o in ncs if o.get("amount")), key=lambda o: o["amount"], default=None)
         if nc_best and nc_best["code"] == "NC-SUPPLIER":
@@ -226,17 +339,23 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis):
             rec["combo"] = two
             rec["plan"] = ranked[0]
         else:
-            rec["decision"] = "khong_du_dieu_kien_tin_dung"
-            rec["reasons"].append("Không có kênh tài trợ đủ điều kiện phủ từ 45% nhu cầu.")
+            too_long = [r for r in products if r["eligible"] and r.get("tenor_ratio", 0) > P("tenor_exclude_ratio")]
+            if too_long and not ranked:
+                rec["decision"] = "khong_nen_vay_ngan_han"
+                rec["reasons"].append("Có sản phẩm đủ điều kiện hồ sơ, nhưng nguồn trả nợ về quá muộn so với kỳ hạn tối đa.")
+            else:
+                rec["decision"] = "khong_du_dieu_kien_tin_dung"
+                rec["reasons"].append("Không có kênh tài trợ đủ điều kiện phủ từ 45% nhu cầu" + (" và đáp ứng yêu cầu của khách." if prefs else "."))
 
     if loss_orders:
         lo = loss_orders[0]
         rec["reasons"].insert(0, f"Hợp đồng đã ký đang lỗ {num(-lo['order_margin'])} VND (chi phí thực hiện lớn hơn giá trị hợp đồng): "
                                  "không đề xuất tài trợ đơn hàng; khuyến nghị đàm phán lại giá hoặc điều khoản trước khi nhận thêm vốn.")
     plan = rec["plan"]
-    lending = rec["decision"] not in ("khong_can_von", "chua_can_vay_ngay", "khong_nen_vay_thieu_hut_co_cau", "khong_nen_vay_hop_dong_lo",
-                                      "khong_nen_vay_ngan_han", "khong_du_dieu_kien_tin_dung")
+    lending = rec["decision"] not in NOT_LENDING
     rec["lending"] = lending
+    parts = rec["combo"]["parts"] if rec["combo"] else ([plan] if plan else [])
+    rec["codes"] = " + ".join(x["code"] for x in parts) if lending else None
     rec["label"] = DECISION_LABEL.get(rec["decision"], (plan or {}).get("group_label", rec["decision"]))
     rec["vpbank_alt"] = vpbank_alternative(case, ranked, products, plan if lending else None)
 
@@ -253,13 +372,27 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis):
         tb.add("rec_score", "Điểm xếp hạng", plan["score"], unit="điểm", formula="100 × Σ trọng số × điểm thành phần")
         if plan["repayment_date"]:
             tb.add("rec_repay_date", "Ngày nguồn trả nợ dự kiến về", plan["repayment_date"], unit="date", source=plan["repayment_source"])
-        # net benefit: gross profit preserved on the financed purchases minus cost of funds
-        gp = amt * gm / (1 - gm) if gm < 1 else 0.0
-        tb.add("gp_preserved", "Lợi nhuận gộp giữ được (ước tính)", gp,
-               formula="số tiền tài trợ × biên gộp / (1 - biên gộp): chi phí được tài trợ trở thành doanh thu ở biên hiện tại",
-               inputs=["rec_amount", "gross_margin"])
-        tb.add("net_benefit", "Lợi ích ròng ước tính", gp - cost, formula="lợi nhuận gộp giữ được - chi phí vốn", inputs=["gp_preserved", "rec_cost"])
-        rec["benefit"] = {"gp_preserved": gp, "cost": cost, "net": gp - cost}
+        rec["benefit"] = _benefit(tb, plan, amt, cost, float(case.loi_nhuan_gop_pct))
+        rec["after"] = simulate_financing(pos, [(week_of(tm["needed_by"]), p["amount"]) for p in parts],
+                                          [(week_of(p["repayment_date"]), p["amount"] + p["cost"]) for p in parts])
+        tb.add("after_min", f"Số dư thấp nhất sau khi vay (tuần {rec['after']['min_after_week']})", rec["after"]["min_after"],
+               formula="B(k) + tiền giải ngân - gốc và chi phí khi trả, tính từ tuần giải ngân")
+        rec["warnings"] = _risk_flags(analysis, plan, cost, rec["benefit"]["gp_preserved"])
+        if amt < need:
+            left = need - amt
+            tb.add("uncovered", "Phần nhu cầu chưa có nguồn", left, formula="nhu cầu vốn - số tiền đề xuất", inputs=["need", "rec_amount"])
+            names = " và ".join(x["code"] for x in parts)
+            rec["reasons"].append(f"{names} phủ {pct(amt / need, 0)} nhu cầu. Còn {num(left)} VND cần lấy từ vốn chủ, hoặc xin nhà cung cấp cho trả chậm.")
+            if left > pos["need"] - pos["factual_deficit"]:  # more than the safety buffer is missing
+                rec["warnings"].insert(0, {"code": "R07", "level": "cao", "text": f"Phương án chưa đủ: vẫn thiếu {num(left)} VND, nhiều hơn phần dự phòng, nên tài khoản vẫn có thể âm. "
+                                                                                          "Chỉ dùng khi khách đã có nguồn cho phần còn lại."})
+        later = next((r for r in full if r is not plan and r["submit_by"] and r["submit_by"] > plan["submit_by"] and r["on_time"]), None)
+        if later and plan["on_time"]:
+            rec["tipping"] = {"after": plan["submit_by"], "from": plan["code"], "to": later["code"], "to_name": later["name"],
+                              "to_submit_by": later["submit_by"], "extra_cost": later["cost"] - plan["cost"]}
+    elif need:
+        rec["warnings"] = _risk_flags(analysis)
+        rec["actions"] = _actions(case, pos, rec, ranked, ncs, analysis, tb)
     if rec["vpbank_alt"] and rec["vpbank_alt"].get("product") and rec["vpbank_alt"]["status"] == "eligible":
         v = rec["vpbank_alt"]["product"]
         tb.add("vpb_cost", f"Chi phí ước tính {v['code']}", v["cost"], formula="số tiền × (lãi × ngày / 365 + phí)")
@@ -275,6 +408,8 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis):
         tb.add(f"opt_{r['code']}_days", f"{r['code']} số ngày dùng vốn", r["days_of_use"], unit="ngày")
         tb.add(f"opt_{r['code']}_score", f"{r['code']} điểm", r["score"], unit="điểm")
     for o in ncs:
+        if o.get("pull_forward"):
+            tb.add("overdue_pull_forward", "Phải thu quá hạn có thể kéo về sớm", o["pull_forward"], source="accounts_receivable trang_thai = qua_han")
         if o.get("amount"):
             tb.add(f"nc_{o['code']}", o["name"], o["amount"], formula="chênh lệch số dư thấp nhất khi dời khoản chi/thu trong dự báo")
     if structural:

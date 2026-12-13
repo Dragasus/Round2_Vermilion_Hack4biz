@@ -41,45 +41,51 @@ def source_available(case, p):
     }.get(src, True)
 
 
-def check(case, p):
-    """Return (eligible, condition_no, reason_vi). condition_no = 0 when eligible."""
+def violations(case, p):
+    """Yield (condition_no, reason_vi) for every binding condition the case fails, in order."""
     hkd = case.loai_hinh == HOUSEHOLD
     t = case.loai_tsbd
     if not in_scope(case, p):
-        return False, 1, "Ngoài phạm vi tư vấn của hồ sơ"
+        yield 1, "Ngoài phạm vi tư vấn của hồ sơ"
     if p.doi_tuong == "doanh_nghiep" and hkd:
-        return False, 1, "Sản phẩm chỉ dành cho doanh nghiệp"
+        yield 1, "Sản phẩm chỉ dành cho doanh nghiệp"
     if p.doi_tuong == "ho_kinh_doanh" and not hkd:
-        return False, 1, "Sản phẩm chỉ dành cho hộ kinh doanh"
+        yield 1, "Sản phẩm chỉ dành cho hộ kinh doanh"
     if case.no_qua_han == 1:
-        return False, 2, "Đang có nợ quá hạn - kênh không nhận hồ sơ mới"
+        yield 2, "Đang có nợ quá hạn, kênh này không nhận hồ sơ mới"
     if case.nhom_no_cic > p.cic_toi_da:
-        return False, 2, f"Nhóm nợ CIC {case.nhom_no_cic} vượt trần {p.cic_toi_da}"
+        yield 2, f"Nhóm nợ CIC {case.nhom_no_cic} vượt trần {p.cic_toi_da}"
     if case.so_thang_hoat_dong < p.so_thang_hoat_dong_toi_thieu or case.so_nam_hoat_dong < p.so_nam_hoat_dong_toi_thieu:
-        return False, 3, "Chưa đủ thời gian hoạt động"
+        yield 3, "Chưa đủ thời gian hoạt động"
     if case.doanh_thu_12_thang_vnd < p.doanh_thu_toi_thieu_vnd:
-        return False, 4, "Doanh thu 12 tháng dưới mức tối thiểu"
+        yield 4, "Doanh thu 12 tháng dưới mức tối thiểu"
     if p.nganh_ap_dung != "all" and case.ma_nganh not in str(p.nganh_ap_dung).split("|"):
-        return False, 5, "Sản phẩm không áp dụng cho ngành này"
+        yield 5, "Sản phẩm không áp dụng cho ngành này"
     if p.ma_san_pham == "P-VPB-OD-HDDT" and case.co_hoa_don_dien_tu == 0:
-        return False, 6, "Chưa dùng hóa đơn điện tử"
+        yield 6, "Chưa dùng hóa đơn điện tử"
     if p.ma_san_pham == "P-VPB-LIMIT" and case.ngan_hang_chinh != "VPBank":
-        return False, 6, "Hạn mức hiện hữu không thuộc VPBank"
+        yield 6, "Hạn mức hiện hữu không thuộc VPBank"
     if p.yeu_cau_chuong_trinh_scf == 1 and case.co_chuong_trinh_chuoi == 0:
-        return False, 7, "Người mua chưa mở chương trình tài trợ chuỗi"
+        yield 7, "Người mua chưa mở chương trình tài trợ chuỗi"
     if p.yeu_cau_tsbd == "cung" and t not in HARD:
-        return False, 8, "Thiếu tài sản bảo đảm cứng"
+        yield 8, "Thiếu tài sản bảo đảm cứng"
     if p.yeu_cau_tsbd == "hang_ton" and t not in HARD | INVENTORY:
-        return False, 8, "Không có hàng tồn hoặc tài sản mà sản phẩm nhận"
+        yield 8, "Không có hàng tồn hoặc tài sản mà sản phẩm nhận"
     if p.yeu_cau_tsbd == "dat_nong_nghiep" and t not in AGRI:
-        return False, 8, "Không có tài sản nông nghiệp"
+        yield 8, "Không có tài sản nông nghiệp"
     if not source_available(case, p):
         if p.nguon_tai_san in ("tin_chap", "tin_chap_co_dieu_kien"):
-            return False, 9, "Doanh thu sàn đang bị giữ nên dùng kênh ứng doanh thu sàn, không dùng tín chấp chung"
-        return False, 9, "Không có nguồn tài trợ phù hợp với sản phẩm"
+            yield 9, "Doanh thu sàn đang bị giữ nên dùng kênh ứng doanh thu sàn, không dùng tín chấp chung"
+        else:
+            yield 9, "Không có nguồn tài trợ phù hợp với sản phẩm"
     if p.ma_san_pham == "P-VPB-REV":
         secured = t in HARD | INVENTORY
         strong = case.nhom_no_cic == 1 and case.doanh_thu_12_thang_vnd >= 20e9
         if not (secured or strong):
-            return False, 10, "Vay tuần hoàn cần TSBĐ/hàng tồn, hoặc CIC nhóm 1 và doanh thu 12 tháng từ 20 tỷ"
-    return True, 0, "Đạt điều kiện hồ sơ"
+            yield 10, "Vay tuần hoàn cần TSBĐ/hàng tồn, hoặc CIC nhóm 1 và doanh thu 12 tháng từ 20 tỷ"
+
+
+def check(case, p):
+    """Return (eligible, condition_no, reason_vi) for the first failed condition; 0 when eligible."""
+    cond, reason = next(violations(case, p), (0, "Đạt điều kiện hồ sơ"))
+    return cond == 0, cond, reason

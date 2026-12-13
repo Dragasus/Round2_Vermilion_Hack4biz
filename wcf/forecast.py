@@ -50,6 +50,8 @@ def apply_scenario(weeks, scenario):
         weeks[a - 1][key] -= amt
         if 1 <= b <= len(weeks):
             weeks[b - 1][key] += amt
+        if not math.isfinite(amt):
+            raise ValueError("invalid amount")
         applied.append({**m, "amount": amt, "lands_outside_horizon": not (1 <= b <= len(weeks))})
     return weeks, applied
 
@@ -68,6 +70,33 @@ def cash_position(case, fc_rows, scenario=None):
         w["B"] = b
     buffer = safety_buffer(case)
     return summarize(weeks, b0, buffer, applied)
+
+
+def simulate_financing(pos, draws, repayments):
+    """Put a financing plan back into B(k): cash in when drawn, principal + cost out when repaid.
+
+    draws / repayments = [(week, amount)]; weeks outside 1..26 do not touch the horizon.
+    Returns the 26 balances after the plan and the two gaps a reviewer should see:
+      min_after  - lowest balance from the first drawdown on
+      reshort    - the balance is negative again after the first repayment (the loan ended too early)
+    """
+    n = len(pos["weeks"])
+    first_draw = min((w for w, _ in draws), default=1)
+    reps = [w for w, _ in repayments if w <= n]
+    first_rep = min(reps) if reps else None
+    out, add = [], 0.0
+    for w in pos["weeks"]:
+        k = w["tuan"]
+        add += sum(a for x, a in draws if max(1, x) == k) - sum(a for x, a in repayments if max(1, x) == k)
+        out.append({"tuan": k, "B": w["B"] + add})
+    live = [x for x in out if x["tuan"] >= max(1, first_draw)]
+    low = min(live, key=lambda x: x["B"])
+    later = [x for x in live if first_rep and x["tuan"] >= first_rep]
+    neg_later = [x for x in later if x["B"] < 0]
+    status = "an_toan" if low["B"] >= pos["buffer"] else ("duoi_dem" if low["B"] >= 0 else "am")
+    return {"weeks": out, "min_after": low["B"], "min_after_week": low["tuan"], "status": status,
+            "reshort": bool(neg_later), "reshort_week": neg_later[0]["tuan"] if neg_later else None,
+            "reshort_amount": -min(x["B"] for x in neg_later) if neg_later else 0.0}
 
 
 def _window_stats(weeks, buffer, upto):
@@ -92,10 +121,12 @@ def summarize(weeks, b0, buffer, applied=None):
     below_weeks = [w["tuan"] for w in weeks if w["B"] < buffer]
     neg_weeks = [w["tuan"] for w in weeks if w["B"] < 0]
     trend = weeks[-1]["B"] - b0
-    # beyond the horizon: extrapolate the average weekly recovery after the low point
-    est_recovery_days = None
-    if recovery is None and need > 0 and low["tuan"] < len(weeks):
-        slope = (weeks[-1]["B"] - min_b) / (len(weeks) - low["tuan"])
+    # beyond the horizon: extrapolate the weekly trend after the low point WITHOUT the single
+    # largest inflow week - a one-off receipt is not a recovery that repeats
+    est_recovery_days = slope = None
+    tail = [w["thu"] - w["chi"] for w in weeks if w["tuan"] > low["tuan"]]
+    if recovery is None and need > 0 and len(tail) > P("trend_min_weeks"):
+        slope = (sum(tail) - max(tail)) / (len(tail) - 1)
         if slope > 0:
             est_recovery_days = int(math.ceil(max(0.0, buffer - weeks[-1]["B"]) / slope * 7))
     # where does the money go? weeks with the largest net outflow before the low point
@@ -112,7 +143,7 @@ def summarize(weeks, b0, buffer, applied=None):
         "shortage_only_after_13w": bool(first_below and first_below > W13),
         "persistent": recovery is None and need > 0,
         "recovers_after_horizon": est_recovery_days is not None,
-        "est_days_after_horizon": est_recovery_days,
+        "est_days_after_horizon": est_recovery_days, "underlying_weekly_trend": slope,
         "trend_26w": trend, "closing_balance": weeks[-1]["B"],
         "main_outflow_weeks": [{"tuan": w["tuan"], "net": w["thu"] - w["chi"], "chi": w["chi"]} for w in drivers],
         "scenario_applied": applied or [],

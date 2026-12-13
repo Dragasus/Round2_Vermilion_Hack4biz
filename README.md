@@ -17,29 +17,36 @@ pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
 cp .env.example .env                                     # offline by default, no key needed
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 34 tests: practice set, 4 situations, edge cases, guardrails
+pytest                                                   # 128 tests: practice set, 4 situations, advice quality, web gates, guardrails, model client
 ```
 
 To use a language model instead of the offline template narrator, set in `.env`:
-`WCF_LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY=...` (default model `deepseek-flash`, OpenAI-compatible endpoint `https://api.deepseek.com`), `WCF_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` (default model `claude-sonnet-5-5`), or `WCF_LLM_PROVIDER=openai` + `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible endpoint). Model, temperature and prompts are documented in [docs/PROMPTS.md](docs/PROMPTS.md), generated from the code.
+`WCF_LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY=...` (default model `deepseek-flash`, OpenAI-compatible endpoint `https://api.deepseek.com`), `WCF_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` (default model `claude-sonnet-5-5`), or `WCF_LLM_PROVIDER=openai` + `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible endpoint). With Claude, no temperature is sent and `WCF_LLM_EFFORT` (default `low`) sets the thinking. Model, parameters and prompts are documented in [docs/PROMPTS.md](docs/PROMPTS.md), generated from the code.
 
 Other scripts:
-- `python scripts/batch_run.py` runs all 1,350 cases and writes `outputs/batch_summary.csv` (about 1 minute; 0 errors).
+- `python scripts/batch_run.py` runs all 1,350 cases and writes `outputs/batch_summary.csv` (about 2 minutes; 0 errors).
 - `python scripts/export_docs.py` regenerates PROMPTS.md, PARAMETERS.md and TESTING.md after any change.
 
 ## The journey (what the demo shows)
 
+Navigation borrows from the Moody's CreditLens redesign case study (livanessa.com): the RM always sees where they are (breadcrumb), which parts of the case they have opened and which one is next (tick on each tab, "Đã xem 3/5 phần. Tiếp theo: ..." in the decision bar), what to do after each decision, and where each number comes from.
+
+The customer profile (`/case/<id>/profile`, first tab of the case) is the analyst workbench and the pattern for the other screens. It keeps the case header in view (status, next step, approve or flag), puts seven key figures in one row, and lays the rest out as tables: identity, business and finances, credit and obligations, buyers, suppliers and bank accounts. The side panel holds case progress, points to verify, documents and the data sources with their dates. Money in tables is in millions of dong with the unit in the header, right-aligned; a dash means no data, 0 means zero. Colour marks a state only (green within limit, amber to check, red breaks a rule). Ownership and management are not in the data set, and the page says so instead of filling them in.
+
 | Step | Screen | What happens |
 |---|---|---|
-| 0 | Consent | RM records CIC + data-use consent (assumed given in the sandbox, logged with time and actor). Nothing is computed before it. |
-| 1 | Analyze | Cash on hand, 12-month bank flows, gross margin vs opex, EBITDA trend, receivables (overdue / confirmed / concentration), payables due in 13 weeks, recurring costs, debt and unused limits, collateral. Liquidity-risk drivers mapped to the shared pain-point catalogue (P01-P16). Data-conflict checks (D01-D14). |
-| 2 | Forecast | 26-week B(k) per Appendix A; **factual deficit shown separately from the safety buffer**; first negative week, low point, recovery week, 13-week view; bank-method cross-check; what-if (supplier extension, customer paying late/early). |
-| 3 | Evaluate | Every in-scope product screened on the 10 binding conditions (blocking condition shown), then amount, coverage, rate, total cost, disbursement days vs date needed, days of use vs tenor, collateral, documents, risk. Non-credit options sized by re-running the forecast. |
-| 4 | Recommend | Borrow or not; amount and timing; product or other action; **named repayment source and date**; risks; rationale; documents (bank fetches vs customer supplies); net benefit; VPBank alternative and what would make it better; conditional advice. |
-| AI | Assistant | RM brief, data-verification questions, customer letter, free Q&A. Each answer shows model, prompt hash and guard status. |
-| 5 | RM review | RM edits the letter and approves / requests changes / rejects. The customer view returns HTTP 403 until approved. |
+| – | Morning radar | A chart of how many customers run short in each week, then who to call first. VPBank customers are sorted into call today / schedule / verify first / no need, with the date and size of the gap. Uses VPBank account data only: no CIC, no product before consent. Filters by industry and by the team's focus segment (consumer-goods and pharmacy distribution). |
+| 0 | Consent | RM records CIC + data-use consent (assumed given in the sandbox, logged with time and actor). Every screen and API that reads one case returns HTTP 409 before it. |
+| – | Summary | The first screen of a case: one sentence with the answer, the 26-week balance chart with a switch "do nothing / take the proposed loan", the loan, what to clear up before approving, and the dates. Steps 1-4 are tabs; the decision bar stays at the bottom. |
+| 1 | Analyze | Cash on hand, 12-month bank flows, gross margin vs opex, EBITDA trend, receivables (overdue / confirmed / concentration), payables due in 13 weeks, recurring costs, debt and unused limits, collateral. Liquidity-risk drivers mapped to the shared pain-point catalogue (P01-P16). Interest cover (12-month EBITDA / interest paid), cash-conversion cycle and collection risk on separate lines. Data-conflict checks (D01-D17). |
+| 2 | Forecast | 26-week B(k) per Appendix A; **factual deficit shown separately from the safety buffer**; first negative week, low point, recovery week, 13-week view; bank-method cross-check; what-if (supplier extension, customer paying late/early) that also moves the date needed. The chart shows three lines: do nothing, after the recommended loan, after the cheapest plan. |
+| 3 | Evaluate | Every in-scope product screened on the 10 binding conditions (blocking condition shown), then amount, coverage, rate, total cost, disbursement days vs date needed, days of use vs tenor, collateral, documents, risk. Non-credit options sized by re-running the forecast, in the same table. Last filing date per product; balance after the loan is repaid. |
+| 4 | Recommend | Borrow or not; amount and timing; product or other action; **named repayment source and date**; risks; rationale; documents (bank fetches vs customer supplies); net benefit; VPBank alternative and what would make it better; the cheapest dated plan (supplier extension + existing limit + one loan) with its fallback; the value of one more document; cost if the money arrives 2-6 weeks late; actions with amounts when the advice is not to borrow. |
+| Any time | Customer constraints | The RM types what the customer said ("không muốn thế chấp, cần tiền trong 9 ngày"); the engine recomputes and shows before / after. "Xem như hôm nay là" moves the date and shows when the product changes. |
+| AI | Assistant (corner) | A water-drop character in the bottom-right corner of every RM page; the header button "Hỏi trợ lý AI" opens it too. On a case it offers RM brief, the same case in two voices (credit memo and plain version for the owner), data-verification questions, supplier negotiation points, customer letter, free Q&A. Each answer shows model, prompt hash and guard status and is labelled a draft for the RM to read. On the customer's page the same character only offers set questions (am I short, why, what to do, what it costs, what to do when); each answer is lines of the page the RM approved, with a link to where they sit, and anything else is sent to the RM. |
+| 5 | RM decision | Two views of the case: **Bản cho RM** (all figures) and **Bản cho khách hàng** (a plain-language page the RM previews: will I run short, why, what to do, what it costs, what to prepare and when). The RM approves, or does not approve and flags the case with a reason and a next step from two dropdowns (`config/review_options.json`). Flagged cases are listed and counted at `/flags`, with a CSV export. The customer page `/khach/<id>` returns HTTP 403 until approved; changing the numbers withdraws the approval. |
 
-Every figure on screen has an ⓘ tooltip with its source column or formula (`wcf/trace.py`).
+Point at a key figure to see its source column or formula (`wcf/trace.py`). Charts use three colour families only: blues for money and neutral amounts (darker = more urgent on the call list), greens for what we propose (dashed dark green = the cheaper plan), red only for a shortfall or a loss. Every balance chart says which data and which cut-off date it is computed from. The palette and shapes follow the public site vpbank.com.vn (blue `#1d4289` to green `#00b74f`, navy text `#2e3a5b`, pill controls); no VPBank logo, photo or font is used. vpbank.com.vn sets its text in SVN-Gilroy, a paid font, so the app uses Plus Jakarta Sans, a free geometric sans close to it with full Vietnamese support (SIL Open Font License, `app/static/fonts/OFL-PlusJakartaSans.txt`), served from the app so the demo works offline. Type follows the same site: 15 to 16px body text, semibold headings, 12px card corners and pill buttons. The owner's page addresses the reader as "Quý khách", as VPBank does.
 
 ## Method (summary; values and rationale in [docs/PARAMETERS.md](docs/PARAMETERS.md))
 
@@ -47,24 +54,27 @@ Every figure on screen has an ⓘ tooltip with its source column or formula (`wc
 - **Safety buffer:** 14 days of operating cost, at least 30 million. **Need** = max(0, buffer − min B), rounded up to the million. Factual deficit = max(0, −min B).
 - **Date needed:** `ngay_chi_trong_yeu` if present, else the first week below the buffer. Self-funding days extend the time available.
 - **Amount** = min(need, product cap, funding source × advance rate). **Cost** = amount × (rate × days/365 + fee). Rates are interpolated inside the catalogue range by CIC group (illustrative, as the data package states).
-- **Days of use** run to the named repayment source (confirmed receivable, order collection, export documents, marketplace payout, harvest) or, for general lines, to the week the balance is back above the buffer. If that happens after week 26, it is extrapolated and flagged.
+- **Days of use** run to the named repayment source (confirmed receivable, order collection, export documents, marketplace payout, harvest) or, for general lines, to the week the balance is back above the buffer. If that happens after week 26, it is extrapolated from the weekly trend without the largest single receipt, and flagged.
 - **Ranking:**
   1. Hard gates: Appendix A, minimum ticket, tenor ≤ 1.5×, and no financing of a loss-making contract.
   2. Score: coverage 34%, cost 36%, timeliness 16%, tenor 14%. When the payment is ≤ 4 days away and the owner cannot self-fund, weights switch to timeliness 40%.
-  3. Ties go to the lower cost, then the faster product.
+  3. Products that leave the balance negative after repayment, or that arrive late, rank last. In the focus segment, self-liquidating products get +2 points.
+  4. Ties go to the lower cost, then the faster product.
 - **Decisions:**
   - No need → `khong_can_von`.
   - Gap only after week 13 → `chua_can_vay_ngay`.
   - Structural operating loss → `khong_nen_vay_thieu_hut_co_cau`.
   - Gap caused by a loss-making signed contract → `khong_nen_vay_hop_dong_lo`.
+  - 12-month EBITDA below 12-month interest → `can_xac_minh_kha_nang_tra_no` (no additional loan until the RM verifies a repayment source).
   - No recovery and no improving trend → `khong_nen_vay_ngan_han`.
   - Best product covers ≥ 70% → borrow. The existing limit is combined first if this saves ≥ 5 million.
   - 45-70% coverage → partial + owner funds, or a combination.
   - Otherwise → `khong_du_dieu_kien_tin_dung` with non-credit actions.
 
 Distribution over all 1,350 cases (outputs/batch_summary.csv):
-- 160 overdraft, 160 working-capital loan, 150 factoring, 130 existing limit, 115 order finance, 95 marketplace, 85 supply chain, 85 fintech, 85 export, 70 agriculture.
-- 120 no need, 50 not eligible, 25 structural loss (do not borrow), 20 loss-making contract (do not borrow).
+- 159 overdraft, 137 working-capital loan, 150 factoring, 130 existing limit, 115 order finance, 95 marketplace, 85 supply chain, 85 fintech, 85 export, 70 agriculture.
+- 120 no need, 50 not eligible, 25 structural loss, 24 repayment capacity to verify, 20 loss-making contract (no borrowing advised in any of these).
+- Simulated after the loan: 1,097 of 1,111 stay above the safety buffer, 11 fall below it, 3 go negative again and carry a red warning (R05).
 
 ## Testing (four required situations)
 
@@ -72,18 +82,19 @@ Full input / output / reasoning: [docs/TESTING.md](docs/TESTING.md) (generated f
 
 | Situation | Case | Result | Why it is right |
 |---|---|---|---|
-| Shortage, several alternatives | SME0009 (market) | Negative from week 4 (24-30/12) because a 5.78bn supplier bill falls due on 25/12. Factual deficit 4.96bn; need 5.31bn with the 346m buffer; recovers in week 21. **P-MB-WC** inventory-backed loan, 5.31bn, ~220m over 118 days. VPBank alternative **P-VPB-REV** costs ~32m more; it would win if VPBank prices at ≤ 9.74% or the money is needed within 8-9 days. | Both cover 100% and arrive before 25/12; MB is cheaper. Factoring is blocked only because the chain-store receivables are unconfirmed, so the agent gives conditional advice. The supplier-extension option is sized at ~499m. |
-| VPBank-scope advisory | SME1091 (VPBank only) | Negative weeks 3-10; factual deficit 3.16bn, need 4.04bn; recovers in week 11 when the confirmed 5.519bn receivable is collected (11/02/2027). **P-VPB-FACT** factoring of that receivable, ~98m over 54 days, 4-day disbursement. | Factoring the receivable that ends the gap matches tenor and repayment source. P-VPB-REV is blocked by condition 10 (CIC 2, no collateral). The limit, OD-HDDT and GROW cover ≤ 12%. Non-credit options are compared: supplier extension, overdue collection, early payment. |
-| Borrowing not appropriate | SME0007 (market) | Gross margin 15.2% vs opex 25.1%; EBITDA about −240m/month; balance falls to −3.08bn by week 26 and never recovers. **Do not borrow.** | Six products are eligible on paper (real estate 6.7bn), so a bank could lend. The loan would only fund losses, with no repayment source. The agent recommends repricing/cost action, collections and owner funds. |
-| Team-selected: household business | SME1301 (VPBank, Hộ kinh doanh) | No financial statements. Assessed on account flows, e-invoices and tax filings (flag D14). **P-VPB-HKD** 1.47bn; recovery extrapolated beyond week 26 and flagged for the RM. | Enterprise-only products are excluded (condition 1). The document list uses the household registration and the tax declaration instead of financial statements. |
+| Shortage, several alternatives | SME0009 (market) | Negative from week 4 (24-30/12) because a 5.78bn supplier bill falls due on 25/12. Factual deficit 4.96bn; need 5.31bn with the 346m buffer; recovers in week 21. **P-MB-WC** inventory-backed loan, 5.31bn, ~220m over 118 days. VPBank alternative **P-VPB-REV** costs ~32m more; it would win if VPBank prices at ≤ 9.74% or the money is needed within 8-9 days. | Both cover 100% and arrive before 25/12; MB is cheaper. Factoring is blocked only because the chain-store receivables are unconfirmed, so the agent gives conditional advice. If the supplier accepts 30 more days, the cheapest plan costs ~158m, 63m less; otherwise the MB loan stands. Last filing date 15/12; after it, P-VPB-REV takes over (+32m). |
+| VPBank-scope advisory | SME1091 (VPBank only) | Negative weeks 3-10; factual deficit 3.16bn, need 4.04bn; recovers in week 11 when the confirmed 5.519bn receivable is collected (11/02/2027). **P-VPB-FACT** factoring of that receivable, ~98m over 54 days, 4-day disbursement. With a 30-day supplier extension the plan costs ~45m. | Factoring the receivable that ends the gap matches tenor and repayment source. P-VPB-REV is blocked by condition 10 (CIC 2, no collateral). The limit, OD-HDDT and GROW cover ≤ 12%. Non-credit options are compared: supplier extension, overdue collection, early payment. The same buyer is 2.88bn overdue, so the RM is warned to ask why before submitting. |
+| Borrowing not appropriate | SME0007 (market) | Gross margin 15.2% vs opex 25.1%; EBITDA about −240m/month; balance falls to −3.08bn by week 26 and never recovers. **Do not borrow.** | Six products are eligible on paper (real estate 6.7bn), so a bank could lend. The loan would only fund losses, with no repayment source. The agent puts amounts on the alternatives: close a 229m monthly gap by price or cost, collect 193m overdue, avoid 154-219m of borrowing cost. |
+| Team-selected: household business in the focus segment | SME1319 (VPBank, household pharmacy distributor, 8 months old) | No financial statements; assessed on account flows, e-invoices and tax filings. Need 1.01bn, balance does not recover. Yearly EBITDA is 63m against 451m of interest paid (0.14×). **No additional loan until the repayment source is verified**, although P-VPB-HKD and P-VPB-OD-HDDT are eligible on paper. | Borrowing more would add to a debt that profit cannot service. The agent gives the RM what to check: statements that start before the registration date, debt at 2.84× yearly revenue, a missing signed CIC authorisation (D15-D17). |
 
 Edge cases covered by tests:
 - Loss-making contract (SME0011 → do not finance).
 - Overdue debt (SME0006 → no credit option).
 - No shortage (SME0003).
 - Marketplace revenue pending blocks unsecured credit (SME0018).
-- What-if reduces the need.
-- Guard blocks approval language, invented numbers and identity leaks.
+- What-if reduces the need and moves the date needed.
+- A loan repaid before the cash returns is reported; a one-off receipt is not read as a trend.
+- Guard blocks approval language, invented numbers, right numbers under the wrong name, and identity leaks.
 - Consent required (409) and customer view locked until approval (403).
 
 ## Assumptions
@@ -92,12 +103,18 @@ Edge cases covered by tests:
 - Interest rates are illustrative except where `co_so_lai_suat = cong_khai`. The CIC position inside each range is our pricing assumption.
 - Net benefit = financed amount × gross margin / (1 − gross margin) − cost of funds. This assumes financed purchases are sold at the current margin.
 - Product-specific documents (config/documents.json) follow Circular 39/2016/TT-NHNN. The dataset only provides general documents.
-- Supplier extension = 30 days. Overdue receivables are shown as upside, not counted, until the customer confirms a date.
+- Last filing date = date needed − disbursement days + the days the customer can bridge alone (Appendix A, condition 9). The app also shows the date that needs no bridging.
+- The focus-segment rules (collection risk, Tết warning, concentration > 40%, cost > 30% of gross profit, +2 points) are a labelled layer. They do not change the Appendix A figures.
+- The lower net-benefit figure counts only the margin visible in the forecast; if none is visible it is minus the cost of funds.
+- Supplier extension = 30 days, and only counts once the supplier agrees in writing. Overdue receivables are shown as upside, not counted, until the customer confirms a date.
 
 ## Limitations
 
 - Forecast quality depends on the reference forecast in the data package. We do not re-forecast from transactions (roadmap).
-- One combination rule only (existing limit + one product, or top two products). No rate negotiation; no Tết bonus or tax modelling (not in the data).
+- The forecast has no principal repayments of existing loans, only interest. The RM must ask for the schedule.
+- In 1,286 of 1,350 cases the payables due in some week exceed the forecast outflow of that week. The forecast looks smoothed, so this is treated as a sensitivity point, not as a conflict.
+- The cheapest plan searches supplier extension, existing limit and one new loan, not every possible mix. No rate negotiation; no Tết bonus or tax modelling (not in the data).
+- The model client is tested with a fake network. Run one live call with your own key before a demo.
 - The offline narrator is template-based. With an API key, model answers are still bounded by the guard and fall back to templates.
 - The language model is an external API. Only masked, synthetic, pre-computed figures leave the app (no names, tax codes, account numbers). In production a bank would use an approved or self-hosted model under its data-residency rules; the provider is a configuration switch.
 - Single-user sandbox state in `runtime/` (JSON), no authentication: production would use the bank's IAM and database.
@@ -105,12 +122,14 @@ Edge cases covered by tests:
 ## Repository map
 
 ```
-config/            parameters.json (every rule value + rationale), documents.json
-wcf/               engine: data, analyze, forecast, eligibility, evaluate, recommend, pipeline, trace, privacy, audit
+config/            parameters.json (every rule value + rationale), documents.json,
+                   review_options.json (reasons and next steps for flagged cases)
+wcf/               engine: data, analyze, forecast, eligibility, capacity, segment, evaluate, recommend, planner, unlock,
+                   suppliers, prefs, radar, pipeline, story (chart and date data), customer, review, trace, privacy, audit, labels
 wcf/agent/         prompts, context (masked), llm (HTTP), guard, narrator (offline), agent (orchestration)
-app/               Flask UI (templates, static) + JSON API, SVG charts
+app/               Flask UI (templates, static) + JSON API; charts.py (SVG charts), view.py (what each screen says)
 scripts/           setup_data, batch_run, export_docs
-tests/             practice set, situations & edge cases, guardrails & workflow
+tests/             practice set, situations & edge cases, advice quality, web gates & model client, guardrails
 docs/              ARCHITECTURE (diagrams), API, PROMPTS, PARAMETERS, TESTING
 ```
 

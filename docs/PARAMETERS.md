@@ -33,6 +33,25 @@ _Generated from `config/parameters.json` and `config/documents.json`._
 | `combo_min_saving_vnd` | 5000000 | Only propose combining the existing limit with a new product when it saves at least 5 million VND; smaller savings do not justify two drawdowns. |
 | `horizon_weeks` | 26 | Forecast horizon in the dataset; 13-week operating window reported separately. |
 | `operating_window_weeks` | 13 | Standard 13-week cash-flow window used by treasurers and banks. |
+| `interest_cover_min` | 1.0 | Repayment-capacity gate: when 12-month EBITDA is below 12-month interest paid, the business cannot carry its current debt, so no additional loan is recommended until the RM verifies the repayment source. This is EBITDA / interest, not a full DSCR (principal schedules are not in the data). Team assumption. |
+| `interest_cover_warn` | 1.2 | EBITDA / interest between 1.0 and 1.2: lending can be considered but is shown with a warning (team assumption, CHON_NGANH section 4). |
+| `debt_to_revenue_warn` | 1.5 | Data check: debt above 1.5x annual revenue is unusual for working-capital borrowers, so the RM should ask about its purpose (team assumption). |
+| `trend_min_weeks` | 4 | Recovery beyond week 26 is extrapolated only when at least 4 weeks follow the low point, after removing the single largest inflow week (a one-off receipt is not a trend). |
+| `doc_prep_days` | 3 | Days the customer needs to prepare missing papers (in parallel) before a file can be submitted; 0 when nothing is missing from the customer. Papers the bank fetches itself count as 0. Team assumption. |
+| `stress_delay_weeks` | [2, 4, 6] | Stress test: the repayment inflow arrives 2, 4 or 6 weeks late. |
+| `plan_extension_days` | [15, 30] | Supplier extensions tried by the cash-gap closing plan; never longer than supplier_extension_days. |
+| `spike_multiple` | 3.0 | A forecast inflow week counts as a one-off receipt when it is at least 3x the median weekly inflow. |
+| `concentration_warn` | 0.4 | Warn when one customer holds more than 40% of open receivables (team assumption, CHON_NGANH section 4). |
+| `cost_to_gross_profit_warn` | 0.3 | Warn when the cost of funds exceeds 30% of the gross profit on the financed purchases. Thin-margin distribution cannot absorb more (team assumption, CHON_NGANH section 4). |
+| `focus_industries` | ["phan_phoi_fmcg", "duoc_phan_phoi"] | Segment chosen by the team: B2B distribution of consumer goods and pharmaceuticals. |
+| `tet_date` | 2027-02-06 | Lunar New Year 2027 (first day). |
+| `tet_warn_weeks` | 8 | Seasonal flag for the focus segment: shortages in the 8 weeks before Tet, when stock is paid for before it is sold (team assumption: 6-8 weeks). |
+| `self_liquidating_bonus` | 2 | Focus segment only: +2 points for products repaid directly by the financed receivable or order (factoring, supply chain, order finance). Small on purpose: it breaks near-ties, it does not override cost (team assumption). |
+| `inventory_days` | {"default": 30, "logistics": 0, "dich_vu_b2b": 0} | Assumed days inventory outstanding for the bank-method cross-check, because stock levels are not in the dataset. The RM should replace it with the customer's figure. |
+| `unlock_advance_rate` | 0.6 | Assumed loan-to-value when pricing a hypothetical real-estate collateral: the lowest advance rate among secured products, so the required value is not understated. |
+| `turnaround_start_week` | 5 | Pricing or cost changes are assumed to start about one month after the review. |
+| `radar_urgent_weeks` | 2 | Morning radar: balance falls below the buffer within 2 weeks = call today. |
+| `radar_plan_weeks` | 8 | Morning radar: weeks 3-8 = schedule a consultation; later = monitor. |
 
 ## Ranking and decision method
 
@@ -42,17 +61,23 @@ name the repayment source, the VPBank alternative, conditional advice and net be
 
 Ranking method (documented in docs/PARAMETERS.md):
   1. Hard gates: eligible (Appendix A), amount >= min ticket, days of use <= 1.5 x tenor,
-     and no order financing for a loss-making contract (cost > contract value).
+     no order financing for a loss-making contract (cost > contract value), and the customer's
+     own constraints (wcf/prefs.py).
   2. Score 0-100 = coverage, cost, timeliness, tenor (weights switch to 'urgent' when the
-     critical payment is <= 4 days away and the owner cannot self-fund).
-  3. Ties: lower total cost, then faster disbursement.
+     critical payment is <= 4 days away and the owner cannot self-fund). Focus segment: +2 points
+     for self-liquidating products.
+  3. A product ranks behind the others when the plan is simulated and (a) the balance is negative
+     again after the loan is repaid, or (b) the money arrives after the date needed.
+  4. Ties: lower total cost, then faster disbursement.
 Decision rules:
   - need = 0                                   -> khong_can_von
   - shortage only in weeks 14-26                 -> chua_can_vay_ngay (plan, re-check)
   - gross margin < opex ratio - 0.5pp and need > 1 month opex -> khong_nen_vay_thieu_hut_co_cau
   - the shortage comes from executing a loss-making signed contract -> khong_nen_vay_hop_dong_lo
+  - 12-month EBITDA below 12-month interest       -> can_xac_minh_kha_nang_tra_no (no additional loan)
   - balance never recovers and is not improving -> khong_nen_vay_ngan_han (no repayment source)
-    (if it improves after the low point, recovery is extrapolated beyond week 26 and tenor must fit)
+    (recovery beyond week 26 is extrapolated only from the trend WITHOUT the largest inflow week,
+    and the tenor must fit)
   - best product covers >= 70%                   -> borrow (group code); combine with existing limit if cheaper
   - best covers 45-70% (or two products reach 70%) -> tai_tro_mot_phan_va_von_chu / ket_hop
   - otherwise                                    -> khong_du_dieu_kien_tin_dung (non-credit actions)

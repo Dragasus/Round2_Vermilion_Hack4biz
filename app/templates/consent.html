@@ -1,16 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Đồng ý dữ liệu · {{ alias(sme_id) }}{% endblock %}
+{% block title %}Đồng ý dữ liệu, {{ alias(sme_id) }}{% endblock %}
 {% block body %}
-<div class="steps"><span class="on">0. Đồng ý</span><span>1. Phân tích</span><span>2. Dự báo</span><span>3. Đánh giá</span><span>4. Khuyến nghị</span><span>5. RM duyệt</span></div>
 <section class="panel narrow">
-  <h1>Ghi nhận đồng ý của khách hàng · {{ alias(sme_id) }}</h1>
-  <p>Trước khi phân tích, RM xác nhận khách hàng đã đồng ý cho ngân hàng:</p>
+  <h1>Khách {{ alias(sme_id) }} đã đồng ý chưa?</h1>
+  <p>Tích hai ô khi khách đã đồng ý cho ngân hàng:</p>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
   <form method="post" action="{{ url_for('consent', sme_id=sme_id) }}">
-    <label class="chk"><input type="checkbox" name="cic" checked> Tra cứu thông tin tín dụng tại CIC (nhóm nợ, dư nợ tại tổ chức khác, nợ quá hạn).</label>
-    <label class="chk"><input type="checkbox" name="data" checked> Dùng dữ liệu sao kê, hóa đơn điện tử, công nợ và báo cáo tháng để dự báo dòng tiền; dữ liệu định danh được che trước khi gửi tới mô hình AI.</label>
-    <p class="muted">Môi trường thử nghiệm: đồng ý được giả định là đã có (đề bài mục 6.4). Thời điểm và người ghi nhận được lưu trong nhật ký kiểm toán.</p>
-    <button class="primary">Ghi nhận đồng ý và bắt đầu phân tích</button>
+    <label class="chk"><input type="checkbox" name="cic"> Tra CIC: nhóm nợ, dư nợ ở nơi khác, nợ quá hạn.</label>
+    <label class="chk"><input type="checkbox" name="data"> Dùng sao kê, hóa đơn, công nợ và báo cáo tháng để dự báo dòng tiền. Tên và mã số được che trước khi gửi cho AI.</label>
+    <p class="muted">Dữ liệu thử nghiệm, coi như khách đã đồng ý. Thời điểm và người ghi nhận được lưu trong nhật ký.</p>
+    <button class="primary">Ghi nhận và xem phân tích</button>
   </form>
 </section>
 {% endblock %}

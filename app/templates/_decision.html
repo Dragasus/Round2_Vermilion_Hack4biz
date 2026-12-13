@@ -1,0 +1,28 @@
+{% set rv = st.review %}{% set ok = rv and rv.status=='approved' %}
+<section id="review" class="dock {{ 'is-ok' if ok else ('is-flag' if rv) }}" aria-label="Quyết định của RM">
+  <div class="dockin">
+    <p class="state">
+      {% if ok %}<b>Đã duyệt.</b> Khách xem được từ {{ rv.ts[11:16] }} ngày {{ rv.ts|d }}. Việc tiếp theo: gửi đường link trang khách hàng cho khách.
+      {% elif rv %}<b>Không duyệt: {{ options.reason[rv.reason]|lower }}.</b> Bước tiếp theo: {{ options.step[rv.next_step]|lower }}.{% if rv.note %} Ghi chú: {{ rv.note }}.{% endif %}{% if rv.changed %} Số liệu đã đổi sau khi gắn cờ, cần xem lại.{% endif %} <a href="{{ url_for('flags_page') }}">Danh sách gắn cờ</a>
+      {% else %}<b>Chưa quyết định.</b> Khách chưa xem được gì.{% endif %}
+      <a class="log" href="{{ url_for('audit_page', case=sme_id) }}">Nhật ký hồ sơ</a>
+    </p>
+    <div class="acts">
+      {% if ok %}<a class="btn" href="{{ url_for('customer_public', sme_id=sme_id) }}" target="_blank" rel="noopener">Mở trang khách hàng</a>
+      {% elif tab=='rm' %}<a class="btn quiet" href="{{ url_for('customer_preview', sme_id=sme_id) }}">Xem bản khách sẽ thấy</a>{% endif %}
+      <details class="flagbox" {% if error %}open{% endif %}><summary class="btn no">{{ 'Thu hồi và gắn cờ' if ok else ('Sửa cờ' if rv else 'Không duyệt') }}</summary>
+        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}">
+          {% set cur = draft if draft else (rv if rv and rv.status=='flagged' else {}) %}
+          {% if error %}<div class="alert" role="alert">{% for e in error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+          <label for="reason">Vì sao không duyệt?</label>
+          <select id="reason" name="reason" required><option value="">Chọn lý do</option>{% for x in options.reasons %}<option value="{{ x.code }}" data-next="{{ x.next|join(',') }}" {% if cur.reason==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
+          <label for="next_step">Bước tiếp theo <span id="nexthint" class="hint"></span></label>
+          <select id="next_step" name="next_step" required><option value="">Chọn bước tiếp theo</option>{% for x in options.next_steps %}<option value="{{ x.code }}" {% if cur.next_step==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
+          <label for="note">Ghi chú nội bộ, khách không thấy</label>
+          <input id="note" name="note" maxlength="500" value="{{ cur.note or '' }}">
+          <button name="status" value="flagged" class="danger">Lưu và gắn cờ</button>
+        </form></details>
+      {% if not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><button name="status" value="approved" class="primary">Duyệt, cho khách xem</button></form>{% endif %}
+    </div>
+  </div>
+</section>

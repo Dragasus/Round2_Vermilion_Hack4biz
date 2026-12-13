@@ -2,6 +2,8 @@
 
 WCF_LLM_PROVIDER = offline | anthropic | openai | deepseek   (default: offline)
 WCF_LLM_MODEL, WCF_LLM_TEMPERATURE, WCF_LLM_MAX_TOKENS override the defaults in prompts.py.
+Current Claude models reject a non-default temperature, so none is sent to Anthropic; the amount
+of thinking is set with WCF_LLM_EFFORT instead (default: low - the task is wording, not analysis).
 ANTHROPIC_API_KEY or OPENAI_API_KEY (+ optional OPENAI_BASE_URL for any OpenAI-compatible
 endpoint) or DEEPSEEK_API_KEY (DeepSeek's OpenAI-compatible API at https://api.deepseek.com,
 model deepseek-flash) are read from the environment / .env.
@@ -23,10 +25,33 @@ def settings():
     return {
         "provider": provider,
         "model": os.environ.get("WCF_LLM_MODEL", d["model"]),
-        "temperature": float(os.environ.get("WCF_LLM_TEMPERATURE", d["temperature"])),
+        "temperature": None if d["temperature"] is None else float(os.environ.get("WCF_LLM_TEMPERATURE", d["temperature"])),
+        "effort": os.environ.get("WCF_LLM_EFFORT", "low"),
         "max_tokens": int(os.environ.get("WCF_LLM_MAX_TOKENS", d["max_tokens"])),
-        "timeout": int(os.environ.get("WCF_LLM_TIMEOUT", 45)),
+        "timeout": int(os.environ.get("WCF_LLM_TIMEOUT", 60)),
     }
+
+
+def _post(name, url, headers, body, timeout):
+    """One POST; every transport problem becomes LLMError so the caller can fall back."""
+    try:
+        r = requests.post(url, timeout=timeout, headers=headers, json=body)
+        if r.status_code != 200:
+            raise LLMError(f"{name} API {r.status_code}: {r.text[:200]}")
+        return r.json()
+    except (requests.RequestException, ValueError) as e:
+        raise LLMError(f"{name} API: {type(e).__name__}") from e
+
+
+def _answer(name, text, stop):
+    """Reject refused, cut-off and empty answers instead of showing half a letter to the RM."""
+    if stop == "refusal":
+        raise LLMError(f"{name}: mô hình từ chối trả lời")
+    if stop in ("max_tokens", "length"):
+        raise LLMError(f"{name}: câu trả lời bị cắt giữa chừng, tăng WCF_LLM_MAX_TOKENS")
+    if not (text or "").strip():
+        raise LLMError(f"{name}: câu trả lời trống")
+    return text
 
 
 def complete(system, messages, cfg=None):
@@ -36,13 +61,12 @@ def complete(system, messages, cfg=None):
         key = os.environ.get("ANTHROPIC_API_KEY")
         if not key:
             raise LLMError("ANTHROPIC_API_KEY is not set")
-        r = requests.post("https://api.anthropic.com/v1/messages", timeout=cfg["timeout"],
-                          headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                          json={"model": cfg["model"], "system": system, "messages": messages,
-                                "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"]})
-        if r.status_code != 200:
-            raise LLMError(f"Anthropic API {r.status_code}: {r.text[:200]}")
-        return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+        data = _post("Anthropic", "https://api.anthropic.com/v1/messages",
+                     {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                     {"model": cfg["model"], "system": system, "messages": messages, "max_tokens": cfg["max_tokens"],
+                      "output_config": {"effort": cfg["effort"]}}, cfg["timeout"])
+        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+        return _answer("Anthropic", text, data.get("stop_reason"))
     if cfg["provider"] in ("openai", "deepseek"):
         if cfg["provider"] == "deepseek":
             key = os.environ.get("DEEPSEEK_API_KEY")
@@ -52,11 +76,12 @@ def complete(system, messages, cfg=None):
             base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         if not key:
             raise LLMError(f"{'DEEPSEEK' if cfg['provider'] == 'deepseek' else 'OPENAI'}_API_KEY is not set")
-        r = requests.post(f"{base}/chat/completions", timeout=cfg["timeout"],
-                          headers={"Authorization": f"Bearer {key}", "content-type": "application/json"},
-                          json={"model": cfg["model"], "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"],
-                                "messages": [{"role": "system", "content": system}] + messages})
-        if r.status_code != 200:
-            raise LLMError(f"{cfg['provider']} API {r.status_code}: {r.text[:200]}")
-        return r.json()["choices"][0]["message"]["content"]
+        data = _post(cfg["provider"], f"{base}/chat/completions", {"Authorization": f"Bearer {key}", "content-type": "application/json"},
+                     {"model": cfg["model"], "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"],
+                      "messages": [{"role": "system", "content": system}] + messages}, cfg["timeout"])
+        try:
+            choice = data["choices"][0]
+            return _answer(cfg["provider"], choice["message"]["content"], choice.get("finish_reason"))
+        except (KeyError, IndexError, TypeError) as e:
+            raise LLMError(f"{cfg['provider']} API: phản hồi không đúng định dạng") from e
     raise LLMError("offline provider: use the template narrator")

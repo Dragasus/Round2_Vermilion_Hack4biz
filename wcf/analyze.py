@@ -9,9 +9,11 @@ from datetime import date, timedelta
 
 import pandas as pd
 
+from .capacity import repayment_capacity
 from .forecast import week_dates
 from .fmt import num
 from .params import P, eval_date
+from .segment import collection_risk, is_focus, tet_flag
 from .trace import TraceBook
 
 PAIN = {
@@ -39,9 +41,13 @@ def _d(x):
     return date.fromisoformat(str(x)[:10]) if x is not None and str(x) not in ("", "nan", "None") else None
 
 
-def analyze(repo, case, tb: TraceBook, position):
+def inventory_days(ma_nganh):
+    d = P("inventory_days")
+    return d.get(ma_nganh, d["default"])
+
+
+def analyze(repo, case, tb: TraceBook, position, needed_by=None):
     sme = case.sme_id
-    ev = eval_date()
     end13 = week_dates(P("operating_window_weeks"))[1]
     out = {"profile": {}, "cash_12m": {}, "pnl": {}, "receivables": {}, "payables": {},
            "recurring": {}, "financing": {}, "drivers": [], "data_checks": [], "cross_check": {}}
@@ -52,6 +58,7 @@ def analyze(repo, case, tb: TraceBook, position):
                       "tinh_thanh": case.tinh_thanh, "so_nam": int(case.so_nam_hoat_dong),
                       "so_thang": int(case.so_thang_hoat_dong), "nhan_su": int(case.so_nhan_su),
                       "pham_vi": case.pham_vi_tu_van, "ngan_hang_chinh": case.ngan_hang_chinh,
+                      "tuoi": f"{int(case.so_nam_hoat_dong)} năm" if case.so_nam_hoat_dong >= 1 else f"{int(case.so_thang_hoat_dong)} tháng",
                       "household": hkd, "e_invoice": bool(case.co_hoa_don_dien_tu)}
     S = lambda col: tb.src("working_capital_cases", col)
     tb.add("cash_available", "Tiền khả dụng (VND) ngày 03/12/2026", float(case.tien_kha_dung_vnd), source=S("tien_kha_dung_vnd"))
@@ -187,24 +194,54 @@ def analyze(repo, case, tb: TraceBook, position):
                       "chi_phi": float(r.chi_phi_thuc_hien_vnd), "giao": r.ngay_giao_du_kien, "thu": r.ngay_thu_tien_du_kien,
                       "nguon_tai_tro": int(r.la_nguon_tai_tro_don_hang)} for r in so.itertuples()]
 
+    # ---- repayment capacity -----------------------------------------------------------------------
+    interest = out["cash_12m"]["interest_paid"]
+    int_src = "bank_transactions loai = chi_lai_vay (12 tháng)"
+    if not interest:
+        interest, int_src = 12 * interest_rec, "recurring_expenses loai = lai_vay × 12"
+    cap = repayment_capacity(float(mf.ebitda_vnd.sum()) if len(mf) else None, interest, float(case.du_no_hien_huu_vnd), float(case.doanh_thu_12_thang_vnd))
+    out["capacity"] = cap
+    if interest:
+        tb.add("interest_12m", "Lãi vay đã trả 12 tháng", interest, source=int_src)
+    if cap["cover"] is not None:
+        tb.add("interest_cover", "EBITDA / lãi vay (12 tháng)", round(cap["cover"], 2), unit="lần",
+               formula="EBITDA 12 tháng / lãi vay 12 tháng; chưa gồm nợ gốc nên không phải DSCR", inputs=["ebitda_12m", "interest_12m"])
+    if cap["debt_to_revenue"]:
+        tb.add("debt_to_revenue", "Dư nợ / doanh thu 12 tháng", round(cap["debt_to_revenue"], 2), unit="lần", formula="dư nợ hiện hữu / doanh thu 12 tháng", inputs=["debt_outstanding", "revenue_12m"])
+
+    # ---- focus segment layer (never changes the figures above) ------------------------------------
+    out["focus_segment"], out["tet"] = is_focus(case), tet_flag(case, needed_by)
+    out["collection_risk"] = risk = collection_risk(repo, case)
+    tb.add("collection_risk", "Rủi ro thu nợ (ước tính)", risk, source="customers.xac_suat_thu",
+           formula="Σ phải thu đang mở × (1 - xác suất thu); dòng riêng, không cộng vào thiếu hụt thực tế")
+    if position["need"]:
+        tb.add("need_with_risk", "Nhu cầu nếu tính thêm rủi ro thu nợ", position["need"] + risk, formula="nhu cầu vốn + rủi ro thu nợ", inputs=["need", "collection_risk"])
+
     # ---- bank-method cross-check (Appendix C banking note) ----------------------------------------
     if len(mf):
         cash_cost = float(mf.gia_von_vnd.sum() + mf.chi_phi_van_hanh_vnd.sum())
-        dso = out["receivables"]["avg_terms_days"] or 0.0
-        ccc = max(dso - (dpo or 0.0), 0.0)
-        turnover = 365 / ccc if ccc > 0 else None
-        if turnover:
-            wc_need = cash_cost / turnover
-            own = float(case.tien_kha_dung_vnd) + float(case.han_muc_chua_dung_vnd)
-            bank_need = max(0.0, wc_need - own - float(case.du_no_hien_huu_vnd))
-            tb.add("ccc_days", "Chu kỳ chuyển đổi tiền (ước tính)", ccc, unit="ngày",
-                   formula="số ngày nợ khách bình quân - số ngày nợ NCC bình quân (chưa tính tồn kho)")
-            tb.add("bank_method_need", "Nhu cầu theo phương pháp hạn mức (tham khảo)", bank_need,
-                   formula="(giá vốn + chi phí vận hành 12 tháng) / vòng quay - tiền khả dụng - hạn mức chưa dùng - dư nợ hiện hữu",
-                   inputs=["ccc_days", "cash_available", "limit_unused", "debt_outstanding"])
-            out["cross_check"] = {"cash_cost_12m": cash_cost, "dso": dso, "dpo": dpo, "ccc": ccc, "turnover": turnover,
-                                  "wc_need": wc_need, "bank_method_need": bank_need,
-                                  "note": "Tồn kho không có trong dữ liệu nên CCC bị đánh giá thấp; chỉ dùng để đối chiếu với dự báo tuần."}
+        dso, dio = out["receivables"]["avg_terms_days"] or 0.0, inventory_days(case.ma_nganh)
+        ccc = round(max(dso + dio - (dpo or 0.0), 0.0))
+        wc_need = cash_cost * ccc / 365
+        own = float(case.tien_kha_dung_vnd) + float(case.du_no_hien_huu_vnd) + float(case.han_muc_chua_dung_vnd)
+        bank_need = max(0.0, wc_need - own)
+        tb.add("ccc_days", "Chu kỳ chuyển đổi tiền (ước tính)", ccc, unit="ngày",
+               formula=f"số ngày khách nợ {dso:.0f} + số ngày tồn kho {dio} (giả định) - số ngày nợ nhà cung cấp {dpo or 0:.0f}")
+        tb.add("wc_average", "Vốn lưu động bình quân cần có", wc_need, formula="(giá vốn + chi phí vận hành 12 tháng) × chu kỳ tiền / 365", inputs=["ccc_days"])
+        tb.add("wc_sources", "Nguồn đang có", own, formula="tiền khả dụng + dư nợ hiện hữu + hạn mức chưa dùng", inputs=["cash_available", "debt_outstanding", "limit_unused"])
+        tb.add("bank_method_need", "Phần còn thiếu theo phương pháp hạn mức", bank_need, formula="vốn lưu động bình quân - nguồn đang có", inputs=["wc_average", "wc_sources"])
+        if not position["need"]:
+            note = "Dự báo tuần không thiếu tiền."
+        elif cap["level"] == "khong_du":
+            note = "Cách tính này không dùng được cho hồ sơ này: dư nợ hiện có lớn so với doanh thu nên nguồn vốn nhìn có vẻ đủ, trong khi lợi nhuận không đủ trả lãi."
+        elif bank_need < 0.2 * position["need"]:
+            note = ("Tính bình quân cả năm, nguồn đang có gần đủ. Thiếu hụt trong dự báo tuần là do lệch thời điểm thu và chi, "
+                    "nên phù hợp với khoản vốn ngắn hạn có ngày trả rõ, không phải tăng hạn mức thường xuyên.")
+        else:
+            note = "Cả hai cách tính đều cho thấy thiếu vốn: ngoài khoản ngắn hạn, RM nên xem lại hạn mức thường xuyên của khách."
+        out["cross_check"] = {"cash_cost_12m": cash_cost, "dso": dso, "dio": dio, "dpo": dpo, "ccc": ccc, "wc_need": wc_need, "sources": own,
+                              "bank_method_need": bank_need, "note": note,
+                              "assumption": f"Dữ liệu không có số ngày tồn kho, nên tạm tính {dio} ngày theo ngành; RM cần hỏi khách."}
 
     # ---- liquidity-risk drivers (shared catalogue P01-P16) ------------------------------------------
     dr = out["drivers"]
@@ -266,7 +303,8 @@ def analyze(repo, case, tb: TraceBook, position):
     if float(case.han_muc_chua_dung_vnd) > float(case.han_muc_tong_vnd) and float(case.han_muc_tong_vnd) > 0:
         flag("D06", "cao", "Hạn mức chưa dùng lớn hơn tổng hạn mức", ["limit_unused", "limit_total"])
     if abs(float(confirmed.con_lai_vnd.sum()) - float(case.cong_no_xac_nhan_vnd)) > 1_000_000:
-        flag("D07", "trung bình", "Công nợ đã xác nhận trong hồ sơ khác tổng hóa đơn đã xác nhận", ["ar_confirmed", "ar_confirmed_invoices"])
+        flag("D07", "trung bình", f"Hồ sơ ghi công nợ đã xác nhận {num(float(case.cong_no_xac_nhan_vnd))} VND, nhưng hóa đơn có xác nhận cộng lại là {num(float(confirmed.con_lai_vnd.sum()))} VND. "
+             "Hệ thống dùng số trong hồ sơ để tính số tiền ứng", ["ar_confirmed", "ar_confirmed_invoices"])
     if len(so):
         oc = float(so[so.la_nguon_tai_tro_don_hang == 1].chi_phi_thuc_hien_vnd.sum())
         tb.add("orders_cost", "Chi phí thực hiện đơn hàng đã ký (theo đơn)", oc, source="sales_orders.chi_phi_thuc_hien_vnd")
@@ -289,6 +327,16 @@ def analyze(repo, case, tb: TraceBook, position):
     missing = docs[docs.trang_thai == "thieu"]
     if len(missing):
         add("P08", "Còn thiếu: " + ", ".join(missing.ten_ho_so), [])
+        if "uy_quyen_cic" in set(missing.ma_ho_so):
+            flag("D16", "cao", "Giấy ủy quyền tra cứu CIC còn thiếu trong hồ sơ: đồng ý ghi trên hệ thống chưa thay được bản khách ký", [])
+    if len(tx):
+        first_tx = _d(tx.ngay.min())
+        span = (eval_date() - first_tx).days / 30.4
+        if span > int(case.so_thang_hoat_dong) + 1.5:
+            flag("D15", "cao", f"Hồ sơ ghi hoạt động {int(case.so_thang_hoat_dong)} tháng, nhưng sao kê có giao dịch từ {first_tx:%d/%m/%Y} (khoảng {span:.0f} tháng): "
+                 "cần hỏi ngày bắt đầu kinh doanh và chủ tài khoản", [])
+    if cap["debt_to_revenue"] and cap["debt_to_revenue"] > P("debt_to_revenue_warn"):
+        flag("D17", "cao", f"Dư nợ bằng {cap['debt_to_revenue']:.2f} lần doanh thu 12 tháng".replace(".", ",") + ": cần hỏi mục đích và lịch trả của khoản nợ hiện có", ["debt_to_revenue"])
     if hkd:
         flag("D14", "thông tin", "Hộ kinh doanh không có báo cáo tài chính: đánh giá bằng dòng tiền tài khoản, hóa đơn điện tử và tờ khai thuế", ["tx_customer_receipts_12m"])
     return out

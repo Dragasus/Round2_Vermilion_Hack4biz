@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{# What the owner will see, exactly, with only the RM's switch and decision in the top strip. #}
+{% block title %}Bản khách hàng, {{ alias(sme_id) }}{% endblock %}
+{% block bodyclass %} class="custpage"{% endblock %}
+{% block header %}<header class="top">
+  <div class="strip pv-strip"><div class="wrap">
+    <nav class="aud" aria-label="Chọn bản xem">
+      <a href="{{ url_for('case_page', sme_id=sme_id) }}">Bản cho RM</a>
+      <a href="{{ url_for('customer_preview', sme_id=sme_id) }}" aria-current="page">Bản cho khách hàng</a>
+    </nav>
+    <div class="pv-rm"><span class="pv-state s-{{ stage.code }}">{{ alias(sme_id) }}, {{ stage.label[:1]|lower }}{{ stage.label[1:] }}{{ ', khách chưa xem được' if stage.code != 'approved' }}</span>
+      <div class="wb-acts pv-acts">{% include "_decision.html" %}</div></div>
+  </div></div>
+  <div class="navbar"><div class="wrap">{{ brand(false, "Tư vấn vốn lưu động") }}<span class="muted upd">{{ 'Khách đang xem trang này' if stage.code == 'approved' else 'Bản xem trước, khách thấy sau khi RM duyệt' }}</span></div></div>
+</header>{% endblock %}
+{% block crumb %}{% endblock %}
+{% block body %}{% include "_customer_body.html" %}{% endblock %}
+{% block foot %}Dữ liệu giả lập HACK4BIZ.{% endblock %}
+{% block buddy %}{{ guide(page, true) }}{% endblock %}

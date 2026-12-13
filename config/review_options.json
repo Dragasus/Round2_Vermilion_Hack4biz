@@ -1,0 +1,23 @@
+{
+  "_note": "Dropdowns shown when the RM does not approve. Codes are stored with each flag, so keep a code once it has been used; labels can change. 'next' lists the suggested follow-ups for a reason, best first.",
+  "reasons": [
+    {"code": "thieu_giay_to", "label": "Thiếu hoặc sai giấy tờ", "next": ["bo_sung_giay_to", "hen_xem_lai"]},
+    {"code": "du_lieu_mau_thuan", "label": "Dữ liệu mâu thuẫn, chưa tin được", "next": ["goi_khach_xac_minh", "bo_sung_giay_to"]},
+    {"code": "nguon_tra_no", "label": "Nguồn trả nợ chưa chắc chắn", "next": ["xac_nhan_nguoi_mua", "goi_khach_xac_minh"]},
+    {"code": "kha_nang_tra_no", "label": "Khách khó trả nổi khoản vay", "next": ["tu_van_khong_vay", "chuyen_tham_dinh"]},
+    {"code": "phuong_an_chua_hop", "label": "Số tiền, thời hạn hoặc sản phẩm chưa phù hợp", "next": ["tinh_lai", "chuyen_tham_dinh"]},
+    {"code": "khach_khong_muon", "label": "Khách không muốn phương án này", "next": ["tinh_lai", "tu_van_khong_vay"]},
+    {"code": "ngoai_chinh_sach", "label": "Ngoài chính sách hoặc vượt thẩm quyền", "next": ["chuyen_tham_dinh", "dong_ho_so"]},
+    {"code": "khac", "label": "Lý do khác (ghi rõ)", "next": ["goi_khach_xac_minh"]}
+  ],
+  "next_steps": [
+    {"code": "bo_sung_giay_to", "label": "Yêu cầu khách bổ sung giấy tờ"},
+    {"code": "goi_khach_xac_minh", "label": "Gọi khách để xác minh số liệu"},
+    {"code": "xac_nhan_nguoi_mua", "label": "Xác nhận công nợ với người mua"},
+    {"code": "tinh_lai", "label": "Đổi yêu cầu hoặc giả định rồi tính lại"},
+    {"code": "tu_van_khong_vay", "label": "Tư vấn cách khác, không vay"},
+    {"code": "chuyen_tham_dinh", "label": "Chuyển thẩm định hoặc cấp trên xem"},
+    {"code": "hen_xem_lai", "label": "Hẹn khách, xem lại sau"},
+    {"code": "dong_ho_so", "label": "Đóng hồ sơ"}
+  ]
+}

@@ -1,7 +1,28 @@
 import os
 import sys
+import tempfile
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault("WCF_RUNTIME_DIR", "/tmp/wcf-test-runtime")
+# set before wcf is imported: tests never touch runtime/ and never call a language model
+os.environ["WCF_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="wcf-test-")
 os.environ["WCF_LLM_PROVIDER"] = "offline"
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """Flask test client with its own empty consent, review and audit files."""
+    import app.server as server
+    from wcf import audit
+    monkeypatch.setattr(audit, "RUNTIME", tmp_path)
+    return server.app.test_client()
+
+
+@pytest.fixture
+def agreed(client):
+    """Client whose customers have already agreed to the analysis."""
+    for sme in ("SME0009", "SME1091", "SME0007", "SME1319"):
+        client.post(f"/api/cases/{sme}/consent", json={"cic": True, "data_sharing": True})
+    return client

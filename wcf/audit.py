@@ -9,6 +9,7 @@ from pathlib import Path
 from .params import ROOT
 from .privacy import alias, mask_text
 
+PAGE_VERSION = 3  # layout of the frozen customer page; an older copy needs a new decision
 RUNTIME = Path(os.environ.get("WCF_RUNTIME_DIR", ROOT / "runtime"))
 _lock = threading.Lock()
 
@@ -50,7 +51,11 @@ def _save(st):
 
 
 def get_state(sme_id):
-    return _load().get(sme_id, {"consent": None, "review": None})
+    s = _load().get(sme_id, {"consent": None, "review": None})
+    rv = s.get("review")
+    if rv and rv["status"] != "flagged" and (rv.get("page") or {}).get("v") != PAGE_VERSION:
+        s["review"] = None  # decision saved by an earlier version: the RM decides again
+    return s
 
 
 def record_consent(sme_id, cic, data_sharing, actor="RM-demo"):
@@ -69,25 +74,43 @@ def has_consent(sme_id):
     return bool(c and c["cic"] and c["data_sharing"])
 
 
-def record_review(sme_id, status, note, message, actor="RM-demo", snapshot=None):
-    """status: approved | changes_requested | rejected. Only 'approved' releases the customer view."""
-    if status not in ("approved", "changes_requested", "rejected"):
+def record_review(sme_id, review):
+    """review["status"]: approved (releases the customer page) | flagged (reason + next step).
+
+    Flags are also kept in a history list: a later decision closes the open flag, never deletes it."""
+    if review["status"] not in ("approved", "flagged"):
         raise ValueError("invalid status")
+    review = {**review, "ts": _now()}
     with _lock:
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
-        s["review"] = {"status": status, "note": note, "message": message, "by": actor, "ts": _now(), "snapshot": snapshot}
+        for f in s.setdefault("flags", []):
+            f["closed_ts"] = f.get("closed_ts") or review["ts"]
+        if review["status"] == "flagged":
+            s["flags"].append({k: v for k, v in review.items() if k != "status"})
+        s["review"] = review
         _save(st)
-    log("rm_review", sme_id, {"status": status, "note": note})
-    return s["review"]
+    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note") if review.get(k)})
+    return review
+
+
+def all_flags():
+    return [(sid, f) for sid, s in _load().items() for f in s.get("flags") or []]
 
 
 def reset_review(sme_id, reason):
+    """New numbers withdraw an approval. A flag stays open until the RM decides again."""
     with _lock:
         st = _load()
-        if sme_id in st and st[sme_id].get("review"):
-            st[sme_id]["review"] = None
+        rv = (st.get(sme_id) or {}).get("review")
+        if not rv:
+            return  # nothing had been decided, nothing to log
+        if rv["status"] == "flagged":
+            rv["changed"] = reason
             _save(st)
+            return
+        st[sme_id]["review"] = None
+        _save(st)
     log("review_reset", sme_id, {"reason": reason})
 
 

@@ -24,24 +24,32 @@ def prompts_md():
          "## Role of the model", "",
          "The language model never computes a figure or makes a decision. The deterministic engine (`wcf/forecast.py`, `wcf/eligibility.py`, "
          "`wcf/evaluate.py`, `wcf/recommend.py`) produces every number and the decision. The model receives a masked CONTEXT block built by "
-         "`wcf/agent/context.py` and is used for four tasks: RM brief, data-verification questions, customer letter draft and RM Q&A.", "",
+         "`wcf/agent/context.py`. It explains, drafts, asks questions, and turns the customer's own words into a fixed list of constraints "
+         "that the engine then applies.", "", "Tasks: " + ", ".join(f"`{k}`" for k in prompts.TASKS) + ", plus constraint reading (below).", "",
          "## Models and parameters", "", "| Provider | Model | Temperature | Max tokens |", "|---|---|---|---|"]
     for k, v in prompts.MODEL_DEFAULTS.items():
-        L.append(f"| {k} | `{v['model']}` | {v['temperature']} | {v['max_tokens']} |")
-    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`. "
-          "Low temperature because the task is explanation of fixed figures, not creative writing.", "",
+        L.append(f"| {k} | `{v['model']}` | {'not sent' if v['temperature'] is None else v['temperature']} | {v['max_tokens']} |")
+    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. "
+          "Low temperature because the task is explanation of fixed figures, not creative writing. Current Claude models reject a non-default temperature, so none is sent; "
+          "`effort` (default `low`) controls the thinking instead, and `max_tokens` is larger because thinking counts towards it.", "",
           "## System prompt", "", "```text", prompts.SYSTEM_PROMPT.strip(), "```", "", "## Task prompts", ""]
     for k, t in prompts.TASKS.items():
         L += [f"### `{k}` - {t['title']}", "", "```text", t["instruction"].strip(), "```", ""]
+    L += ["### Reading the customer's constraints", "", "The model returns JSON only. `wcf/prefs.py: clean()` keeps the known keys and drops everything else; a rule-based parser always runs first, "
+          "so this works offline too. The engine recomputes the recommendation; the model never picks the product.", "", "```text", prompts.CONSTRAINT_PROMPT.strip(), "```", ""]
     L += ["## Message layout", "", "1. system: system prompt", "2. user: few-shot example (below)", "3. assistant: few-shot answer",
           "4. user: `TASK`, task instruction, `CONTEXT` (masked JSON), optional RM question", "",
           "## Few-shot example", "", "```text", "USER: " + prompts.FEW_SHOT["user"], "", "ASSISTANT: " + prompts.FEW_SHOT["assistant"], "```", "",
           "## Guardrails (wcf/agent/guard.py)", "",
           "| Check | Rule | On failure |", "|---|---|---|",
-          "| Implied approval | Output may not contain any banned phrase (list below) | Retry once with the issues listed, then template |",
+          "| Implied approval | No sentence states or implies approval or disbursement: patterns plus the banned phrases below. Negated sentences (\"chưa được phê duyệt\") are allowed | Retry once with the issues listed, then template |",
           "| Traceability | Every money amount, %, day count, week and date in the output must match a value in CONTEXT (rounding tolerance of the display format) | Retry once, then template |",
+          "| Right name | A traced figure must carry its own label: the total need may not be called the factual deficit | Retry once, then template |",
+          "| Cut or refused answers | `stop_reason` = `max_tokens`, `length` or `refusal`, and empty answers, count as errors | Template |",
+          "| Owner version | Readability limits on sentence count and length, no internal jargon or codes | Retry once, then template |",
           "| Privacy | No company name, tax code (SYN…) or account number (880…) | Retry once, then template |",
           "| Disclaimer | Customer letter and RM brief always end with the disclaimer, appended by code | Added automatically |",
+          "| Customer page | Built by code from the same CONTEXT (`wcf/customer.py`) and checked by the guard when the RM approves | HTTP 422 with the list of problems |",
           "| Human review | Customer view is only available after RM approval (`/case/<id>/review`) | HTTP 403 |", "",
           "Banned phrases: " + ", ".join(f"`{p}`" for p in prompts.BANNED_PHRASES), "", "Disclaimer:", "", "> " + prompts.DISCLAIMER, "",
           "## Edge cases handled", "",
@@ -73,7 +81,7 @@ def testing_md():
         ("SME0009", "Shortage with several alternatives (market)"),
         ("SME1091", "VPBank-scope advisory"),
         ("SME0007", "Borrowing not appropriate"),
-        ("SME1301", "Team-selected: household business without financial statements"),
+        ("SME1319", "Team-selected: household pharmacy distributor without financial statements"),
         ("SME0011", "Edge: loss-making signed contract"),
         ("SME0006", "Edge: overdue debt, no credit option"),
         ("SME0003", "Edge: no shortage"),
@@ -85,7 +93,7 @@ def testing_md():
         f, rec, an = r["forecast"], r["recommendation"], r["analysis"]
         plan = rec.get("plan") or {}
         L += [f"## {sid} - {title}", "",
-              f"**Input:** {an['profile']['loai_hinh']}, {an['profile']['nganh']}, {an['profile']['so_nam']} năm, CIC {an['financing']['cic']}, "
+              f"**Input:** {an['profile']['loai_hinh']}, {an['profile']['nganh']}, {an['profile']['tuoi']}, CIC {an['financing']['cic']}, "
               f"phạm vi `{r['scope']}`, tiền khả dụng {fmt.vnd(f['opening_balance'])}, biên gộp {fmt.pct(r['facts']['gross_margin']['value'])} / "
               f"chi phí vận hành {fmt.pct(r['facts']['opex_ratio']['value'])}.", "",
               f"**Forecast:** số dư thấp nhất {fmt.vnd(f['min_balance'])} ở tuần {f['min_week']}; tuần âm đầu tiên {f['first_negative_week'] or '-'}; "
@@ -95,6 +103,16 @@ def testing_md():
         if rec["lending"]:
             L.append(f"{plan['code']} ({plan['provider']}), {fmt.vnd(plan['amount'])}, lãi {fmt.pct(plan['rate'], 2)}, {plan['days_of_use']} ngày, "
                      f"chi phí {fmt.vnd(plan['cost'])}, giải ngân {plan['disb_days']} ngày. Nguồn trả nợ: {plan['repayment_source']}.")
+            if rec["after"]:
+                L.append(f"Số dư thấp nhất sau khi vay: {fmt.vnd(rec['after']['min_after'])}. Nộp hồ sơ muộn nhất {fmt.d(plan['submit_by'])}"
+                         + (f" (đã tính {plan['bridge_days']} ngày khách tự xoay được)." if plan["bridge_days"] else "."))
+        g = r["gap_plan"]
+        if g and g["worth_it"]:
+            L += ["", f"**Cheapest plan:** {fmt.vnd(g['total_cost'])}, rẻ hơn {fmt.vnd(g['saving'])}. " + " ".join(f"{s['action']}." for s in g["steps"] if not s["action"].startswith("Trả gốc"))]
+        if rec["actions"]:
+            L += ["", "**Actions:** " + " ".join(f"{a['title']}" + (f": {fmt.vnd(a['amount'])} {a['per']}".rstrip() if a["amount"] is not None else "") + "." for a in rec["actions"])]
+        if rec["warnings"]:
+            L += ["", "**Warnings:** " + " ".join(f"({w['code']}) {w['text']}" for w in rec["warnings"])]
         if rec["ranked"]:
             L += ["", "| # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |", "|---|---|---|---|---|---|"]
             for o in rec["ranked"][:5]:

@@ -27,7 +27,7 @@ def main():
     t = time.time()
     for sid in ids:
         try:
-            res = run_case(sid)
+            res = run_case(sid, extras=False)  # the cheapest plan and document prices do not change the decision
         except Exception as e:  # report, keep going
             errors.append((sid, repr(e)))
             continue
@@ -37,6 +37,7 @@ def main():
                      "first_negative_week": f["first_negative_week"], "decision": rec["decision"],
                      "product": plan.get("code") if rec["lending"] else None, "amount": plan.get("amount") if rec["lending"] else None,
                      "cost": plan.get("cost") if rec["lending"] else None,
+                     "after_loan": (rec.get("after") or {}).get("status"), "warnings": ",".join(w["code"] for w in rec["warnings"]),
                      "vpbank_alt": (rec.get("vpbank_alt") or {}).get("status"),
                      "data_flags": ",".join(c["code"] for c in res["analysis"]["data_checks"])})
     out = Path(__file__).resolve().parent.parent / "outputs"

@@ -49,6 +49,8 @@ def _coerce_numeric(df):
 class Repository:
     def __init__(self, data_dir=None):
         self.dir = Path(data_dir or os.environ.get("WCF_DATA_DIR") or DEFAULT_DIR)
+        if not self.dir.is_absolute():  # relative paths in .env are relative to the repository, not the shell
+            self.dir = ROOT / self.dir
         self.sqlite = self.dir / "data" / "working_capital.sqlite"
         if not (self.sqlite.exists() or (self.dir / "data" / "working_capital_cases.csv").exists()):
             raise FileNotFoundError(
@@ -87,7 +89,8 @@ class Repository:
         return df[df.sme_id == sme_id]
 
     def list_cases(self, scope=None, query=None, limit=200):
-        df = self.cases[["sme_id", "loai_hinh", "nganh", "pham_vi_tu_van", "doanh_thu_12_thang_vnd", "nhom_no_cic"]]
+        # no CIC group and no revenue here: both need the customer's consent first (case 6.4)
+        df = self.cases[["sme_id", "loai_hinh", "nganh", "pham_vi_tu_van"]]
         if scope:
             df = df[df.pham_vi_tu_van == scope]
         if query:
@@ -99,6 +102,25 @@ class Repository:
     @property
     def mock_systems(self):
         return MOCK_SYSTEMS
+
+
+class RepoView:
+    """A read-only view of a repository with a few rows replaced for one case. Used for
+    'what if this document existed' pricing: the real tables are never modified."""
+
+    def __init__(self, base, sme_id, case=None, tables=None):
+        self._base, self._sme, self._case, self._tables = base, sme_id, case, tables or {}
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+    def case(self, sme_id):
+        return self._case if sme_id == self._sme and self._case is not None else self._base.case(sme_id)
+
+    def rows(self, table, sme_id):
+        if sme_id == self._sme and table in self._tables:
+            return self._tables[table].copy()
+        return self._base.rows(table, sme_id)
 
 
 @lru_cache(maxsize=1)

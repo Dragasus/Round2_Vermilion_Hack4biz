@@ -7,7 +7,7 @@ from wcf.pipeline import run_case
 
 @pytest.fixture(scope="module")
 def res():
-    return {s: run_case(s) for s in ["SME0009", "SME1091", "SME0007", "SME1301", "SME0011", "SME0006", "SME0003", "SME0018"]}
+    return {s: run_case(s) for s in ["SME0009", "SME1091", "SME0007", "SME1319", "SME0011", "SME0006", "SME0003", "SME0018"]}
 
 
 def test_sme0009_shortage_with_several_alternatives(res):
@@ -50,13 +50,17 @@ def test_sme0007_do_not_borrow(res):
 
 
 def test_household_business_alternative_data(res):
-    r = res["SME1301"]
+    r = res["SME1319"]
+    rec = r["recommendation"]
     assert r["analysis"]["profile"]["household"]
-    assert any(c["code"] == "D14" for c in r["analysis"]["data_checks"])
-    assert r["recommendation"]["plan"]["code"] == "P-VPB-HKD"
+    assert {"D15", "D16", "D17"} <= {c["code"] for c in r["analysis"]["data_checks"]}
     assert all(o["code"] != "P-VPB-REV" or not o["eligible"] for o in r["options"]["products"])
-    names = [d["name"] for d in r["documents"]]
-    assert not any("Báo cáo tài chính" in n for n in names)  # households have no financial statements
+    # profit covers 0.14 of the interest already being paid: a bank may consider it, the agent does not advise it
+    assert r["analysis"]["capacity"]["cover"] < 0.2
+    assert rec["decision"] == "can_xac_minh_kha_nang_tra_no" and not rec["lending"]
+    assert rec["bank_would_consider"] and rec["actions"]
+    household = next(o for o in r["options"]["products"] if o["code"] == "P-VPB-HKD")
+    assert not any("Báo cáo tài chính" in d for d in household["missing_docs"])  # households have no financial statements
 
 
 def test_loss_making_contract_is_not_financed(res):

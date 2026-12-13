@@ -1,0 +1,67 @@
+{# The assistant's face: a drop of water, since the app reads money as a water level. Own drawing, not VPBank's mascot or logo. #}
+{% macro face(uid, sparkle=true, cls="") %}<svg class="face {{ cls }}" viewBox="0 0 80 80" aria-hidden="true" focusable="false">
+<defs><linearGradient id="fg-{{ uid }}" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#2f5fb3"/><stop offset="1" stop-color="#00b74f"/></linearGradient></defs>
+<path d="M40 5C33 17 13 33 13 50c0 15 12 26 27 26s27-11 27-26C67 33 47 17 40 5z" fill="url(#fg-{{ uid }})"/>
+<ellipse cx="28" cy="31" rx="3.6" ry="7" fill="#fff" opacity=".32" transform="rotate(32 28 31)"/>
+<rect x="21" y="39" width="38" height="26" rx="13" fill="#fff"/>
+<g class="eyes" fill="#1d4289"><ellipse cx="32" cy="51" rx="3.2" ry="4.3"/><ellipse cx="48" cy="51" rx="3.2" ry="4.3"/></g>
+<path d="M35.5 57.6q4.5 3.6 9 0" fill="none" stroke="#1d4289" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="25.6" cy="57" r="2.3" fill="#00b74f" opacity=".35"/><circle cx="54.4" cy="57" r="2.3" fill="#00b74f" opacity=".35"/>
+{% if sparkle %}<path class="spark" d="M63 7q1.5 6.5 8 8-6.5 1.5-8 8-1.5-6.5-8-8 6.5-1.5 8-8z" fill="#00b74f"/>{% endif %}
+</svg>{% endmacro %}
+
+{% macro brand(link=true, title="Trợ lý vốn lưu động") %}{% if link %}<a class="brand" href="{{ url_for('index') }}">{% else %}<span class="brand">{% endif %}{{ face("logo", false) }}<span><b>{{ title }}</b><small>Đội VERMILION, HACK4BIZ</small></span>{% if link %}</a>{% else %}</span>{% endif %}{% endmacro %}
+
+{% macro spark() %}<svg class="sp" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2q1.3 6.7 8 8-6.7 1.3-8 8-1.3-6.7-8-8 6.7-1.3 8-8zM19 13q.6 2.9 3.5 3.5-2.9.6-3.5 3.5-.6-2.9-3.5-3.5 2.9-.6 3.5-3.5z" fill="currentColor"/></svg>{% endmacro %}
+
+{# The assistant in the corner. With a case it explains that case; without one it says how to start. #}
+{% macro buddy(case=none, who=none) %}
+<div class="buddy" id="buddy">
+  <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
+    <header class="bhead">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2><p>{{ llm_label }}</p></div>
+      <button type="button" class="bicon bwide" aria-pressed="false" aria-label="Mở rộng khung trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button type="button" class="bicon bx" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="bbody">
+      {% if case %}
+      <p class="bsay">Chào anh chị. Tôi đọc số liệu hệ thống đã tính cho {{ who }}, rồi giải thích lại hoặc soạn nháp. Câu nào sai số hoặc ngụ ý đã duyệt vay sẽ bị chặn. Quyết định vẫn là của anh chị.</p>
+      <div class="aibtns">
+        <button type="button" data-tasks="rm_brief">Tóm tắt hồ sơ</button>
+        <button type="button" data-tasks="data_review">Cần hỏi khách gì</button>
+        <button type="button" data-tasks="credit_memo,owner_explain">Tờ trình và bản cho chủ</button>
+        {% if caller is defined %}{{ caller() }}{% endif %}
+        <button type="button" data-tasks="customer_message">Soạn tin nhắn cho khách</button>
+      </div>
+      <div id="aiout" data-case="{{ case }}" aria-live="polite"></div>
+      {% else %}
+      <p class="bsay">Chào anh chị. Mở hồ sơ một khách, tôi sẽ tóm tắt, chỉ ra điều cần hỏi khách và trả lời câu hỏi về khách đó.</p>
+      <p><a href="{{ url_for('index') }}#radar">Xem danh sách khách cần gọi</a></p>
+      {% endif %}
+    </div>
+    {% if case %}<div class="qa"><input id="q" maxlength="500" aria-label="Câu hỏi cho trợ lý" placeholder="Vì sao không chọn VPBank?"><button type="button" id="qbtn" class="primary">Hỏi</button></div>{% endif %}
+  </section>
+  <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Mở trợ lý AI"><span class="btag">{{ spark() }}Hỏi trợ lý AI</span>{{ face("btn") }}</button>
+</div>
+{% endmacro %}
+
+{# The same character on the customer's page. It never writes anything new: each answer is a part of the page the RM approved,
+   with a link to where it sits on the page. Anything else goes to the RM. #}
+{% macro guide(page, preview=false) %}
+{% set qs = guide_items(page) %}
+<div class="buddy" id="buddy">
+  <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
+    <header class="bhead">{{ face("panel") }}<div><h2 id="btitle">Trợ lý</h2><p>Nhắc lại nội dung chuyên viên đã duyệt</p></div>
+      <button type="button" class="bicon bx" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="bbody">
+      {% if preview %}<p class="muted">Bản xem trước: khách sẽ thấy đúng trợ lý này.</p>{% endif %}
+      <p class="bsay">Chào Quý khách. Chọn một câu hỏi, tôi chỉ ra phần trả lời trên trang này. Câu hỏi khác, Quý khách gọi chuyên viên ngân hàng phụ trách hồ sơ.</p>
+      <div class="aibtns">{% for x in qs %}<button type="button" data-a="ga{{ loop.index }}">{{ x.q }}</button>{% endfor %}<button type="button" data-a="ga0">Tôi muốn hỏi điều khác</button></div>
+      {% for x in qs %}<template id="ga{{ loop.index }}"><div class="aibox">{% for t in x.lines %}<p>{{ t }}</p>{% endfor %}<p><a href="#{{ x.at }}" data-go>Xem phần này trên trang</a></p></div></template>{% endfor %}
+      <template id="ga0"><div class="aibox"><p>Tôi chỉ nhắc lại những gì chuyên viên đã xem và duyệt cho Quý khách, nên không trả lời câu hỏi mới. Quý khách gọi chuyên viên ngân hàng phụ trách hồ sơ để được giải đáp.</p></div></template>
+      <div id="guideout" aria-live="polite"></div>
+    </div>
+  </section>
+  <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Mở trợ lý"><span class="btag">{{ spark() }}Hỏi trợ lý</span>{{ face("btn") }}</button>
+</div>
+{% endmacro %}

@@ -1,6 +1,9 @@
 {% extends "base.html" %}
+{% block title %}Chưa có nội dung{% endblock %}
+{% block bodyclass %}{% endblock %}
+{% block header %}<header class="top"><div class="strip thin"></div><div class="navbar"><div class="wrap">{{ brand(false, "Tư vấn vốn lưu động") }}</div></div></header>{% endblock %}
+{% block buddy %}{% endblock %}
 {% block body %}
-<section class="panel narrow"><h1>Chưa thể gửi cho khách hàng</h1>
-<p>Khuyến nghị của {{ alias(sme_id) }} chưa được RM duyệt. Khách hàng chỉ nhận được nội dung sau bước xem xét và phê duyệt của RM.</p>
-<p><a href="{{ url_for('case_page', sme_id=sme_id) }}#review">Đi tới bước RM duyệt</a></p></section>
+<section class="panel narrow"><h1>Chưa có nội dung để xem</h1><p>Chuyên viên đang xem xét hồ sơ của Quý khách và sẽ liên hệ khi có kết quả tư vấn.</p></section>
 {% endblock %}
+{% block foot %}Dữ liệu giả lập HACK4BIZ{% endblock %}

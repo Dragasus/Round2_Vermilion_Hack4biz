@@ -1,51 +1,167 @@
-"""Server-side SVG charts (no JS library needed)."""
+"""Server-side SVG for the balance charts. Each chart is drawn twice, wide and narrow, so labels stay
+readable on a phone; CSS shows one. The hover layer (crosshair + tooltip) is in static/app.js and reads
+the JSON next to the chart; the same 26 weeks are also available as a table on the RM page."""
+import json
+import math
+from itertools import count
+
+from markupsafe import Markup
+
 from wcf import fmt
 
+NAMES = {"now": "Nếu không làm gì", "after": "Sau khi vay", "plan": "Theo kế hoạch chi phí thấp nhất"}
+_uid = count(1)
 
-def balance_chart(weeks, buffer, w=860, h=280):
-    pad_l, pad_r, pad_t, pad_b = 70, 20, 20, 36
-    xs = [x["tuan"] for x in weeks]
-    ys = [x["B"] for x in weeks] + [buffer, 0]
+
+def _ticks(lo, hi, n=4):
+    """Round axis values that always include 0."""
+    raw = (hi - lo) / n or 1
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    return [i * step for i in range(math.ceil(lo / step), math.floor(hi / step) + 1)]
+
+
+def _tick(v):
+    if not v:
+        return "0"
+    big = abs(v) >= 1e9 or (abs(v) >= 1e8 and v % 1e9 == 5e8)
+    s = f"{v / 1e9:g} tỷ" if big else f"{v / 1e6:g} triệu"
+    return s.replace(".", ",").replace("-", "−")
+
+
+def _pill(x, y, text, w, cls, lo, hi):
+    """A label on a plate, kept inside the plot."""
+    tw = len(text) * 7.1 + 18
+    left = min(max(x - tw / 2, lo), hi - tw)
+    return (f'<g class="tag {cls}"><rect x="{left:.1f}" y="{y - 15:.1f}" width="{tw:.1f}" height="22" rx="4"/>'
+            f'<text x="{left + tw / 2:.1f}" y="{y:.1f}">{text}</text></g>')
+
+
+def _svg(d, size, toggle, show_buffer, full=False):
+    w, h = ((1100, 300) if full else (1060, 380) if show_buffer else (730, 330)) if size == "wide" else (360, 270 if full else 290)
+    pl, pr, pt, pb = (66, 14, 34, 30) if size == "wide" else (52, 8, 34, 26)
+    uid = f"c{next(_uid)}"
+    keys = [k for k in ("now", "after", "plan") if d.get(k)]
+    ys = [v for k in keys for v in d[k]] + [0] + ([d["buffer"]] if show_buffer else [])
     lo, hi = min(ys), max(ys)
     span = (hi - lo) or 1
-    lo -= span * 0.08
-    hi += span * 0.08
-    X = lambda t: pad_l + (t - 1) / (len(xs) - 1) * (w - pad_l - pad_r)
-    Y = lambda v: pad_t + (hi - v) / (hi - lo) * (h - pad_t - pad_b)
-    pts = " ".join(f"{X(x['tuan']):.1f},{Y(x['B']):.1f}" for x in weeks)
-    out = [f'<svg viewBox="0 0 {w} {h}" class="chart" role="img" aria-label="Số dư dự báo 26 tuần">']
-    # 13-week window band
-    out.append(f'<rect x="{X(1):.1f}" y="{pad_t}" width="{X(13) - X(1):.1f}" height="{h - pad_t - pad_b}" class="band"/>')
-    out.append(f'<text x="{X(7):.1f}" y="{pad_t + 12}" class="lbl c">13 tuần điều hành</text>')
-    for v in (hi - (hi - lo) * i / 4 for i in range(5)):
-        out.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"/>')
-        out.append(f'<text x="{pad_l - 6}" y="{Y(v) + 4:.1f}" class="lbl r">{fmt.vnd(v)}</text>')
-    out.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" class="zero"/>')
-    out.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{Y(buffer):.1f}" y2="{Y(buffer):.1f}" class="buffer"/>')
-    out.append(f'<text x="{w - pad_r}" y="{Y(buffer) - 5:.1f}" class="lbl r buf">Mức an toàn {fmt.vnd(buffer)}</text>')
-    out.append(f'<polyline points="{pts}" class="line"/>')
-    for x in weeks:
-        cls = "pt neg" if x["B"] < 0 else ("pt low" if x["B"] < buffer else "pt")
-        out.append(f'<circle cx="{X(x["tuan"]):.1f}" cy="{Y(x["B"]):.1f}" r="3.2" class="{cls}"><title>Tuần {x["tuan"]} ({x["start"]}): '
-                   f'thu {fmt.vnd(x["thu"])}, chi {fmt.vnd(x["chi"])}, số dư {fmt.vnd(x["B"])}</title></circle>')
-    for t in (1, 4, 8, 13, 17, 21, 26):
-        out.append(f'<text x="{X(t):.1f}" y="{h - 12}" class="lbl c">T{t}</text>')
-    out.append("</svg>")
+    lo, hi = (lo - span * 0.07 if lo < 0 else 0), hi + span * 0.06
+    n, x1, y1 = len(d["now"]), w - pr, h - pb
+
+    def X(i):
+        return pl + i / (n - 1) * (x1 - pl)
+
+    def Y(v):
+        return pt + (hi - v) / (hi - lo) * (y1 - pt)
+
+    def line(vals):
+        return " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
+
+    def area(vals):
+        return f"{X(0):.1f},{Y(0):.1f} {line(vals)} {X(n - 1):.1f},{Y(0):.1f}"
+    z = Y(0)
+    out = [f'<svg viewBox="0 0 {w} {h}" class="chart {size}" data-x0="{pl}" data-x1="{x1}" role="img" aria-label="{d["alt"]}">'
+           f'<defs><clipPath id="{uid}u"><rect x="0" y="0" width="{w}" height="{z:.1f}"/></clipPath>'
+           f'<clipPath id="{uid}d"><rect x="0" y="{z:.1f}" width="{w}" height="{h}"/></clipPath>'
+           f'<pattern id="{uid}h" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" class="hb"/><rect width="2" height="7" class="hl"/></pattern></defs>']
+    for v in _ticks(lo, hi):
+        if v:
+            out.append(f'<line x1="{pl}" x2="{x1}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"/>')
+        out.append(f'<text x="{pl - 8}" y="{Y(v) + 4:.1f}" class="ax e">{_tick(v)}</text>')
+    last = None
+    for i, s in enumerate(d["starts"]):
+        m = int(s[5:7])
+        if m != last and i < n - 1 and (i == 0 or i > (1 if size == "wide" else 2)):
+            out.append(f'<text x="{X(i):.1f}" y="{h - 8}" class="ax">{"Tháng " if size == "wide" else "T"}{m}</text>')
+        last = m
+    # today: money above zero, the hole below it
+    out.append(f'<g class="v-now"><polygon points="{area(d["now"])}" class="water" clip-path="url(#{uid}u)"/>'
+               f'<polygon points="{area(d["now"])}" fill="url(#{uid}h)" clip-path="url(#{uid}d)"/></g>')
+    if toggle and d.get("after"):
+        fill = line(d["now"]) + " " + " ".join(reversed(line(d["after"]).split(" ")))
+        out.append(f'<g class="v-after"><polygon points="{area(d["after"])}" class="water" clip-path="url(#{uid}u)"/><polygon points="{fill}" class="fill"/></g>')
+    if show_buffer:
+        out.append(f'<line x1="{pl}" x2="{x1}" y1="{Y(d["buffer"]):.1f}" y2="{Y(d["buffer"]):.1f}" class="buffer"/>')
+    out.append(f'<line x1="{pl}" x2="{x1}" y1="{z:.1f}" y2="{z:.1f}" class="zero"/>')
+    for k in keys:
+        if toggle and k == "plan":
+            continue
+        out.append(f'<polyline points="{line(d[k])}" class="line s-{k}{" v-after" if toggle and k == "after" else ""}"/>')
+    i = d["low"] - 1
+    lx, ly = X(i), Y(d["now"][i])
+    if d["first"]:
+        f = d["first"] - 1
+        out.append(f'<g class="v-now"><line x1="{X(f):.1f}" x2="{X(f):.1f}" y1="{pt - 6}" y2="{Y(d["now"][f]):.1f}" class="mark"/>'
+                   + _pill(X(f), 20, f'{"Từ " + fmt.d(d["starts"][f])[:5]} {"thiếu tiền" if d["short"] else "còn ít tiền"}', w, "t-ink", pl, x1) + "</g>")
+        if d["back"]:
+            b = d["back"] - 1
+            if X(b) - X(f) > (190 if size == "wide" else 165):
+                out.append(f'<g class="v-now"><line x1="{X(b):.1f}" x2="{X(b):.1f}" y1="{pt - 6}" y2="{Y(d["now"][b]):.1f}" class="mark"/>'
+                           + _pill(X(b), 20, f'{fmt.d(d["starts"][b])[:5]} đủ tiền lại', w, "t-ink", pl, x1) + "</g>")
+    low = d["now"][i]
+    word = f"Thiếu nhiều nhất {fmt.vnd(-low)}" if low < 0 else f"Thấp nhất còn {fmt.vnd(low)}"
+    deep = ly - z
+    ty = ly + 24 if ly + 34 < y1 else (z + deep * 0.55 + 4 if deep > 46 else ly - 14)
+    half, run = len(word) * 7.1 / 2 + 9, next((j for j in range(i, n) if d["now"][j] >= 0), n) - i
+    if low < 0 and ty < ly and X(min(i + run, n - 1)) - lx > 2 * half + 24:
+        lx_tag = lx + half + 14  # inside the hole, clear of the line
+    else:
+        lx_tag = lx
+    out.append(f'<g class="v-now"><circle cx="{lx:.1f}" cy="{ly:.1f}" r="5" class="low {"neg" if low < 0 else ""}"/>'
+               + _pill(lx_tag, ty, word, w, "t-gap" if low < 0 else "t-ink", pl, x1) + "</g>")
+    if toggle and d.get("after"):
+        mid = [j for j in range(n) if d["after"][j] - d["now"][j] > span * 0.15]
+        if mid:
+            j = mid[len(mid) // 2]
+            out.append('<g class="v-after">' + _pill(X(j), (Y(d["after"][j]) + Y(d["now"][j])) / 2 + 4, "Khoản vay bù vào đây", w, "t-fill", pl, x1) + "</g>")
+    out.append(f'<line class="cross" y1="{pt}" y2="{y1}" x1="0" x2="0" visibility="hidden"/></svg>')
     return "".join(out)
 
 
-def flows_chart(weeks, w=860, h=170):
-    pad_l, pad_r, pad_t, pad_b = 70, 20, 10, 26
+def balance_chart(d, toggle=False, show_buffer=False, full=False):
+    """toggle=True: one picture with a switch between today and the proposal. Otherwise all lines together.
+    full=True: the wide picture is drawn for a full-width column, so its text keeps its size."""
+    d = {"buffer": 0, **d}
+    short = [v for v in d["now"] if v < 0]
+    d["alt"] = (f"Số dư dự báo 26 tuần: thiếu nhiều nhất {fmt.vnd(-min(d['now']))}, {len(short)} tuần thiếu tiền" if short
+                else f"Số dư dự báo 26 tuần: thấp nhất {fmt.vnd(min(d['now']))}, không tuần nào thiếu tiền")
+    can = toggle and d.get("after")
+    uid = f"v{next(_uid)}"
+    out = ['<div class="bal' + (" toggles" if can else "") + '">']
+    if can:
+        out.append(f'<div class="switch" role="radiogroup" aria-label="Xem số dư"><input type="radio" name="{uid}" id="{uid}n" class="sw-now" checked><label for="{uid}n">Nếu không làm gì</label>'
+                   f'<input type="radio" name="{uid}" id="{uid}a" class="sw-after"><label for="{uid}a">Nếu vay theo đề xuất</label></div>')
+    out.append('<div class="plot">' + _svg(d, "wide", toggle, show_buffer, full) + _svg(d, "narrow", toggle, show_buffer) + '<div class="ctip" hidden></div></div>')
+    keys = [k for k in ("now", "after", "plan") if d.get(k) and not (toggle and k == "plan")]
+    tip = {"series": [{"key": k, "name": NAMES[k], "values": [fmt.vnd(v) for v in d[k]]} for k in keys], "weeks": [f"Tuần từ {fmt.d(s)}" for s in d["starts"]]}
+    if d.get("thu") and not toggle:
+        tip.update(thu=[fmt.vnd(v) for v in d["thu"]], chi=[fmt.vnd(v) for v in d["chi"]])
+    out.append(f'<script type="application/json">{json.dumps(tip, ensure_ascii=False).replace("<", chr(92) + "u003c")}</script>')
+    if not toggle:
+        out.append('<p class="legend">' + "".join(f'<span><i class="k k-{k}"></i>{NAMES[k]}</span>' for k in keys)
+                   + (f'<span><i class="k k-buf"></i>Mức an toàn {fmt.vnd(d["buffer"])}</span>' if show_buffer else "") + "</p>")
+    out.append("</div>")
+    return Markup("".join(out))
+
+
+def flows_chart(weeks):
+    """Money in above the line, money out below it, week by week."""
     m = max(max(x["thu"], x["chi"]) for x in weeks) or 1
-    bw = (w - pad_l - pad_r) / len(weeks)
-    Y = lambda v: pad_t + (1 - v / m) * (h - pad_t - pad_b)
-    out = [f'<svg viewBox="0 0 {w} {h}" class="chart" role="img" aria-label="Thu chi theo tuần">']
-    for i, x in enumerate(weeks):
-        x0 = pad_l + i * bw
-        out.append(f'<rect x="{x0 + 1:.1f}" y="{Y(x["thu"]):.1f}" width="{bw / 2 - 1.5:.1f}" height="{Y(0) - Y(x["thu"]):.1f}" class="in"><title>Tuần {x["tuan"]} thu {fmt.vnd(x["thu"])}</title></rect>')
-        out.append(f'<rect x="{x0 + bw / 2:.1f}" y="{Y(x["chi"]):.1f}" width="{bw / 2 - 1.5:.1f}" height="{Y(0) - Y(x["chi"]):.1f}" class="out"><title>Tuần {x["tuan"]} chi {fmt.vnd(x["chi"])}</title></rect>')
-    out.append(f'<text x="{pad_l - 6}" y="{Y(m) + 8:.1f}" class="lbl r">{fmt.vnd(m)}</text>')
-    for t in (1, 4, 8, 13, 17, 21, 26):
-        out.append(f'<text x="{pad_l + (t - 0.5) * bw:.1f}" y="{h - 8}" class="lbl c">T{t}</text>')
-    out.append("</svg>")
-    return "".join(out)
+    cols = "".join(
+        f'<div class="fw" title="Tuần từ {fmt.d(x["start"])}: thu {fmt.vnd(x["thu"])}, chi {fmt.vnd(x["chi"])}">'
+        f'<i class="in" style="height:{x["thu"] / m * 100:.1f}%"></i><i class="out" style="height:{x["chi"] / m * 100:.1f}%"></i></div>' for x in weeks)
+    top = max(weeks, key=lambda x: x["chi"])
+    return Markup(f'<div class="flows" role="img" aria-label="Thu và chi từng tuần, có bảng số liệu bên dưới">{cols}</div>'
+                  f'<p class="legend"><span><i class="k k-in"></i>Tiền vào</span><span><i class="k k-out"></i>Tiền ra</span>'
+                  f'<span>Chi nhiều nhất: {fmt.vnd(top["chi"])}, tuần từ {fmt.d(top["start"])[:5]}</span></p>')
+
+
+def starts_chart(by_week, names):
+    """Radar: how many customers drop below their safety level in each week, one bar per week."""
+    rows = [x for x in by_week if x["count"]][:8]
+    m = max((x["count"] for x in rows), default=1)
+    out = []
+    for x in rows:
+        segs = "".join(f'<i class="w-{g}" style="width:{n / m * 100:.1f}%" title="{names[g]}: {n} khách"></i>' for g, n in x["groups"].items())
+        out.append(f'<li><span>Tuần từ {fmt.d(x["start"])[:5]}</span><div class="wbar">{segs}</div><b>{x["count"]} khách</b><small>cần {fmt.vnd(x["need"])}</small></li>')
+    return Markup(f'<ul class="weeks">{"".join(out)}</ul>') if out else Markup('<p class="muted">Không có khách nào thiếu tiền trong 26 tuần.</p>')
