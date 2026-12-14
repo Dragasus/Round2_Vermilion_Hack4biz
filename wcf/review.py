@@ -3,6 +3,7 @@
 Both lists are in config/review_options.json and are stored as codes, so flagged cases can be counted
 and sorted later. The web form and the API both use submit()."""
 import csv
+import hashlib
 import io
 import json
 from collections import Counter
@@ -13,6 +14,7 @@ from .agent import guard
 from .agent.context import build_context
 from .customer import customer_page, page_text
 from .params import ROOT
+from . import pii
 from .privacy import alias
 
 
@@ -25,8 +27,32 @@ class ReviewError(ValueError):
 @lru_cache(maxsize=1)
 def options():
     o = json.loads((ROOT / "config" / "review_options.json").read_text(encoding="utf-8"))
-    return {"reasons": o["reasons"], "next_steps": o["next_steps"],
-            "reason": {x["code"]: x["label"] for x in o["reasons"]}, "step": {x["code"]: x["label"] for x in o["next_steps"]}}
+    adj = o.get("adjust_reasons") or []
+    return {"reasons": o["reasons"], "next_steps": o["next_steps"], "adjust_reasons": adj,
+            "reason": {x["code"]: x["label"] for x in o["reasons"]}, "step": {x["code"]: x["label"] for x in o["next_steps"]},
+            "adjust": {x["code"]: x["label"] for x in adj}}
+
+
+def rules_version():
+    """Short fingerprint of the rules a decision was made under (parameters + review lists).
+    A later change of the rules can then be told apart from a change of mind."""
+    h = hashlib.sha256()
+    for name in ("parameters.json", "review_options.json", "documents.json"):
+        p = ROOT / "config" / name
+        if p.exists():
+            h.update(p.read_bytes())
+    return h.hexdigest()[:10]
+
+
+def plan_of(result):
+    """What the engine proposes, in the terms an RM would change: decision, product(s), amount."""
+    rec = result["recommendation"]
+    return {"decision": rec["decision"], "label": rec["label"], "product": rec["codes"] if rec["lending"] else None,
+            "need": result["forecast"]["need"]}
+
+
+def differs(base, final):
+    return base["decision"] != final["decision"] or base["product"] != final["product"] or abs((base["need"] or 0) - (final["need"] or 0)) >= 1_000_000
 
 
 # What the RM may rewrite on the customer page before approving. Figures in the new text must still trace to the engine (guard).
@@ -92,10 +118,10 @@ def blockers(result):
     return [c["title"] for c in insight.quality(result)["checks"] if c["status"] == "bad"]
 
 
-def submit(result, case, status, reason="", next_step="", note="", actor=None, ack=False):
+def submit(result, case, status, reason="", next_step="", note="", actor=None, ack=False, base=None, adjust_reason=None):
     """Record a decision. Raises ReviewError when it is incomplete, a data contradiction is not confirmed, or the customer page is unsafe."""
     rec, o = result["recommendation"], options()
-    note = str(note or "").strip()[:500]
+    note = pii.protect(result["sme_id"], str(note or "").strip()[:500])  # stored with names, phones and IDs as tokens
     snap = {"decision": rec["decision"], "label": rec["label"], "product": rec["codes"], "need": result["forecast"]["need"],
             "factual_deficit": result["forecast"]["factual_deficit"], "scenario": result["scenario"]}
     if status == "approved":
@@ -104,6 +130,15 @@ def submit(result, case, status, reason="", next_step="", note="", actor=None, a
             issues = [f"Hồ sơ còn {len(block)} mâu thuẫn dữ liệu: {'; '.join(block).lower()}. Xác nhận đã xác minh với khách và ghi vào ô ghi chú đã xác minh gì trước khi duyệt"]
             audit.log("rm_review_blocked", result["sme_id"], {"issues": issues, "blockers": block})
             raise ReviewError(issues)
+        final = plan_of(result)
+        first = plan_of(base) if base is not None else final
+        changed = differs(first, final)
+        if changed and adjust_reason not in o["adjust"]:
+            raise ReviewError(["Phương án duyệt khác khuyến nghị ban đầu của hệ thống: chọn lý do điều chỉnh"])
+        if changed and adjust_reason == "khac" and not note:
+            raise ReviewError(["Ghi rõ lý do điều chỉnh vào ô ghi chú"])
+        feedback = {"agreed": not changed, "engine": first, "final": final, "adjust_reason": adjust_reason if changed else None,
+                    "rules": rules_version()}
         ctx = build_context(result)
         draft = audit.get_draft(result["sme_id"])
         page = apply_edits(customer_page(result, ctx), draft)
@@ -113,6 +148,7 @@ def submit(result, case, status, reason="", next_step="", note="", actor=None, a
             raise ReviewError(issues)
         edits = {k: draft[k] for k in ("edits", "original", "reason", "by", "ts")} if draft and draft.get("edits") else None
         return audit.record_review(result["sme_id"], {"status": "approved", "note": note, "by": actor, "snapshot": snap, "page": page, "edits": edits,
+                                                      "feedback": feedback,
                                                       "blockers_confirmed": block or None})
     if status != "flagged":
         raise ReviewError(["Chọn Duyệt hoặc Không duyệt"])
@@ -125,7 +161,10 @@ def submit(result, case, status, reason="", next_step="", note="", actor=None, a
         issues.append("Ghi rõ lý do khác vào ô ghi chú")
     if issues:
         raise ReviewError(issues)
-    return audit.record_review(result["sme_id"], {"status": "flagged", "reason": reason, "next_step": next_step, "note": note, "by": actor, "snapshot": snap})
+    feedback = {"agreed": False, "engine": plan_of(base) if base is not None else plan_of(result), "final": None, "flag_reason": reason,
+                "rules": rules_version()}
+    return audit.record_review(result["sme_id"], {"status": "flagged", "reason": reason, "next_step": next_step, "note": note, "by": actor,
+                                                  "snapshot": snap, "feedback": feedback})
 
 
 def check_flag(reason, next_step, note):
@@ -148,8 +187,10 @@ def flag_from_radar(row, reason, next_step, note="", actor=None):
         raise ReviewError(issues)
     snap = {"decision": "radar_" + row["group"], "label": "Danh mục: " + row["reason"], "product": None, "need": row["need"],
             "factual_deficit": None, "scenario": None, "before_consent": True}
+    feedback = {"agreed": False, "engine": None, "final": None, "flag_reason": reason, "rules": rules_version(), "before_consent": True}
     return audit.record_review(row["sme_id"], {"status": "flagged", "reason": reason, "next_step": next_step,
-                                               "note": str(note or "").strip()[:500], "by": actor, "snapshot": snap})
+                                               "note": pii.protect(row["sme_id"], str(note or "").strip()[:500]), "by": actor, "snapshot": snap,
+                                               "feedback": feedback})
 
 
 def flags(reason=None, next_step=None, state=None):

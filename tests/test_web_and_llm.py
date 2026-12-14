@@ -77,7 +77,9 @@ def test_flag_survives_new_numbers_and_closes_on_the_next_decision(agreed):
     agreed.post("/api/cases/SME0009/review", json=FLAG)
     agreed.post("/case/SME0009/whatif", data={"kind": "supplier", "item": "AP-SME0009-0037", "days": "30"})
     assert agreed.get("/api/flags").get_json()["open"] == 1
-    agreed.post("/api/cases/SME0009/review", json={"status": "approved"})
+    # the plan now differs from the engine's first proposal: approval asks why (structured feedback)
+    assert agreed.post("/api/cases/SME0009/review", json={"status": "approved"}).status_code == 422
+    agreed.post("/api/cases/SME0009/review", json={"status": "approved", "adjust_reason": "so_lieu_thuc_te"})
     f = agreed.get("/api/flags").get_json()
     assert f["open"] == 0 and f["total"] == 1 and f["rows"][0]["closed_ts"]
 
@@ -372,3 +374,73 @@ def test_sso_name_replaces_the_code_when_set(monkeypatch):
     assert identity.display("RM002") == "RM002"
     monkeypatch.setattr(identity, "_sso_names", lambda: {"RM002": "Nguyễn Thị B (Chi nhánh Bình Dương)"})
     assert identity.display("RM002") == "Nguyễn Thị B (Chi nhánh Bình Dương)"
+
+
+# ---------------------------------------------------------------- personal data: detect, mask, map back (meeting 2 with the bank)
+def test_buyer_and_supplier_names_never_reach_the_model_and_come_back_for_the_rm(monkeypatch):
+    from wcf import pii
+    r = run_case("SME1091")
+    case = repo().case("SME1091")
+    buyer = str(repo().rows("customers", "SME1091").ten.iloc[0])
+    sent = _claude(monkeypatch, _say("Nguồn trả nợ là tiền [KH_01] thanh toán."))
+    out = run_task("qa", r, case, question=f"{buyer} trả tiền khi nào? Gọi 0912 345 678 hoặc kt@congty.vn, CCCD 001203004567")
+    body = str(sent)
+    for real in (buyer, case.ten_doanh_nghiep, "0912 345 678", "kt@congty.vn", "001203004567", case.ma_so_thue_gia_lap):
+        assert str(real) not in body
+    assert "[KH_01]" in body and "[SĐT_01]" in body and "[EMAIL_01]" in body and "[CCCD_01]" in body
+    assert out["source"] == "model" and buyer in out["text"] and "[KH_01]" not in out["text"]  # the RM reads the real name
+    assert out["privacy"]["sent_to_model"] and "[KH_01]" in out["privacy"]["masked"]
+    m = pii.Masker("SME1091")
+    assert m.unmask("[SĐT_01]") == "0912 345 678"  # pattern tokens are kept for the way back
+
+
+def test_names_written_without_accents_or_other_companies_are_masked_too():
+    from wcf import pii
+    m = pii.Masker("SME1091")
+    own = str(repo().case("SME1091").ten_doanh_nghiep)
+    other = str(repo().case("SME0002").ten_doanh_nghiep)
+    out = m.mask(f"{pii._plain(own).upper()} và {other} cùng nợ")
+    assert out == "DN-SME1091 và DN-SME0002 cùng nợ"
+    assert m.mask("số tiền 5306000000 và 474.000.000 đ, ngày 11/02/2027") == "số tiền 5306000000 và 474.000.000 đ, ngày 11/02/2027"
+
+
+def test_rm_notes_are_stored_masked_and_the_table_is_encrypted(agreed):
+    from wcf import audit, pii
+    buyer = str(repo().rows("customers", "SME0009").ten.iloc[0])
+    agreed.post("/case/SME0009/review", data={"status": "flagged", "reason": "khac", "next_step": "goi_khach_xac_minh",
+                                              "note": f"Gọi kế toán 0987654321 hỏi {buyer}"})
+    stored = audit.get_state("SME0009")["review"]["note"]
+    assert "0987654321" not in stored and buyer not in stored and "[SĐT_" in stored
+    assert "0987654321" in agreed.get("/flags").get_data(as_text=True)  # the RM's own pages show it back
+    vault = (audit.RUNTIME / "vault.bin").read_bytes()
+    assert b"0987654321" not in vault and pii.encrypted()
+    log = (audit.RUNTIME / "audit.jsonl").read_text(encoding="utf-8")
+    assert "0987654321" not in log
+
+
+def test_only_an_rm_can_reveal_a_log_line_and_the_reveal_is_logged(agreed):
+    import app.server as server
+    from wcf import audit
+    buyer = str(repo().rows("customers", "SME0009").ten.iloc[0])
+    anon = server.app.test_client()
+    assert anon.post("/api/cases/SME0009/reveal", json={"text": "Hỏi [KH_01]"}).status_code == 403
+    j = agreed.post("/api/cases/SME0009/reveal", json={"text": "Hỏi [KH_01]"}).get_json()
+    assert j["text"] == f"Hỏi {buyer}"
+    assert audit.read_log("SME0009")[0]["event"] == "pii_revealed" and audit.read_log("SME0009")[0]["by"] == "RM001"
+
+
+# ---------------------------------------------------------------- structured feedback from each decision
+def test_each_decision_keeps_structured_feedback(agreed):
+    from wcf import audit, review
+    agreed.post("/api/cases/SME1091/review", json={"status": "approved"})
+    fb = audit.get_state("SME1091")["review"]["feedback"]
+    assert fb["agreed"] is True and fb["adjust_reason"] is None and fb["rules"] == review.rules_version()
+    agreed.post("/api/cases/SME0009/constraints", json={"text": "Tôi chỉ muốn vay VPBank"})
+    r = agreed.post("/api/cases/SME0009/review", json={"status": "approved"})
+    assert r.status_code == 422 and "lý do điều chỉnh" in r.get_json()["issues"][0]
+    assert 'name="adjust_reason"' in agreed.get("/case/SME0009").get_data(as_text=True)
+    agreed.post("/api/cases/SME0009/review", json={"status": "approved", "adjust_reason": "khach_yeu_cau"})
+    fb = audit.get_state("SME0009")["review"]["feedback"]
+    assert fb["agreed"] is False and fb["adjust_reason"] == "khach_yeu_cau" and fb["engine"]["product"] != fb["final"]["product"]
+    agreed.post("/api/cases/SME0007/review", json={"status": "flagged", "reason": "kha_nang_tra_no", "next_step": "tu_van_khong_vay"})
+    assert audit.get_state("SME0007")["review"]["feedback"]["flag_reason"] == "kha_nang_tra_no"

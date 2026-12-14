@@ -34,6 +34,13 @@
     else head.append(el("span", "gok", "Đã kiểm tra số liệu và câu chữ"));
     if (j.source !== "blocked") head.append(el("span", "draft", "Bản nháp tự động, RM đọc lại trước khi dùng"));
     if (j.error) head.append(el("span", "gbad", "Lỗi gọi mô hình: " + j.error));
+    if (j.privacy && j.privacy.sent_to_model && j.privacy.masked.length) {  // what the model saw instead of names
+      const p = el("details", "aipriv");
+      p.append(el("summary", "", `Đã che ${j.privacy.masked.length} thông tin định danh trước khi gửi mô hình`));
+      p.append(el("p", "muted", "Mô hình chỉ thấy mã: " + j.privacy.masked.join(", ") + ". Tên thật được điền lại sau khi câu trả lời qua kiểm tra."));
+      if (j.privacy.question_as_sent) p.append(el("p", "muted", "Câu hỏi đã gửi: " + j.privacy.question_as_sent));
+      head.append(p);
+    }
     box.append(head, el("div", "aitext", j.text));
     if (j.cases && j.cases.length) {  // a customer code in the question: offer its case page
       const go = el("p", "aigo");
@@ -287,6 +294,18 @@
     });
     sync();
   }
+
+  // ---------------------------------------------------------------- log page: an RM can put the real values back into one line (logged)
+  document.querySelectorAll("[data-reveal]").forEach((b) => b.addEventListener("click", async () => {
+    const span = b.parentElement.querySelector(".lg-text");
+    try {
+      const r = await fetch(`/api/cases/${b.dataset.reveal}/reveal`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: span.textContent }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      span.textContent = j.text;
+      b.replaceWith(el("span", "muted", " (đã hiện, lần xem được ghi vào nhật ký)"));
+    } catch (e) { b.replaceWith(el("span", "gbad", " Không hiện được: " + e.message)); }
+  }));
 
   // ---------------------------------------------------------------- what-if filter
   const kind = $("wkind"), item = $("witem");

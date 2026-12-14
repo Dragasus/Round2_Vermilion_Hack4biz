@@ -1063,3 +1063,8 @@ html.js .bulkbar:not(.on){display:none}
 /* ================================================================ demo sign-in: which RM is acting (code given in order of first visit) */
 .rmpill{height:40px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;cursor:default}
 .rmdot{width:9px;height:9px;border-radius:50%;background:#7dffb0;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+
+/* ================================================================ privacy: what the model saw, and revealing a log line */
+.aipriv{flex-basis:100%;font-size:13px}.aipriv summary{cursor:pointer;color:var(--fill-t,#007e33)}.aipriv p{margin:4px 0 0}
+.link.reveal{min-height:0;padding:0 2px;border:0;background:none;color:var(--fill-t,#007e33);font-weight:600;font-size:13px;text-decoration:underline}
+.okbox .adj{margin:10px 0 4px;font-size:14px;background:#fff8e6;border-radius:10px;padding:8px 10px}.okbox select{width:100%}

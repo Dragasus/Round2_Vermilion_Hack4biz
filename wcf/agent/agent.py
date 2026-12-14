@@ -12,17 +12,17 @@ import json
 import re
 
 from . import guard, narrator, portfolio
+from .. import pii
 from .context import build_context
 from .llm import LLMError, complete, settings
 from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, SYSTEM_PROMPT, TASKS
 from .. import prefs as PR
 from ..audit import log
-from ..privacy import mask_text
 
 WITH_DISCLAIMER = ("customer_message", "rm_brief", "credit_memo", "owner_explain")
 
 
-def _user_prompt(task, ctx, question=None):
+def _user_prompt(task, ctx, question=None):  # the question is added after masking (see _generate)
     body = f"TASK: {task}\nHƯỚNG DẪN:\n{TASKS[task]['instruction']}\n\nCONTEXT:\n{json.dumps(ctx, ensure_ascii=False)}"
     if question:
         body += f"\n\nCÂU HỎI CỦA RM: {question}"
@@ -42,10 +42,16 @@ def _issues(task, text, ctx, case):
     return g
 
 
-def _generate(task, ctx, case, question, fallback):
-    """Model -> guard -> one retry -> offline template -> blocked. Returns the fields shared by every task."""
+def _generate(task, ctx, case, question, fallback, sme_id=None):
+    """Mask -> model -> guard -> one retry -> offline template -> blocked -> map back for the RM.
+
+    The model sees tokens only ([KH_01], DN-SME1091...): names, tax codes, accounts and anything a person typed
+    that looks like a phone, e-mail or ID (wcf/pii.py). The guard checks the masked answer; the RM reads it with the
+    real names put back. Logs keep the masked text."""
     cfg = settings()
-    user = mask_text(_user_prompt(task, ctx, question), case)
+    mk = pii.Masker(sme_id)
+    q_masked = mk.mask(question) if question else None
+    user = mk.mask(_user_prompt(task, ctx), patterns=False) + (f"\n\nCÂU HỎI CỦA RM: {q_masked}" if q_masked else "")
     messages = [{"role": "user", "content": FEW_SHOT["user"]}, {"role": "assistant", "content": FEW_SHOT["assistant"]},
                 {"role": "user", "content": user}]
     phash = hashlib.sha256((SYSTEM_PROMPT + user).encode()).hexdigest()[:12]
@@ -61,7 +67,7 @@ def _generate(task, ctx, case, question, fallback):
             g = _issues(task, answer, ctx, case)
             attempts.append({"attempt": i + 1, "guard": g})
             if g["ok"]:
-                text = answer
+                text = mk.unmask(answer)
                 break
             messages = messages + [{"role": "assistant", "content": answer},
                                    {"role": "user", "content": "Câu trả lời vi phạm quy tắc: " + "; ".join(g["issues"])
@@ -69,20 +75,24 @@ def _generate(task, ctx, case, question, fallback):
     if text is None:
         source = "template" if cfg["provider"] == "offline" else ("template_error" if error else "template_fallback")
         text = fallback()
-        g = _issues(task, text, ctx, case)
+        g = _issues(task, mk.mask(text, patterns=False), ctx, case)
         if not g["ok"]:  # never show a text that failed the checks
             source, text = "blocked", "Bản nháp tự động không qua được bước kiểm tra nên không hiển thị. RM vui lòng soạn từ số liệu trên trang hồ sơ."
     if source != "blocked" and task in WITH_DISCLAIMER and DISCLAIMER not in text:
         text = text.rstrip() + "\n\n" + DISCLAIMER
+    mk.save()
+    sent = cfg["provider"] != "offline"
     return {"task": task, "title": TASKS[task]["title"], "text": text, "source": source, "provider": cfg["provider"],
-            "model": cfg["model"], "temperature": cfg["temperature"], "guard": g, "attempts": attempts, "error": error, "prompt_hash": phash}
+            "model": cfg["model"], "temperature": cfg["temperature"], "guard": g, "attempts": attempts, "error": error, "prompt_hash": phash,
+            "privacy": {"sent_to_model": sent, "masked": sorted(mk.found), "question_as_sent": q_masked if sent else None},
+            "_masked_text": mk.mask(text, patterns=False), "_masked_question": q_masked}
 
 
 def _log(out, sme_id, question, case=None):
     log("agent_call", sme_id, {"task": out["task"], "source": out["source"], "model": out["model"], "prompt_hash": out["prompt_hash"],
                                "guard_ok": out["guard"]["ok"], "issues": out["guard"]["issues"], "attempts": len(out["attempts"]),
-                               "error": out["error"], "question": mask_text(question, case) if question else None,
-                               "output": mask_text(out["text"], case)})
+                               "error": out["error"], "question": out.pop("_masked_question"), "output": out.pop("_masked_text"),
+                               "masked": out["privacy"]["masked"]})
 
 
 def run_task(task, result, case=None, question=None):
@@ -90,7 +100,7 @@ def run_task(task, result, case=None, question=None):
         raise ValueError(f"unknown task {task}")
     ctx = build_context(result)
     out = _generate(task, ctx, case, question,
-                    lambda: narrator.qa(ctx, question) if task == "qa" else narrator.TEMPLATES[task](ctx))
+                    lambda: narrator.qa(ctx, question) if task == "qa" else narrator.TEMPLATES[task](ctx), result["sme_id"])
     _log(out, result["sme_id"], question, case)
     return out
 
@@ -116,12 +126,12 @@ def read_constraints(text, sme_id, case=None):
     found, source, error = PR.parse_text(text), "rules", None
     if cfg["provider"] != "offline" and (text or "").strip():
         try:
-            answer = complete(CONSTRAINT_PROMPT, [{"role": "user", "content": mask_text(text, case)}], cfg)
+            answer = complete(CONSTRAINT_PROMPT, [{"role": "user", "content": pii.Masker(sme_id).mask(text)}], cfg)
             m = re.search(r"\{.*\}", answer, re.S)
             model = PR.clean(json.loads(m.group(0))) if m else {}
             if model:
                 found, source = {**found, **model}, "model"
         except (LLMError, ValueError) as e:
             error = str(e)
-    log("constraints_read", sme_id, {"text": mask_text(text, case), "constraints": found, "source": source, "error": error})
+    log("constraints_read", sme_id, {"text": pii.protect(sme_id, text), "constraints": found, "source": source, "error": error})
     return {"constraints": found, "text": PR.describe(found), "source": source, "error": error}

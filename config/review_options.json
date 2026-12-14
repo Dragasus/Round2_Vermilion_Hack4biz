@@ -10,6 +10,13 @@
     {"code": "ngoai_chinh_sach", "label": "Ngoài chính sách hoặc vượt thẩm quyền", "next": ["chuyen_tham_dinh", "dong_ho_so"]},
     {"code": "khac", "label": "Lý do khác (ghi rõ)", "next": ["goi_khach_xac_minh"]}
   ],
+  "adjust_reasons": [
+    {"code": "khach_yeu_cau", "label": "Khách có yêu cầu riêng (không thế chấp, chỉ VPBank, cần tiền nhanh...)"},
+    {"code": "so_lieu_thuc_te", "label": "Số liệu thực tế khác dữ liệu hệ thống (hóa đơn, hạn trả, công nợ)"},
+    {"code": "than_trong", "label": "RM thận trọng hơn (thêm mức an toàn, giả định tiền về chậm)"},
+    {"code": "chinh_sach", "label": "Quy định hoặc thẩm quyền của ngân hàng"},
+    {"code": "khac", "label": "Lý do khác (ghi rõ)"}
+  ],
   "next_steps": [
     {"code": "bo_sung_giay_to", "label": "Yêu cầu khách bổ sung giấy tờ"},
     {"code": "goi_khach_xac_minh", "label": "Gọi khách để xác minh số liệu"},

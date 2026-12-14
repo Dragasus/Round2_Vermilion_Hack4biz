@@ -3,3 +3,4 @@ flask>=3.0
 requests>=2.31
 python-dotenv>=1.0
 pytest>=8.0
+cryptography>=42  # encrypted token table for personal data (wcf/pii.py)

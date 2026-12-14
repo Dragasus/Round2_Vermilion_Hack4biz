@@ -110,7 +110,9 @@ def record_review(sme_id, review):
         s["review"] = review
         _touch(s, "duyệt" if review["status"] == "approved" else "gắn cờ", review["by"])
         _save(st)
-    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed", "by") if review.get(k)})
+    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed", "by") if review.get(k)}
+        | ({"agreed": review["feedback"].get("agreed"), "adjust_reason": review["feedback"].get("adjust_reason"),
+            "rules": review["feedback"].get("rules")} if review.get("feedback") else {}))
     return review
 
 

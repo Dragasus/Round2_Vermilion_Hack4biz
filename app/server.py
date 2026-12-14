@@ -19,7 +19,7 @@ from markupsafe import Markup, escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from wcf import audit, fmt, identity, labels, radar, review as rm_review  # noqa: E402
+from wcf import audit, fmt, identity, labels, pii, radar, review as rm_review  # noqa: E402
 from wcf import prefs as PR  # noqa: E402
 from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E402
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
@@ -74,6 +74,7 @@ def needs_consent(view):
 
 
 app.template_filter("vnd")(fmt.vnd)
+app.template_filter("reveal")(lambda text, sme_id: pii.reveal(sme_id, text))  # RM pages only: tokens in a stored note back to names
 app.template_filter("pct")(fmt.pct)
 app.template_filter("d")(fmt.d)
 app.template_filter("vi")(labels.label)
@@ -225,6 +226,11 @@ def index():
                            industries=radar.industries(), show_all=show_all, starts=starts_chart(found["by_week"], GROUP_NAMES), names=GROUP_NAMES,
                            options=rm_review.options(), bulk=bulk, marks=marks, vers=vers, consents={sid for sid, st in state.items() if st.get("consent")},
                            back=request.full_path.split("bulk=")[0].rstrip("?&"))
+
+
+def engine_base(sme_id, res):
+    """The engine's own proposal for this customer, before any RM assumption or customer constraint (only the date kept)."""
+    return result_for(sme_id, {k: v for k, v in res["scenario"].items() if k == "as_of"})
 
 
 def _what_changed(sme_id, res):
@@ -439,7 +445,8 @@ def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, a
         try:
             if status == "flagged":
                 if consent:
-                    rm_review.submit(result_for(sid), repo().case(sid), "flagged", reason, next_step, note, actor)
+                    res = result_for(sid)
+                    rm_review.submit(res, repo().case(sid), "flagged", reason, next_step, note, actor, base=engine_base(sid, res))
                 else:
                     rm_review.flag_from_radar(rows[sid], reason, next_step, note, actor)
             else:
@@ -454,7 +461,10 @@ def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, a
                 if rm_review.blockers(res):
                     skipped.append({"sme_id": sid, "why": "Còn mâu thuẫn dữ liệu: mở hồ sơ, xác minh với khách rồi duyệt riêng"})
                     continue
-                rm_review.submit(res, repo().case(sid), "approved", note=note, actor=actor)
+                if rm_review.differs(rm_review.plan_of(engine_base(sid, res)), rm_review.plan_of(res)):
+                    skipped.append({"sme_id": sid, "why": "Phương án đã được chỉnh khác khuyến nghị của hệ thống: mở hồ sơ để duyệt và ghi lý do điều chỉnh"})
+                    continue
+                rm_review.submit(res, repo().case(sid), "approved", note=note, actor=actor, base=res)
             done.append(sid)
         except rm_review.ReviewError as e:
             skipped.append({"sme_id": sid, "why": "; ".join(e.issues)})
@@ -502,7 +512,9 @@ def review(sme_id):
         audit.log("rm_review_conflict", sme_id, {"seen": f.get("ver"), "now": audit.version(sme_id)[0]})
         return view(sme_id, error=[msg], draft={k: f.get(k, "") for k in ("reason", "next_step", "note", "status")}, status=409)
     try:
-        rm_review.submit(result_for(sme_id), repo().case(sme_id), f.get("status"), f.get("reason"), f.get("next_step"), f.get("note"), ack=f.get("ack") == "1")
+        res = result_for(sme_id)
+        rm_review.submit(res, repo().case(sme_id), f.get("status"), f.get("reason"), f.get("next_step"), f.get("note"), ack=f.get("ack") == "1",
+                         base=engine_base(sme_id, res), adjust_reason=f.get("adjust_reason"))
     except rm_review.ReviewError as e:
         return view(sme_id, error=e.issues, draft={k: f.get(k, "") for k in ("reason", "next_step", "note", "status")}, status=422)
     if f.get("from") == "customer":
@@ -517,7 +529,7 @@ def render_preview(sme_id, error=None, draft=None, status=200):
     res = result_for(sme_id)
     rv = st.get("review") or {}
     page = rv.get("page") if rv.get("status") == "approved" else rm_review.draft_page(res)
-    return render_template("customer_preview.html", sme_id=sme_id, tab="customer", st=st, page=page, options=rm_review.options(),
+    return render_template("customer_preview.html", sme_id=sme_id, tab="customer", st=st, page=page, options=rm_review.options(), changed=_what_changed(sme_id, res),
                            r=res, v=view.build(res), facts=res["facts"], case=repo().case(sme_id), stage=view.stage(st, rm_review.options()),
                            error=error, draft=draft or {}), status
 
@@ -526,7 +538,7 @@ def render_profile(sme_id, error=None, draft=None, status=200):
     res = result_for(sme_id)
     st = audit.get_state(sme_id)
     accounts = repo().rows("bank_accounts", sme_id).to_dict("records")
-    return render_template("profile.html", r=res, sme_id=sme_id, tab="profile", st=st, options=rm_review.options(), facts=res["facts"],
+    return render_template("profile.html", r=res, sme_id=sme_id, tab="profile", st=st, options=rm_review.options(), facts=res["facts"], changed=_what_changed(sme_id, res),
                            v=view.build(res), p=view.profile(res, accounts, st, rm_review.options()), case=repo().case(sme_id),
                            mask_tax=mask_tax, error=error, draft=draft or {}), status
 
@@ -568,9 +580,11 @@ def flags_csv():
 
 EVENTS = {"consent_recorded": "Ghi nhận đồng ý", "agent_call": "AI trả lời", "constraints_read": "Đọc yêu cầu của khách", "scenario_set": "Đổi giả định",
           "review_reset": "Hủy duyệt vì số liệu đổi", "rm_review": "RM quyết định", "rm_review_blocked": "Chặn duyệt",
-          "rm_draft_saved": "RM sửa bản nháp", "rm_draft_cleared": "RM bỏ bản sửa"}
+          "rm_draft_saved": "RM sửa bản nháp", "rm_draft_cleared": "RM bỏ bản sửa", "pii_revealed": "RM xem thông tin thật",
+          "bulk_review": "Xử lý nhiều khách", "rm_first_visit": "RM mới vào web", "rm_review_conflict": "Chặn ghi đè"}
 TASK_NAMES = {"rm_brief": "tóm tắt cho RM", "credit_memo": "tờ trình nháp", "owner_explain": "bản cho chủ doanh nghiệp", "customer_message": "tin nhắn cho khách",
-              "data_review": "câu hỏi về dữ liệu", "negotiation": "gợi ý nói chuyện với nhà cung cấp", "qa": "hỏi đáp"}
+              "data_review": "câu hỏi về dữ liệu", "negotiation": "gợi ý nói chuyện với nhà cung cấp", "qa": "hỏi đáp",
+          "portfolio_qa": "hỏi về danh mục"}
 REVIEW_NAMES = {"approved": "Duyệt, cho khách xem", "flagged": "Không duyệt"}
 
 
@@ -581,6 +595,8 @@ def audit_row(x):
         s = f"{TASK_NAMES.get(d.get('task'), d.get('task'))}: " + ("đạt kiểm tra" if d.get("guard_ok") else "không đạt, đã chặn") + f" ({d.get('model')})"
         if d.get("question"):
             s += f". Hỏi: {d['question']}"
+        if d.get("masked"):
+            s += f". Đã che {len(d['masked'])} thông tin trước khi gửi"
     elif ev == "rm_review":
         o = rm_review.options()
         s = REVIEW_NAMES.get(d.get("status"), "")
@@ -595,6 +611,14 @@ def audit_row(x):
         s = "Sửa " + ", ".join(names.get(k, k).lower() for k in d.get("fields") or []) + (f". Lý do: {d['reason']}" if d.get("reason") else "")
     elif ev == "consent_recorded":
         s = f"Tra cứu CIC: {'có' if d.get('cic') else 'không'}; dùng dữ liệu tài chính: {'có' if d.get('data_sharing') else 'không'}"
+    elif ev == "pii_revealed":
+        s = f"Xem {d.get('count', 0)} thông tin thật: {', '.join(d.get('tokens') or [])}"
+    elif ev == "bulk_review":
+        s = f"{REVIEW_NAMES.get(d.get('status'), d.get('status'))}: chọn {d.get('selected')} khách, xử lý {d.get('done')}, bỏ qua {d.get('skipped')}"
+    elif ev == "rm_first_visit":
+        s = f"Cấp mã {d.get('rm')} cho trình duyệt mới"
+    elif ev == "rm_review_conflict":
+        s = "RM bấm quyết định trên trang cũ, hồ sơ đã được người khác cập nhật: không ghi đè"
     elif ev == "rm_review_blocked":
         s = "; ".join(d.get("issues") or [])
     elif ev == "scenario_set":
@@ -608,7 +632,10 @@ def audit_row(x):
         s = "; ".join(parts) or "Không còn giả định"
     else:
         s = d.get("text") or d.get("reason") or ""
-    return {**x, "label": EVENTS.get(ev, ev), "summary": s[:1].upper() + s[1:], "raw": json.dumps(d, ensure_ascii=False, indent=1)}
+    summary = s[:1].upper() + s[1:]
+    sme = x["case"][3:] if str(x.get("case", "")).startswith("DN-SME") else None
+    return {**x, "label": EVENTS.get(ev, ev), "summary": summary, "raw": json.dumps(d, ensure_ascii=False, indent=1),
+            "sme": sme, "tokens": bool(pii.TOKEN.search(summary.replace(x.get("case", "") or "", "")))}
 
 
 @app.get("/audit")
@@ -750,8 +777,10 @@ def api_portfolio_ask():
 def api_review(sme_id):
     b = _body()
     try:
-        return jsonify(rm_review.submit(result_for(sme_id), repo().case(sme_id), b.get("status"), b.get("reason"), b.get("next_step"),
-                                        b.get("note"), str(b.get("actor", "api")), ack=b.get("ack_blockers") is True))
+        res = result_for(sme_id)
+        return jsonify(rm_review.submit(res, repo().case(sme_id), b.get("status"), b.get("reason"), b.get("next_step"),
+                                        b.get("note"), str(b.get("actor", "api")), ack=b.get("ack_blockers") is True,
+                                        base=engine_base(sme_id, res), adjust_reason=b.get("adjust_reason")))
     except rm_review.ReviewError as e:
         return jsonify({"error": str(e), "issues": e.issues}), 422
 
@@ -764,6 +793,18 @@ def api_customer(sme_id):
         return _err(403, "Khuyến nghị chưa được RM duyệt")
     return jsonify({"case": alias(sme_id), "page": rv["page"], "text": page_text(rv["page"]), "approved_by": rv["by"], "ts": rv["ts"],
                     "disclaimer": DISCLAIMER})
+
+
+@app.post("/api/cases/<sme_id>/reveal")
+def api_reveal(sme_id):
+    """Put the real values back into a masked log line, for an RM only. Each reveal is itself logged."""
+    _case_or_404(sme_id)
+    if not current_rm():
+        return _err(403, "Chỉ RM đang đăng nhập mới xem được thông tin thật")
+    text = str(_body().get("text") or "")[:4000]
+    tokens = sorted(set(pii.TOKEN.findall(text)))
+    audit.log("pii_revealed", sme_id, {"tokens": tokens, "count": len(tokens)})
+    return jsonify({"text": pii.reveal(sme_id, text), "tokens": tokens})
 
 
 @app.get("/api/flags")

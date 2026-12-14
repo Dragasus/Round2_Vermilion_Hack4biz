@@ -3,14 +3,14 @@
 {% block body %}
 {% if r is defined %}{% include "_casehead.html" %}
 {% else %}<header class="wb-page"><h1>Nhật ký{% if log_case %} hồ sơ {{ alias(log_case) }}{% endif %}</h1>
-  <p>Ai làm gì, lúc nào. Thông tin định danh đã được che.{% if log_case %} <a href="{{ url_for('case_page', sme_id=log_case) }}">Về hồ sơ</a>{% endif %}</p></header>{% endif %}
+  <p>Ai làm gì, lúc nào. Tên, mã số thuế, số tài khoản, số điện thoại được thay bằng mã; RM bấm "Hiện thông tin thật" để xem, và lần xem đó cũng được ghi lại.{% if log_case %} <a href="{{ url_for('case_page', sme_id=log_case) }}">Về hồ sơ</a>{% endif %}</p></header>{% endif %}
 <section class="pn">
   <header><h2>{{ 'Sự kiện của hồ sơ này' if log_case else 'Mọi sự kiện' }} <span class="cnt2">{{ rows|length }}</span></h2>{% if r is defined %}<span class="meta">Ai làm gì, lúc nào. Thông tin định danh đã được che</span>{% endif %}</header>
   <div class="scroll"><table class="dt">
-    <thead><tr><th>Thời điểm</th><th>Sự kiện</th>{% if not log_case %}<th>Hồ sơ</th>{% endif %}<th>Nội dung</th></tr></thead>
-    <tbody>{% for x in rows %}<tr><td class="num nw">{{ x.ts|ts }}</td><td class="nw">{{ x.label }}</td>{% if not log_case %}<td class="nw">{{ x.case }}</td>{% endif %}
-      <td>{{ x.summary }}<details class="more"><summary>Chi tiết kỹ thuật</summary><pre class="raw">{{ x.raw }}</pre></details></td></tr>
-    {% else %}<tr><td colspan="4" class="empty">Chưa có sự kiện nào.</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>Thời điểm</th><th>Người làm</th><th>Sự kiện</th>{% if not log_case %}<th>Hồ sơ</th>{% endif %}<th>Nội dung</th></tr></thead>
+    <tbody>{% for x in rows %}<tr><td class="num nw">{{ x.ts|ts }}</td><td class="nw">{{ rm_name(x.by) if x.by else "–" }}</td><td class="nw">{{ x.label }}</td>{% if not log_case %}<td class="nw">{{ x.case }}</td>{% endif %}
+      <td><span class="lg-text">{{ x.summary }}</span>{% if x.tokens and x.sme %} <button type="button" class="link reveal" data-reveal="{{ x.sme }}">Hiện thông tin thật</button>{% endif %}<details class="more"><summary>Chi tiết kỹ thuật</summary><pre class="raw">{{ x.raw }}</pre></details></td></tr>
+    {% else %}<tr><td colspan="5" class="empty">Chưa có sự kiện nào.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}
