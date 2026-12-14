@@ -27,14 +27,54 @@
 <section class="pn" id="calls"><header><h2>{{ 'Hôm nay gọi ' ~ [urgent.count, 10]|min ~ ' khách này trước' if urgent.count and not group and not show_all else (names[group] ~ ': ' ~ radar.matched ~ ' khách' if group else 'Khách cần gọi') }}</h2>
   <span class="meta">Xếp theo ai thiếu sớm nhất, rồi ai cần nhiều nhất</span></header>
   {% set top = radar.rows|map(attribute='need')|max if radar.rows else 1 %}
+  {% if bulk %}<div class="bulk-done {{ 'bad' if bulk.error }}" role="status">
+    {% if bulk.error %}<p><b>Chưa lưu được.</b> {{ bulk.error|join('. ') }}.</p>
+    {% else %}<p><b>{{ 'Đã gắn cờ' if bulk.status=='flagged' else 'Đã duyệt' }} {{ bulk.done|length }} trong {{ bulk.selected }} khách.</b>
+      {% if bulk.status=='flagged' and bulk.done %}<a href="{{ url_for('flags_page') }}">Xem danh sách gắn cờ</a>{% endif %}</p>
+      {% if bulk.skipped %}<details {% if not bulk.done %}open{% endif %}><summary>{{ bulk.skipped|length }} khách chưa xử lý, vì sao</summary><ul>
+        {% for x in bulk.skipped %}<li><a href="{{ url_for('case_page', sme_id=x.sme_id) }}">{{ alias(x.sme_id) }}</a>: {{ x.why }}</li>{% endfor %}</ul></details>{% endif %}
+    {% endif %}</div>{% endif %}
+  {% set keep = bulk.keep if bulk and bulk.keep else [] %}
+  <form method="post" action="{{ url_for('bulk_review_form') }}" class="bulk" id="bulk">
+  <input type="hidden" name="back" value="{{ back }}">
+  {# Shown once a box is ticked (always shown without JS). Same rules as one customer at a time (app/server.py, bulk_review). #}
+  <div class="bulkbar" id="bulkbar">
+    <div class="bb-row">
+      <p class="bb-count" aria-live="polite"><b id="bb-n">0</b> khách đã chọn</p>
+      <button type="button" class="link" data-sel="all">Chọn tất cả {{ radar.rows|length }} khách</button>
+      <button type="button" class="link" data-sel="none">Bỏ chọn</button>
+      <span class="bb-acts">
+        <button type="button" class="btn no" data-open="bb-flag" aria-expanded="false">Gắn cờ</button>
+        <button type="button" class="btn primary" data-open="bb-ok" aria-expanded="false">Duyệt</button>
+      </span>
+    </div>
+    <div class="bb-pane" id="bb-flag" hidden>
+      <p class="muted">Gắn cùng một lý do cho các khách đã chọn. Khách chưa đồng ý tra CIC được gắn cờ theo số liệu danh mục, chưa có sản phẩm.</p>
+      <div class="bb-grid">
+        <label><span>Vì sao không duyệt?</span>
+          <select id="reason" name="reason"><option value="">Chọn lý do</option>{% for x in options.reasons %}<option value="{{ x.code }}" data-next="{{ x.next|join(',') }}">{{ x.label }}</option>{% endfor %}</select></label>
+        <label><span>Bước tiếp theo <span id="nexthint" class="hint"></span></span>
+          <select id="next_step" name="next_step"><option value="">Chọn bước tiếp theo</option>{% for x in options.next_steps %}<option value="{{ x.code }}">{{ x.label }}</option>{% endfor %}</select></label>
+        <label class="wide"><span>Ghi chú nội bộ, khách không thấy</span><input name="note_flagged" maxlength="500"></label>
+      </div>
+      <button name="status" value="flagged" class="danger"><span data-n="Lưu và gắn cờ {n} khách">Lưu và gắn cờ</span></button>
+    </div>
+    <div class="bb-pane" id="bb-ok" hidden>
+      <p>Chỉ duyệt khách <b>đã đồng ý tra CIC</b> và <b>không còn mâu thuẫn dữ liệu</b>. Khách khác được bỏ qua và liệt kê lại để anh chị mở hồ sơ xử lý riêng. Duyệt xong, khách xem được trang tư vấn.</p>
+      <label class="chk"><input type="checkbox" name="read_ack" value="1"> Tôi đã xem khuyến nghị và bản cho khách của từng khách được chọn</label>
+      <label class="wide"><span>Ghi chú (lưu vào nhật ký)</span><input name="note_approved" maxlength="500"></label>
+      <button name="status" value="approved" class="primary"><span data-n="Duyệt {n} khách">Duyệt</span></button>
+    </div>
+  </div>
   <table class="dt calls cards-sm">
-    <thead><tr><th>Khách hàng</th><th>Thiếu từ</th><th>Cần bao nhiêu</th><th>Nói gì khi gọi</th></tr></thead>
+    <thead><tr><th><span class="cpick"><label class="pick"><input type="checkbox" id="pick-all" aria-label="Chọn tất cả khách trong danh sách"></label>Khách hàng</span></th><th>Thiếu từ</th><th>Cần bao nhiêu</th><th>Nói gì khi gọi</th></tr></thead>
     <tbody>{% for r in radar.rows %}
-    <tr><td data-l="Khách"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ r.alias }}</a><small>{{ r.nganh }}</small></td>
+    <tr><td data-l="Khách"><div class="cpick"><label class="pick"><input type="checkbox" name="ids" value="{{ r.sme_id }}" aria-label="Chọn {{ r.alias }}" {% if r.sme_id in keep %}checked{% endif %}></label><span class="who-c"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ r.alias }}</a>{% if marks.get(r.sme_id)=='flagged' %} <span class="mk mk-flag">Đã gắn cờ</span>{% elif marks.get(r.sme_id)=='approved' %} <span class="mk mk-ok">Đã duyệt</span>{% endif %}<small>{{ r.nganh }}</small></span></div></td>
       <td data-l="Thiếu từ">{% if r.first_week %}<b>{{ r.first_date|dm }}</b>{% else %}–{% endif %}{% if radar.rows|map(attribute='group')|unique|list|length > 1 %}<small class="w-{{ r.group }}"><i></i>{{ names[r.group] }}</small>{% endif %}</td>
       <td data-l="Cần">{% if r.need %}<div class="need"><div class="track"><i style="width:{{ (r.need/top*100)|round(1) }}%"></i></div><b class="num">{{ r.need|vnd }}</b></div>{% else %}–{% endif %}</td><td data-l="Nói gì">{{ r.reason }}</td></tr>
     {% else %}<tr><td colspan="4" class="muted">Không có khách nào trong nhóm này.</td></tr>{% endfor %}</tbody>
   </table>
+  </form>
   {% if radar.matched > radar.rows|length %}<p class="more"><a href="{{ link(group, true) }}">Xem tất cả {{ radar.matched }} khách</a></p>{% endif %}
   <p class="meta">Chỉ dùng dữ liệu tài khoản tại VPBank. Chưa tra CIC, chưa chọn sản phẩm khi khách chưa đồng ý.</p>
 </section>

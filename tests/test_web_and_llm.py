@@ -172,7 +172,7 @@ def test_assistant_lives_in_the_corner(agreed):
     assert 'href="#ai"' not in html and 'id="aiout" data-case="SME0009"' in corner and 'data-tasks="rm_brief"' in corner
     assert 'aria-controls="bpanel"' in corner and 'class="bbtn"' in corner  # the mascot is the one way in
     home = agreed.get("/").get_data(as_text=True)
-    assert 'id="buddy"' in home and 'id="aiout"' not in home  # no case open: the assistant says how to start
+    assert 'id="buddy"' in home and 'id="aiout" data-portfolio="1"' in home  # no case open: the assistant answers about the portfolio
 
 
 def test_case_opens_on_one_summary(agreed):
@@ -276,3 +276,61 @@ def test_preview_is_the_owner_page_plus_the_rm_decision(agreed):
     html = agreed.get("/case/SME0009/customer").get_data(as_text=True)
     assert 'class="wb-kpi"' not in html and 'class="menu"' not in html and 'class="wb-case"' not in html
     assert 'name="status" value="approved"' in html and 'id="c-top"' in html and 'class="c-sum"' in html
+
+
+# ---------------------------------------------------------------- assistant on the portfolio page (no case open)
+def test_portfolio_assistant_answers_without_a_case(monkeypatch):
+    monkeypatch.setenv("WCF_LLM_PROVIDER", "offline")
+    from app.server import app
+    c = app.test_client()
+    page = c.get("/").get_data(as_text=True)
+    assert 'data-portfolio="1"' in page and 'id="q"' in page
+    for q in ("Tóm tắt danh mục", "Hôm nay gọi ai trước?", "Ngành nào thiếu vốn nhiều nhất?", "Tuần nào nhiều khách thiếu?", "SME1234 cần bao nhiêu?"):
+        j = c.post("/api/portfolio/ask", json={"question": q}).get_json()
+        assert j["source"] == "template" and j["guard"]["ok"], (q, j["guard"])
+    j = c.post("/api/portfolio/ask", json={"question": "DN-SME1234 thì sao?"}).get_json()
+    assert "DN-SME1234" in j["text"] and j["cases"] == [{"code": "SME1234", "alias": "DN-SME1234"}]
+    assert c.post("/api/portfolio/ask", json={}).status_code == 400
+
+
+def test_portfolio_context_has_no_names_or_consent_data():
+    from wcf.agent.portfolio import portfolio_context
+    from wcf.data import repo
+    ctx = portfolio_context("SME1234 cần bao nhiêu?")
+    text = str(ctx)
+    name = str(repo().case("SME1234").ten_doanh_nghiep)
+    assert name not in text and "SYN" not in text
+    assert not any(k in text for k in ("nhom_no_cic", "P-VPB", "P-MB"))
+
+
+def test_portfolio_guard_blocks_invented_figures():
+    from wcf.agent import guard
+    from wcf.agent.portfolio import portfolio_context
+    ctx = portfolio_context()
+    assert not guard.check("Tổng nhu cầu 999 tỷ, khách đã được duyệt vay.", ctx)["ok"]
+
+
+# ---------------------------------------------------------------- portfolio list: flag or approve several customers at once
+def test_bulk_flag_and_approve_follow_the_single_case_rules(tmp_path, monkeypatch):
+    monkeypatch.setenv("WCF_RUNTIME_DIR", str(tmp_path))
+    from wcf import audit
+    monkeypatch.setattr(audit, "RUNTIME", tmp_path)
+    from app.server import app
+    c = app.test_client()
+    page = c.get("/").get_data(as_text=True)
+    assert 'id="bulkbar"' in page and page.count('name="ids"') == 10 and 'id="pick-all"' in page
+    # a flag needs a reason and a next step, as on the case page
+    bad = c.post("/api/bulk/review", json={"ids": ["SME1234"], "status": "flagged"})
+    assert bad.status_code == 422
+    ok = c.post("/api/bulk/review", json={"ids": ["SME1234", "SME1226", "NOPE"], "status": "flagged",
+                                           "reason": "nguon_tra_no", "next_step": "goi_khach_xac_minh"}).get_json()
+    assert ok["done"] == ["SME1234", "SME1226"] and ok["selected"] == 2
+    flags = c.get("/api/flags").get_json()
+    assert flags["open"] == 2 and all(r["snapshot"]["product"] is None for r in flags["rows"])  # no consent: no product in the snapshot
+    # approval: must confirm, and customers without consent are skipped, never approved
+    assert c.post("/api/bulk/review", json={"ids": ["SME1234"], "status": "approved"}).status_code == 422
+    c.post("/api/cases/SME1226/consent", json={"cic": True, "data_sharing": True})
+    out = c.post("/api/bulk/review", json={"ids": ["SME1234", "SME1226"], "status": "approved", "read_ack": True}).get_json()
+    assert [x["sme_id"] for x in out["skipped"]] == ["SME1234"] and "đồng ý" in out["skipped"][0]["why"]
+    assert out["done"] == ["SME1226"] and audit.get_state("SME1226")["review"]["status"] == "approved"
+    assert audit.get_state("SME1234")["review"]["status"] == "flagged"

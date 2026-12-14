@@ -16,8 +16,10 @@
     template_error: "Mẫu có sẵn (không gọi được mô hình)", blocked: "Đã ẩn",
   };
   const out = $("aiout");
+  const portfolio = out && out.dataset.portfolio === "1";  // pages without a case: questions about the whole portfolio
   async function ask(task, question) {
-    const r = await fetch(`/api/cases/${out.dataset.case}/agent/${task}`, {
+    const url = portfolio ? "/api/portfolio/ask" : `/api/cases/${out.dataset.case}/agent/${task}`;
+    const r = await fetch(url, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(question ? { question } : {}),
     });
     const j = await r.json();
@@ -33,6 +35,11 @@
     if (j.source !== "blocked") head.append(el("span", "draft", "Bản nháp tự động, RM đọc lại trước khi dùng"));
     if (j.error) head.append(el("span", "gbad", "Lỗi gọi mô hình: " + j.error));
     box.append(head, el("div", "aitext", j.text));
+    if (j.cases && j.cases.length) {  // a customer code in the question: offer its case page
+      const go = el("p", "aigo");
+      j.cases.forEach((c) => { const a = el("a", "", "Mở hồ sơ " + c.alias); a.href = "/case/" + encodeURIComponent(c.code); go.append(a); });
+      box.append(go);
+    }
     return box;
   }
   // scroll the chat box, never the page behind it
@@ -62,8 +69,12 @@
       if (!q) return;
       out.append(el("p", "you", q));
       $("q").value = "";
-      run(["qa"], q);
+      run([portfolio ? "portfolio_qa" : "qa"], q);
     };
+    document.querySelectorAll("[data-pq]").forEach((b) => b.addEventListener("click", () => {
+      out.append(el("p", "you", b.dataset.pq));
+      run(["portfolio_qa"], b.dataset.pq);
+    }));
     $("qbtn").addEventListener("click", send);
     $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
   }
@@ -86,6 +97,94 @@
       const on = panel.classList.toggle("wide");
       wide.setAttribute("aria-pressed", String(on));
       wide.setAttribute("aria-label", on ? "Thu nhỏ khung trợ lý" : "Mở rộng khung trợ lý");
+    });
+    // move the panel anywhere on the screen by its title bar; resize from the lower-right corner.
+    // Double-click the title bar to put it back. The place is remembered per browser when storage works.
+    const head = panel.querySelector(".bhead"), KEY = "buddyBox";
+    const clamp = () => {
+      if (!panel.classList.contains("moved")) return;
+      const w = Math.min(panel.offsetWidth, innerWidth - 8), h = Math.min(panel.offsetHeight, innerHeight - 8);
+      panel.style.width = w + "px"; panel.style.height = h + "px";
+      panel.style.left = Math.max(4, Math.min(parseFloat(panel.style.left) || 0, innerWidth - w - 4)) + "px";
+      panel.style.top = Math.max(4, Math.min(parseFloat(panel.style.top) || 0, innerHeight - h - 4)) + "px";
+    };
+    const save = () => {
+      try {
+        if (panel.classList.contains("moved")) localStorage.setItem(KEY, JSON.stringify({ l: panel.style.left, t: panel.style.top, w: panel.style.width, h: panel.style.height }));
+        else localStorage.removeItem(KEY);
+      } catch (e) { /* storage blocked: the place is kept for this page only */ }
+    };
+    const free = (r) => {  // leave the dock: fix the panel where it is now
+      panel.classList.add("moved");
+      const h = r.height > innerHeight * 0.85 ? Math.round(innerHeight * 0.75) : r.height;  // a full-height side panel becomes a window
+      Object.assign(panel.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: h + "px" });
+    };
+    const dockBack = () => {
+      panel.classList.remove("moved");
+      ["left", "top", "width", "height"].forEach((k) => panel.style.removeProperty(k));
+      save();
+    };
+    if (head) {
+      head.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || e.target.closest("button, a, input") || matchMedia("(max-width:640px)").matches) return;
+        const r = panel.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+        let moving = false;
+        head.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          if (!moving) {
+            if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) < 4) return;
+            moving = true;
+            free(panel.getBoundingClientRect());
+            panel.classList.add("dragging");
+          }
+          panel.style.left = ev.clientX - dx + "px";
+          panel.style.top = ev.clientY - dy + "px";
+          clamp();
+        };
+        const up = () => {
+          head.removeEventListener("pointermove", move);
+          head.removeEventListener("pointerup", up);
+          head.removeEventListener("pointercancel", up);
+          panel.classList.remove("dragging");
+          if (moving) save();
+        };
+        head.addEventListener("pointermove", move);
+        head.addEventListener("pointerup", up);
+        head.addEventListener("pointercancel", up);
+      });
+      head.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) dockBack(); });
+    }
+    // the corner grip resizes; the browser's own resize sets width and height, so the panel leaves the dock first
+    const grip = el("span", "bgrip");
+    grip.setAttribute("aria-hidden", "true");
+    grip.title = "Kéo để đổi kích thước";
+    panel.append(grip);
+    grip.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      if (!panel.classList.contains("moved")) free(panel.getBoundingClientRect());
+      const r = panel.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+      grip.setPointerCapture(e.pointerId);
+      panel.classList.add("dragging");
+      const move = (ev) => {
+        panel.style.width = Math.max(320, Math.min(r.width + ev.clientX - x0, innerWidth - r.left - 4)) + "px";
+        panel.style.height = Math.max(260, Math.min(r.height + ev.clientY - y0, innerHeight - r.top - 4)) + "px";
+      };
+      const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); panel.classList.remove("dragging"); save(); };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+    });
+    try {
+      const b = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (b && b.l && !matchMedia("(max-width:640px)").matches) { panel.classList.add("moved"); Object.assign(panel.style, { left: b.l, top: b.t, width: b.w, height: b.h }); }
+    } catch (e) { /* no saved place */ }
+    addEventListener("resize", clamp);
+    btn.addEventListener("click", () => requestAnimationFrame(clamp));
+    if (wide) wide.addEventListener("click", () => {  // widen a moved panel too, keeping it on screen
+      if (!panel.classList.contains("moved")) return;
+      panel.style.width = (panel.classList.contains("wide") ? Math.min(780, innerWidth - 24) : 430) + "px";
+      clamp();
+      save();
     });
     document.querySelectorAll("[data-open-ai]").forEach((b) => b.addEventListener("click", () => show(true)));
     // the side panel's question box asks through the assistant's own (guarded) question field
@@ -143,6 +242,50 @@
     };
     reason.addEventListener("change", () => suggest(true));
     suggest(false);
+  }
+
+  // ---------------------------------------------------------------- portfolio list: tick customers, then flag or approve them together
+  const bulk = $("bulk");
+  if (bulk) {
+    const bar = $("bulkbar"), boxes = [...bulk.querySelectorAll('input[name="ids"]')], all = $("pick-all");
+    const panes = [...bar.querySelectorAll(".bb-pane")], openers = [...bar.querySelectorAll("[data-open]")];
+    const showPane = (id) => {
+      panes.forEach((p) => { p.hidden = p.id !== id; });
+      openers.forEach((b) => { const on = b.dataset.open === id; b.setAttribute("aria-expanded", String(on)); b.classList.toggle("on", on); });
+    };
+    const sync = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      $("bb-n").textContent = n;
+      bar.querySelectorAll("[data-n]").forEach((x) => { x.textContent = x.dataset.n.replace("{n}", n); });
+      bar.classList.toggle("on", n > 0);
+      boxes.forEach((b) => b.closest("tr").classList.toggle("picked", b.checked));
+      if (all) { all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+      if (!n) showPane(null);
+    };
+    const setAll = (v) => { boxes.forEach((b) => { b.checked = v; }); sync(); };
+    boxes.forEach((b) => b.addEventListener("change", sync));
+    if (all) all.addEventListener("change", () => setAll(all.checked));
+    bar.querySelector('[data-sel="all"]').addEventListener("click", () => setAll(true));
+    bar.querySelector('[data-sel="none"]').addEventListener("click", () => setAll(false));
+    openers.forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.open;
+      showPane($(id).hidden ? id : null);
+      if (!$(id).hidden) ($(id).querySelector("select, input") || b).focus();
+    }));
+    bulk.addEventListener("submit", (e) => {  // say what is missing before the round trip; the server checks again
+      const st = e.submitter && e.submitter.value, miss = [];
+      if (!boxes.some((b) => b.checked)) miss.push("Chưa chọn khách nào");
+      if (st === "flagged" && !$("reason").value) miss.push("Chọn lý do");
+      if (st === "flagged" && !$("next_step").value) miss.push("Chọn bước tiếp theo");
+      if (st === "approved" && !bulk.elements.read_ack.checked) miss.push("Đánh dấu đã xem khuyến nghị của từng khách");
+      if (!miss.length) return;
+      e.preventDefault();
+      const pane = $(st === "flagged" ? "bb-flag" : "bb-ok");
+      let a = pane.querySelector(".alert");
+      if (!a) { a = el("div", "alert"); a.setAttribute("role", "alert"); pane.prepend(a); }
+      a.textContent = miss.join(". ") + ".";
+    });
+    sync();
   }
 
   // ---------------------------------------------------------------- what-if filter

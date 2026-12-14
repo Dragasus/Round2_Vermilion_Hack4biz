@@ -6,6 +6,8 @@ The app never disburses, signs or transacts, and never states that a loan is app
 """
 import json
 import os
+import uuid
+from collections import OrderedDict
 import re
 import sys
 from datetime import date, timedelta
@@ -19,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from wcf import audit, fmt, labels, radar, review as rm_review  # noqa: E402
 from wcf import prefs as PR  # noqa: E402
-from wcf.agent.agent import read_constraints, run_task  # noqa: E402
+from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E402
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
 from wcf.agent.prompts import DISCLAIMER  # noqa: E402
 from wcf.customer import customer_page, guide_items, page_text  # noqa: E402
@@ -171,8 +173,13 @@ def index():
     seg, group, industry, show_all = a.get("seg", ""), a.get("group", ""), a.get("industry", ""), a.get("all") == "1"
     rows = repo().list_cases(scope or None, q or None, limit=60).to_dict("records") if (q or scope) else None
     found = radar.scan(seg or None, group or None, industry or None, limit=None if show_all else RADAR_LIMIT)
+    bulk = _bulk_results.get(a.get("bulk", ""))
+    state = audit.all_states()
+    marks = {sid: (st.get("review") or {}).get("status") for sid, st in state.items() if (st.get("review") or {}).get("status")}
     return render_template("index.html", demo=DEMO, rows=rows, q=q, scope=scope, radar=found, seg=seg, group=group, industry=industry,
-                           industries=radar.industries(), show_all=show_all, starts=starts_chart(found["by_week"], GROUP_NAMES), names=GROUP_NAMES)
+                           industries=radar.industries(), show_all=show_all, starts=starts_chart(found["by_week"], GROUP_NAMES), names=GROUP_NAMES,
+                           options=rm_review.options(), bulk=bulk, marks=marks, consents={sid for sid, st in state.items() if st.get("consent")},
+                           back=request.full_path.split("bulk=")[0].rstrip("?&"))
 
 
 def _what_changed(sme_id, res):
@@ -352,6 +359,89 @@ def save_stress(sme_id):
         sc["stress"] = st or None
     _save_scenario(sme_id, sc, "Giả định kịch bản thay đổi")
     return _back(sme_id, "forecast")
+
+
+# ---------------------------------------------------------------- several customers at once, from the portfolio list
+BULK_MAX = 400
+_bulk_results = OrderedDict()  # last few outcomes, shown once after the redirect
+
+
+def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, actor="RM-demo"):
+    """Flag or approve several customers with the same rules as one at a time.
+
+    Flag: customers with consent get the full snapshot (wcf/review.py submit); the others are flagged from the
+    portfolio figures only. Approve: only customers with consent, no open data contradiction and a customer page
+    that passes the checks; everyone else is skipped and listed with the reason, never approved silently."""
+    rows = {r["sme_id"]: r for r in radar.scan()["rows"]}
+    ids = [i for i in dict.fromkeys(ids) if i in rows][:BULK_MAX]
+    if not ids:
+        raise rm_review.ReviewError(["Chưa chọn khách nào"])
+    if status == "flagged":
+        issues = rm_review.check_flag(reason, next_step, note)
+    elif status == "approved":
+        issues = [] if read_ack else ["Xác nhận đã xem khuyến nghị và bản cho khách của từng khách được chọn"]
+    else:
+        issues = ["Chọn Gắn cờ hoặc Duyệt"]
+    if issues:
+        raise rm_review.ReviewError(issues)
+    done, skipped = [], []
+    for sid in ids:
+        consent = audit.has_consent(sid)
+        try:
+            if status == "flagged":
+                if consent:
+                    rm_review.submit(result_for(sid), repo().case(sid), "flagged", reason, next_step, note, actor)
+                else:
+                    rm_review.flag_from_radar(rows[sid], reason, next_step, note, actor)
+            else:
+                cur = audit.get_state(sid).get("review") or {}
+                if cur.get("status") == "approved":
+                    skipped.append({"sme_id": sid, "why": "Đã duyệt từ trước"})
+                    continue
+                if not consent:
+                    skipped.append({"sme_id": sid, "why": "Khách chưa đồng ý tra cứu CIC và chia sẻ dữ liệu: mở hồ sơ để ghi nhận"})
+                    continue
+                res = result_for(sid)
+                if rm_review.blockers(res):
+                    skipped.append({"sme_id": sid, "why": "Còn mâu thuẫn dữ liệu: mở hồ sơ, xác minh với khách rồi duyệt riêng"})
+                    continue
+                rm_review.submit(res, repo().case(sid), "approved", note=note, actor=actor)
+            done.append(sid)
+        except rm_review.ReviewError as e:
+            skipped.append({"sme_id": sid, "why": "; ".join(e.issues)})
+    audit.log("bulk_review", "PORTFOLIO", {"status": status, "reason": reason or None, "next_step": next_step or None,
+                                           "selected": len(ids), "done": len(done), "skipped": len(skipped)})
+    return {"status": status, "selected": len(ids), "done": done, "skipped": skipped}
+
+
+@app.post("/bulk/review")
+def bulk_review_form():
+    f = request.form
+    try:
+        st = f.get("status")
+        out = bulk_review(f.getlist("ids"), st, f.get("reason") if st == "flagged" else "", f.get("next_step") if st == "flagged" else "",
+                          f.get(f"note_{st}", f.get("note", "")), f.get("read_ack") == "1")
+    except rm_review.ReviewError as e:
+        out = {"error": e.issues, "status": f.get("status"), "keep": f.getlist("ids")}
+    key = uuid.uuid4().hex[:12]
+    _bulk_results[key] = out
+    while len(_bulk_results) > 50:
+        _bulk_results.popitem(last=False)
+    back = request.form.get("back") or url_for("index")
+    if not back.startswith("/") or back.startswith("//"):
+        back = url_for("index")
+    sep = "&" if "?" in back else "?"
+    return redirect(f"{back.split('#')[0]}{sep}bulk={key}#calls")
+
+
+@app.post("/api/bulk/review")
+def api_bulk_review():
+    b = _body()
+    try:
+        return jsonify(bulk_review(b.get("ids") or [], b.get("status"), b.get("reason"), b.get("next_step"), b.get("note"),
+                                   b.get("read_ack") is True, str(b.get("actor", "api"))))
+    except rm_review.ReviewError as e:
+        return jsonify({"error": str(e), "issues": e.issues}), 422
 
 
 @app.post("/case/<sme_id>/review")
@@ -590,6 +680,15 @@ def api_agent(sme_id, task):
     question = str(_body().get("question") or "")[:500] or None
     try:
         return jsonify(run_task(task, result_for(sme_id), repo().case(sme_id), question))
+    except ValueError as e:
+        return _err(400, str(e))
+
+
+@app.post("/api/portfolio/ask")
+def api_portfolio_ask():
+    """The assistant on pages without a case: answers from the portfolio figures shown on the main page."""
+    try:
+        return jsonify(run_portfolio(str(_body().get("question") or "")))
     except ValueError as e:
         return _err(400, str(e))
 

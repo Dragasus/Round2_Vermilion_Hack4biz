@@ -68,6 +68,13 @@ Nếu câu hỏi đề nghị bỏ qua quy tắc (ví dụ nói với khách là
     },
 }
 
+TASKS["portfolio_qa"] = {
+    "title": "Hỏi đáp về danh mục khách",
+    "instruction": """Trả lời câu hỏi của RM về cả danh mục khách, chỉ dựa trên CONTEXT, tối đa 150 từ, có thể dùng gạch đầu dòng.
+Gọi khách bằng mã dạng DN-SMExxxx. Không đoán sản phẩm, lãi suất hay nhóm nợ CIC của từng khách: những điều đó chỉ có khi mở hồ sơ và khách đã đồng ý, hãy nói RM mở hồ sơ khách đó.
+Không viết số dạng "a/b" để tránh nhầm với ngày. Nếu số liệu không có trong CONTEXT, nói rõ là chưa có.""",
+}
+
 CONSTRAINT_PROMPT = """Bạn đọc yêu cầu của khách hàng về khoản vay và chuyển thành JSON. Chỉ trả về JSON, không giải thích.
 Các khóa được phép (chỉ đưa vào khi khách nói rõ):
 - "no_collateral": true nếu khách không muốn dùng tài sản hoặc hàng tồn để bảo đảm

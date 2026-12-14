@@ -18,7 +18,7 @@
 {% macro buddy(case=none, who=none) %}
 <div class="buddy" id="buddy">
   <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
-    <header class="bhead">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2><p>{{ llm_label }}</p></div>
+    <header class="bhead" title="Kéo để di chuyển, nhấp đúp để đưa về chỗ cũ">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2><p>{{ llm_label }}</p></div>
       <button type="button" class="bicon bwide" aria-pressed="false" aria-label="Mở rộng khung trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <button type="button" class="bicon bx" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </header>
@@ -34,11 +34,17 @@
       </div>
       <div id="aiout" data-case="{{ case }}" aria-live="polite"></div>
       {% else %}
-      <p class="bsay">Chào anh chị. Mở hồ sơ một khách, tôi sẽ tóm tắt, chỉ ra điều cần hỏi khách và trả lời câu hỏi về khách đó.</p>
-      <p><a href="{{ url_for('index') }}#radar">Xem danh sách khách cần gọi</a></p>
+      <p class="bsay">Chào anh chị. Tôi trả lời về cả danh mục khách ngay tại đây: ai cần gọi trước, ngành nào thiếu vốn, hoặc một mã khách cụ thể. Muốn xem sản phẩm và soạn nháp cho một khách, anh chị mở hồ sơ khách đó.</p>
+      <div class="aibtns">
+        <button type="button" data-pq="Tóm tắt tình trạng danh mục">Tóm tắt danh mục</button>
+        <button type="button" data-pq="Hôm nay nên gọi khách nào trước?">Hôm nay gọi ai trước</button>
+        <button type="button" data-pq="Ngành nào thiếu vốn nhiều nhất?">Ngành thiếu vốn nhiều nhất</button>
+        <button type="button" data-pq="Tuần nào nhiều khách bắt đầu thiếu tiền nhất?">Tuần nào nhiều khách thiếu</button>
+      </div>
+      <div id="aiout" data-portfolio="1" aria-live="polite"></div>
       {% endif %}
     </div>
-    {% if case %}<div class="qa"><input id="q" maxlength="500" aria-label="Câu hỏi cho trợ lý" placeholder="Vì sao không chọn VPBank?"><button type="button" id="qbtn" class="primary">Hỏi</button></div>{% endif %}
+    <div class="qa"><input id="q" maxlength="500" aria-label="Câu hỏi cho trợ lý" placeholder="{{ 'Vì sao không chọn VPBank?' if case else 'Ví dụ: SME1234 cần bao nhiêu?' }}"><button type="button" id="qbtn" class="primary">Hỏi</button></div>
   </section>
   <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Mở trợ lý AI"><span class="btag">{{ spark() }}Hỏi trợ lý AI</span>{{ face("btn") }}</button>
 </div>

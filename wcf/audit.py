@@ -94,6 +94,11 @@ def record_review(sme_id, review):
     return review
 
 
+def all_states():
+    """Consent and review state of every customer touched so far (for the portfolio list)."""
+    return _load()
+
+
 def all_flags():
     return [(sid, f) for sid, s in _load().items() for f in s.get("flags") or []]
 

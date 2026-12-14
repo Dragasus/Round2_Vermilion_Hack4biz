@@ -128,6 +128,30 @@ def submit(result, case, status, reason="", next_step="", note="", actor="RM-dem
     return audit.record_review(result["sme_id"], {"status": "flagged", "reason": reason, "next_step": next_step, "note": note, "by": actor, "snapshot": snap})
 
 
+def check_flag(reason, next_step, note):
+    """The same rules as one flag: a reason and a next step from the lists, and a note when the reason is 'other'."""
+    o, issues = options(), []
+    if reason not in o["reason"]:
+        issues.append("Chọn lý do không duyệt")
+    if next_step not in o["step"]:
+        issues.append("Chọn bước xử lý tiếp theo")
+    if reason == "khac" and not str(note or "").strip():
+        issues.append("Ghi rõ lý do khác vào ô ghi chú")
+    return issues
+
+
+def flag_from_radar(row, reason, next_step, note="", actor="RM-demo"):
+    """Flag a customer who has not agreed to the CIC check yet. The snapshot holds only what the portfolio page shows
+    (group, need, start date): no CIC and no product, because those need the customer's consent."""
+    issues = check_flag(reason, next_step, note)
+    if issues:
+        raise ReviewError(issues)
+    snap = {"decision": "radar_" + row["group"], "label": "Danh mục: " + row["reason"], "product": None, "need": row["need"],
+            "factual_deficit": None, "scenario": None, "before_consent": True}
+    return audit.record_review(row["sme_id"], {"status": "flagged", "reason": reason, "next_step": next_step,
+                                               "note": str(note or "").strip()[:500], "by": actor, "snapshot": snap})
+
+
 def flags(reason=None, next_step=None, state=None):
     """Every flag ever set, newest first, with counts per reason for the open ones."""
     o = options()

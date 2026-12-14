@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 
-from . import guard, narrator
+from . import guard, narrator, portfolio
 from .context import build_context
 from .llm import LLMError, complete, settings
 from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, SYSTEM_PROMPT, TASKS
@@ -42,10 +42,8 @@ def _issues(task, text, ctx, case):
     return g
 
 
-def run_task(task, result, case=None, question=None):
-    if task not in TASKS:
-        raise ValueError(f"unknown task {task}")
-    ctx = build_context(result)
+def _generate(task, ctx, case, question, fallback):
+    """Model -> guard -> one retry -> offline template -> blocked. Returns the fields shared by every task."""
     cfg = settings()
     user = mask_text(_user_prompt(task, ctx, question), case)
     messages = [{"role": "user", "content": FEW_SHOT["user"]}, {"role": "assistant", "content": FEW_SHOT["assistant"]},
@@ -70,18 +68,42 @@ def run_task(task, result, case=None, question=None):
                                     + ". Viết lại, chỉ dùng số liệu có trong CONTEXT và không ngụ ý phê duyệt."}]
     if text is None:
         source = "template" if cfg["provider"] == "offline" else ("template_error" if error else "template_fallback")
-        text = narrator.qa(ctx, question) if task == "qa" else narrator.TEMPLATES[task](ctx)
+        text = fallback()
         g = _issues(task, text, ctx, case)
         if not g["ok"]:  # never show a text that failed the checks
             source, text = "blocked", "Bản nháp tự động không qua được bước kiểm tra nên không hiển thị. RM vui lòng soạn từ số liệu trên trang hồ sơ."
     if source != "blocked" and task in WITH_DISCLAIMER and DISCLAIMER not in text:
         text = text.rstrip() + "\n\n" + DISCLAIMER
-    out = {"task": task, "title": TASKS[task]["title"], "text": text, "source": source, "provider": cfg["provider"],
-           "model": cfg["model"], "temperature": cfg["temperature"], "guard": g, "attempts": attempts, "error": error, "prompt_hash": phash}
-    log("agent_call", result["sme_id"], {"task": task, "source": source, "model": cfg["model"], "prompt_hash": phash,
-                                           "guard_ok": g["ok"], "issues": g["issues"], "attempts": len(attempts), "error": error,
-                                           "question": mask_text(question, case) if question else None,
-                                           "output": mask_text(text, case)})
+    return {"task": task, "title": TASKS[task]["title"], "text": text, "source": source, "provider": cfg["provider"],
+            "model": cfg["model"], "temperature": cfg["temperature"], "guard": g, "attempts": attempts, "error": error, "prompt_hash": phash}
+
+
+def _log(out, sme_id, question, case=None):
+    log("agent_call", sme_id, {"task": out["task"], "source": out["source"], "model": out["model"], "prompt_hash": out["prompt_hash"],
+                               "guard_ok": out["guard"]["ok"], "issues": out["guard"]["issues"], "attempts": len(out["attempts"]),
+                               "error": out["error"], "question": mask_text(question, case) if question else None,
+                               "output": mask_text(out["text"], case)})
+
+
+def run_task(task, result, case=None, question=None):
+    if task not in TASKS or task == "portfolio_qa":
+        raise ValueError(f"unknown task {task}")
+    ctx = build_context(result)
+    out = _generate(task, ctx, case, question,
+                    lambda: narrator.qa(ctx, question) if task == "qa" else narrator.TEMPLATES[task](ctx))
+    _log(out, result["sme_id"], question, case)
+    return out
+
+
+def run_portfolio(question):
+    """Answer a question about the whole portfolio, from the radar figures shown on the page (wcf/agent/portfolio.py)."""
+    question = (question or "").strip()[:500]
+    if not question:
+        raise ValueError("Thiếu câu hỏi")
+    ctx = portfolio.portfolio_context(question)
+    out = _generate("portfolio_qa", ctx, None, question, lambda: portfolio.answer(ctx, question))
+    out["cases"] = [{"code": c, "alias": f"DN-{c}"} for c in portfolio.asked_codes(question)]
+    _log(out, "PORTFOLIO", question)
     return out
 
 
