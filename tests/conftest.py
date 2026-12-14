@@ -17,7 +17,9 @@ def client(tmp_path, monkeypatch):
     import app.server as server
     from wcf import audit
     monkeypatch.setattr(audit, "RUNTIME", tmp_path)
-    return server.app.test_client()
+    c = server.app.test_client()
+    c.set_cookie("rm", "RM001")  # this browser is RM001 (demo sign-in)
+    return c
 
 
 @pytest.fixture

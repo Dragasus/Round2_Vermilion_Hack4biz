@@ -14,7 +14,7 @@
       {% if tab in ('rm', 'profile') %}<a class="btn primary go-adv" href="{{ '' if tab=='rm' else url_for('case_page', sme_id=sme_id) }}#advisory">Tư vấn &amp; duyệt</a>{% endif %}
       {% if tab != 'profile' %}<span class="adv-only">
       <details class="flagbox" {% if error and draft.status != 'approved' %}open{% endif %}><summary class="btn no">{{ 'Thu hồi và gắn cờ' if ok else ('Sửa cờ' if rv else 'Không duyệt') }}</summary>
-        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}">
+        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
           {% set cur = draft if draft else (rv if rv and rv.status=='flagged' else {}) %}
           {% if error and draft.status != 'approved' %}<div class="alert" role="alert">{% for e in error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
           <label for="reason">Vì sao không duyệt?</label>
@@ -27,7 +27,7 @@
         </form></details>
       {% if not ok and block %}
       <details class="flagbox okbox" {% if error and draft.status == 'approved' %}open{% endif %}><summary class="btn primary">Duyệt, cho khách xem</summary>
-        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}">
+        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
           {% if error and draft.status == 'approved' %}<div class="alert" role="alert">{% for e in error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
           <p><b>Hồ sơ còn {{ block|length }} mâu thuẫn dữ liệu.</b> Chỉ duyệt khi đã xác minh với khách.</p>
           <ul class="pre">{% for c in block %}<li class="no">{{ c.title }}</li>{% endfor %}</ul>
@@ -36,7 +36,7 @@
           <input id="ack-note" name="note" maxlength="500" required value="{{ draft.note if draft and draft.status == 'approved' else '' }}" placeholder="Ví dụ: Gọi kế toán trưởng 05/12, đối chiếu sổ phụ ngân hàng">
           <button name="status" value="approved" class="primary">Xác nhận và duyệt</button>
         </form></details>
-      {% elif not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><button name="status" value="approved" class="primary">Duyệt, cho khách xem</button></form>{% endif %}
+      {% elif not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}"><button name="status" value="approved" class="primary">Duyệt, cho khách xem</button></form>{% endif %}
       </span>{% endif %}
     </div>
   </div>

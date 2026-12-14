@@ -334,3 +334,41 @@ def test_bulk_flag_and_approve_follow_the_single_case_rules(tmp_path, monkeypatc
     assert [x["sme_id"] for x in out["skipped"]] == ["SME1234"] and "đồng ý" in out["skipped"][0]["why"]
     assert out["done"] == ["SME1226"] and audit.get_state("SME1226")["review"]["status"] == "approved"
     assert audit.get_state("SME1234")["review"]["status"] == "flagged"
+
+
+# ---------------------------------------------------------------- demo sign-in and two RMs on the same customer
+def test_each_new_browser_gets_the_next_rm_code(client):
+    import app.server as server
+    from wcf import audit
+    first, second = server.app.test_client(), server.app.test_client()
+    c1 = first.get("/").headers.get("Set-Cookie", "")
+    c2 = second.get("/").headers.get("Set-Cookie", "")
+    n1, n2 = int(c1.split("rm=RM")[1][:3]), int(c2.split("rm=RM")[1][:3])
+    assert n2 == n1 + 1  # in order of first visit
+    assert "Set-Cookie" not in first.get("/").headers  # the same browser keeps its code
+    assert "Set-Cookie" not in server.app.test_client().get("/api/flags").headers  # the API never takes a code
+    first.post("/case/SME0009/consent", data={"cic": "on", "data": "on"})
+    assert audit.get_state("SME0009")["consent"]["by"] == f"RM{n1:03d}"
+
+
+def test_second_rm_on_a_stale_page_is_stopped(client):
+    import app.server as server
+    from wcf import audit
+    client.post("/case/SME1091/consent", data={"cic": "on", "data": "on"})
+    seen = audit.version("SME1091")[0]  # both RMs open the case now
+    other = server.app.test_client()
+    other.set_cookie("rm", "RM002")
+    other.post("/case/SME1091/review", data={"status": "flagged", "reason": "nguon_tra_no", "next_step": "goi_khach_xac_minh", "ver": seen})
+    assert audit.get_state("SME1091")["review"]["by"] == "RM002"
+    r = client.post("/case/SME1091/review", data={"status": "approved", "ver": seen})  # RM001 still has the old page
+    assert r.status_code == 409 and "RM002" in r.get_data(as_text=True)
+    assert audit.get_state("SME1091")["review"]["status"] == "flagged"
+    out = server.bulk_review(["SME1091"], "flagged", "khac", "hen_xem_lai", "x", seen={"SME1091": str(seen)})
+    assert out["done"] == [] and "RM002" in out["skipped"][0]["why"]
+
+
+def test_sso_name_replaces_the_code_when_set(monkeypatch):
+    from wcf import identity
+    assert identity.display("RM002") == "RM002"
+    monkeypatch.setattr(identity, "_sso_names", lambda: {"RM002": "Nguyễn Thị B (Chi nhánh Bình Dương)"})
+    assert identity.display("RM002") == "Nguyễn Thị B (Chi nhánh Bình Dương)"

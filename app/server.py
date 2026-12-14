@@ -14,12 +14,12 @@ from datetime import date, timedelta
 from functools import lru_cache, wraps
 from pathlib import Path
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, url_for
 from markupsafe import Markup, escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from wcf import audit, fmt, labels, radar, review as rm_review  # noqa: E402
+from wcf import audit, fmt, identity, labels, radar, review as rm_review  # noqa: E402
 from wcf import prefs as PR  # noqa: E402
 from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E402
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
@@ -160,9 +160,53 @@ def llm_label():
     return "AI: chế độ mẫu" if s["provider"] == "offline" else f"AI: {s['model']}"
 
 
+# ---------------------------------------------------------------- who is using the web (demo: codes in order of first visit; real system: SSO)
+def current_rm():
+    rm = request.cookies.get("rm")
+    return rm if identity.valid(rm) else None
+
+
+def _local(url, default="/"):
+    return url if url and url.startswith("/") and not url.startswith("//") else default
+
+
+@app.before_request
+def _who():
+    rm = current_rm()
+    # a new browser opening a page gets the next code; static files and the JSON API (which names its actor) never take one
+    if not rm and not request.path.startswith(("/static/", "/api/")) and request.endpoint not in (None, "customer_public", "static"):
+        rm = identity.new_rm()
+        g.new_rm = rm
+        audit.ACTOR.set(rm)
+        audit.log("rm_first_visit", "PORTFOLIO", {"rm": rm})
+    audit.ACTOR.set(rm)
+
+
+@app.after_request
+def _remember(resp):
+    if getattr(g, "new_rm", None):
+        resp.set_cookie("rm", g.new_rm, max_age=365 * 24 * 3600, httponly=True, samesite="Lax")
+    return resp
+
+
+def stale(sme_id, ver):
+    """None when the page the RM decided on is still current, else a message naming who changed it and when."""
+    try:
+        seen = int(ver)
+    except (TypeError, ValueError):
+        return None  # API or old page: no version sent, no check
+    now, last = audit.version(sme_id)
+    if now == seen:
+        return None
+    if not last:
+        return "Hồ sơ đã thay đổi sau khi anh chị mở trang. Trang đã tải số liệu mới, xem lại rồi quyết định."
+    return (f"Hồ sơ vừa được {identity.display(last['by'])} cập nhật lúc {last['ts'][11:16]} ngày {fmt.d(last['ts'])} ({last['what']}) "
+            "sau khi anh chị mở trang. Trang đã tải số liệu mới, xem lại rồi quyết định.")
+
+
 @app.context_processor
 def _inject():
-    return {"llm": llm_settings(), "llm_label": llm_label(), "alias": alias, "open_flags": rm_review.flags()["open"], "DISCLAIMER": DISCLAIMER}
+    return {"current_rm": getattr(g, "new_rm", None) or current_rm(), "rm_name": identity.display, "llm": llm_settings(), "llm_label": llm_label(), "alias": alias, "open_flags": rm_review.flags()["open"], "DISCLAIMER": DISCLAIMER}
 
 
 # ---------------------------------------------------------------- pages
@@ -175,10 +219,11 @@ def index():
     found = radar.scan(seg or None, group or None, industry or None, limit=None if show_all else RADAR_LIMIT)
     bulk = _bulk_results.get(a.get("bulk", ""))
     state = audit.all_states()
-    marks = {sid: (st.get("review") or {}).get("status") for sid, st in state.items() if (st.get("review") or {}).get("status")}
+    marks = {sid: st["review"] for sid, st in state.items() if (st.get("review") or {}).get("status")}
+    vers = {sid: int(st.get("ver") or 0) for sid, st in state.items()}
     return render_template("index.html", demo=DEMO, rows=rows, q=q, scope=scope, radar=found, seg=seg, group=group, industry=industry,
                            industries=radar.industries(), show_all=show_all, starts=starts_chart(found["by_week"], GROUP_NAMES), names=GROUP_NAMES,
-                           options=rm_review.options(), bulk=bulk, marks=marks, consents={sid for sid, st in state.items() if st.get("consent")},
+                           options=rm_review.options(), bulk=bulk, marks=marks, vers=vers, consents={sid for sid, st in state.items() if st.get("consent")},
                            back=request.full_path.split("bulk=")[0].rstrip("?&"))
 
 
@@ -366,7 +411,7 @@ BULK_MAX = 400
 _bulk_results = OrderedDict()  # last few outcomes, shown once after the redirect
 
 
-def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, actor="RM-demo"):
+def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, actor=None, seen=None):
     """Flag or approve several customers with the same rules as one at a time.
 
     Flag: customers with consent get the full snapshot (wcf/review.py submit); the others are flagged from the
@@ -386,6 +431,10 @@ def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, a
         raise rm_review.ReviewError(issues)
     done, skipped = [], []
     for sid in ids:
+        msg = stale(sid, (seen or {}).get(sid))
+        if msg:
+            skipped.append({"sme_id": sid, "why": msg.replace("Trang đã tải số liệu mới, xem lại rồi quyết định.", "Mở hồ sơ xem lại rồi quyết định riêng.")})
+            continue
         consent = audit.has_consent(sid)
         try:
             if status == "flagged":
@@ -420,16 +469,15 @@ def bulk_review_form():
     try:
         st = f.get("status")
         out = bulk_review(f.getlist("ids"), st, f.get("reason") if st == "flagged" else "", f.get("next_step") if st == "flagged" else "",
-                          f.get(f"note_{st}", f.get("note", "")), f.get("read_ack") == "1")
+                          f.get(f"note_{st}", f.get("note", "")), f.get("read_ack") == "1",
+                          seen={k[2:]: v for k, v in f.items() if k.startswith("v_")})
     except rm_review.ReviewError as e:
         out = {"error": e.issues, "status": f.get("status"), "keep": f.getlist("ids")}
     key = uuid.uuid4().hex[:12]
     _bulk_results[key] = out
     while len(_bulk_results) > 50:
         _bulk_results.popitem(last=False)
-    back = request.form.get("back") or url_for("index")
-    if not back.startswith("/") or back.startswith("//"):
-        back = url_for("index")
+    back = _local(request.form.get("back"), url_for("index"))
     sep = "&" if "?" in back else "?"
     return redirect(f"{back.split('#')[0]}{sep}bulk={key}#calls")
 
@@ -448,10 +496,14 @@ def api_bulk_review():
 @needs_consent
 def review(sme_id):
     f = request.form
+    view = {"customer": render_preview, "profile": render_profile}.get(f.get("from"), render_case)
+    msg = stale(sme_id, f.get("ver"))
+    if msg:
+        audit.log("rm_review_conflict", sme_id, {"seen": f.get("ver"), "now": audit.version(sme_id)[0]})
+        return view(sme_id, error=[msg], draft={k: f.get(k, "") for k in ("reason", "next_step", "note", "status")}, status=409)
     try:
         rm_review.submit(result_for(sme_id), repo().case(sme_id), f.get("status"), f.get("reason"), f.get("next_step"), f.get("note"), ack=f.get("ack") == "1")
     except rm_review.ReviewError as e:
-        view = {"customer": render_preview, "profile": render_profile}.get(f.get("from"), render_case)
         return view(sme_id, error=e.issues, draft={k: f.get(k, "") for k in ("reason", "next_step", "note", "status")}, status=422)
     if f.get("from") == "customer":
         return redirect(url_for("customer_preview", sme_id=sme_id) + "#review")

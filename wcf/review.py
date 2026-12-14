@@ -58,7 +58,7 @@ def draft_page(result, ctx=None):
     return apply_edits(customer_page(result, ctx), audit.get_draft(result["sme_id"]))
 
 
-def save_draft(result, case, fields, reason="", actor="RM-demo"):
+def save_draft(result, case, fields, reason="", actor=None):
     """Save the RM's edits as a draft. Unchanged fields are dropped; a change needs a reason; the edited page must pass the guard."""
     ctx = build_context(result)
     base = customer_page(result, ctx)
@@ -82,7 +82,7 @@ def save_draft(result, case, fields, reason="", actor="RM-demo"):
     issues = guard.check(page_text(page), ctx, case)["issues"]
     if issues:
         raise ReviewError(["Nội dung sửa chưa qua kiểm tra: " + x for x in issues])
-    return audit.save_draft(result["sme_id"], {"edits": edits, "original": {k: orig[k] for k in edits}, "reason": reason, "by": actor,
+    return audit.save_draft(result["sme_id"], {"edits": edits, "original": {k: orig[k] for k in edits}, "reason": reason, "by": audit.who(actor),
                                                "basis": {"decision": result["recommendation"]["decision"], "need": result["forecast"]["need"]}})
 
 
@@ -92,7 +92,7 @@ def blockers(result):
     return [c["title"] for c in insight.quality(result)["checks"] if c["status"] == "bad"]
 
 
-def submit(result, case, status, reason="", next_step="", note="", actor="RM-demo", ack=False):
+def submit(result, case, status, reason="", next_step="", note="", actor=None, ack=False):
     """Record a decision. Raises ReviewError when it is incomplete, a data contradiction is not confirmed, or the customer page is unsafe."""
     rec, o = result["recommendation"], options()
     note = str(note or "").strip()[:500]
@@ -140,7 +140,7 @@ def check_flag(reason, next_step, note):
     return issues
 
 
-def flag_from_radar(row, reason, next_step, note="", actor="RM-demo"):
+def flag_from_radar(row, reason, next_step, note="", actor=None):
     """Flag a customer who has not agreed to the CIC check yet. The snapshot holds only what the portfolio page shows
     (group, need, start date): no CIC and no product, because those need the customer's consent."""
     issues = check_flag(reason, next_step, note)

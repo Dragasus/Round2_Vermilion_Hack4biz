@@ -1,5 +1,6 @@
 """Masked audit trail and workflow state (consent, RM review). Stored as JSON files under
 runtime/ so the sandbox needs no database. Nothing here disburses, signs or transacts."""
+import contextvars
 import json
 import os
 import threading
@@ -12,6 +13,23 @@ from .privacy import alias, mask_text
 PAGE_VERSION = 3  # layout of the frozen customer page; an older copy needs a new decision
 RUNTIME = Path(os.environ.get("WCF_RUNTIME_DIR", ROOT / "runtime"))
 _lock = threading.Lock()
+# Who is acting in this request: the RM code picked on the web (demo) or the SSO user (real system). Set by the web layer.
+ACTOR = contextvars.ContextVar("actor", default=None)
+
+
+def who(actor=None):
+    return actor or ACTOR.get() or "RM-demo"
+
+
+def _touch(s, what, actor=None):
+    """Every change to a customer's state raises its version, so a page opened before the change can be told it is stale."""
+    s["ver"] = int(s.get("ver") or 0) + 1
+    s["last"] = {"by": who(actor), "ts": _now(), "what": what}
+
+
+def version(sme_id):
+    s = _load().get(sme_id) or {}
+    return int(s.get("ver") or 0), s.get("last")
 
 
 def _now():
@@ -20,7 +38,7 @@ def _now():
 
 def log(event, sme_id, details=None):
     RUNTIME.mkdir(parents=True, exist_ok=True)
-    rec = {"ts": _now(), "event": event, "case": alias(sme_id), "details": json.loads(mask_text(json.dumps(details or {}, ensure_ascii=False)))}
+    rec = {"ts": _now(), "event": event, "case": alias(sme_id), "by": ACTOR.get(), "details": json.loads(mask_text(json.dumps(details or {}, ensure_ascii=False)))}
     with _lock, open(RUNTIME / "audit.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
@@ -58,12 +76,13 @@ def get_state(sme_id):
     return s
 
 
-def record_consent(sme_id, cic, data_sharing, actor="RM-demo"):
+def record_consent(sme_id, cic, data_sharing, actor=None):
     with _lock:
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
-        s["consent"] = {"cic": bool(cic), "data_sharing": bool(data_sharing), "by": actor, "ts": _now(),
+        s["consent"] = {"cic": bool(cic), "data_sharing": bool(data_sharing), "by": who(actor), "ts": _now(),
                         "note": "Sandbox: đồng ý được giả định là đã có từ khách hàng (case 6.4)."}
+        _touch(s, "ghi nhận đồng ý", actor)
         _save(st)
     log("consent_recorded", sme_id, s["consent"])
     return s["consent"]
@@ -80,7 +99,7 @@ def record_review(sme_id, review):
     Flags are also kept in a history list: a later decision closes the open flag, never deletes it."""
     if review["status"] not in ("approved", "flagged"):
         raise ValueError("invalid status")
-    review = {**review, "ts": _now()}
+    review = {**review, "by": who(review.get("by")), "ts": _now()}
     with _lock:
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
@@ -89,8 +108,9 @@ def record_review(sme_id, review):
         if review["status"] == "flagged":
             s["flags"].append({k: v for k, v in review.items() if k != "status"})
         s["review"] = review
+        _touch(s, "duyệt" if review["status"] == "approved" else "gắn cờ", review["by"])
         _save(st)
-    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed") if review.get(k)})
+    log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed", "by") if review.get(k)})
     return review
 
 
@@ -114,6 +134,7 @@ def save_draft(sme_id, draft):
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
         s["draft"] = draft
+        _touch(s, "sửa bản nháp", draft.get("by"))
         _save(st)
     log("rm_draft_saved", sme_id, {"fields": sorted(draft.get("edits") or {}), "reason": draft.get("reason"), "by": draft.get("by")})
     return draft
@@ -124,6 +145,8 @@ def clear_draft(sme_id):
         st = _load()
         s = st.get(sme_id) or {}
         had = s.pop("draft", None)
+        if had:
+            _touch(s, "bỏ bản nháp")
         _save(st)
     if had:
         log("rm_draft_cleared", sme_id, {})
@@ -145,6 +168,7 @@ def reset_review(sme_id, reason):
             _save(st)
             return
         st[sme_id]["review"] = None
+        _touch(st[sme_id], "thu hồi duyệt do số liệu đổi")
         _save(st)
     log("review_reset", sme_id, {"reason": reason})
 
@@ -158,5 +182,6 @@ def set_scenario(sme_id, scenario):
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
         s["scenario"] = scenario
+        _touch(s, "đổi giả định")
         _save(st)
     log("scenario_set", sme_id, scenario)

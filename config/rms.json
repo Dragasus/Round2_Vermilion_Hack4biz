@@ -1,0 +1,4 @@
+{
+  "_note": "Demo: codes are given in order of first visit (RM001, RM002...) and kept per browser. When SSO is connected, map each code to the SSO display name below; messages about who changed a customer will show that name.",
+  "sso_names": {}
+}
