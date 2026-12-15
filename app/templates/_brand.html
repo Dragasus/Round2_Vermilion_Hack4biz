@@ -15,7 +15,7 @@
 {% macro spark() %}<svg class="sp" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2q1.3 6.7 8 8-6.7 1.3-8 8-1.3-6.7-8-8 6.7-1.3 8-8zM19 13q.6 2.9 3.5 3.5-2.9.6-3.5 3.5-.6-2.9-3.5-3.5 2.9-.6 3.5-3.5z" fill="currentColor"/></svg>{% endmacro %}
 
 {# The assistant in the corner. With a case it explains that case; without one it says how to start. #}
-{% macro buddy(case=none, who=none) %}
+{% macro buddy(case=none, who=none, similar=none) %}
 <div class="buddy" id="buddy">
   <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
     <header class="bhead" title="Kéo để di chuyển, nhấp đúp để đưa về chỗ cũ">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2><p>{{ llm_label }}</p></div>
@@ -25,6 +25,7 @@
     <div class="bbody">
       {% if case %}
       <p class="bsay">Chào anh chị. Tôi đọc số liệu hệ thống đã tính cho {{ who }}, rồi giải thích lại hoặc soạn nháp. Câu nào sai số hoặc ngụ ý đã duyệt vay sẽ bị chặn. Quyết định vẫn là của anh chị.</p>
+      {% if similar %}<div class="bsimilar" role="note"><p class="bs-h">Từ quyết định trước của RM</p><p>{{ similar.text }}</p><p class="muted">{{ similar.note }} <a href="{{ url_for('flags_page') }}#feedback">Xem theo tuần</a></p></div>{% endif %}
       <div class="aibtns">
         <button type="button" data-tasks="rm_brief">Tóm tắt hồ sơ</button>
         <button type="button" data-tasks="data_review">Cần hỏi khách gì</button>

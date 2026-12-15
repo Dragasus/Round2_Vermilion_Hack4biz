@@ -108,6 +108,10 @@ def record_review(sme_id, review):
         if review["status"] == "flagged":
             s["flags"].append({k: v for k, v in review.items() if k != "status"})
         s["review"] = review
+        fb = review.get("feedback")
+        if fb:  # every decision, kept for the weekly feedback table (wcf/feedback.py); no free text in it
+            s.setdefault("decisions", []).append({"ts": review["ts"], "by": review["by"], "status": review["status"],
+                                                  "next_step": review.get("next_step"), **fb})
         _touch(s, "duyệt" if review["status"] == "approved" else "gắn cờ", review["by"])
         _save(st)
     log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed", "by") if review.get(k)}
@@ -119,6 +123,10 @@ def record_review(sme_id, review):
 def all_states():
     """Consent and review state of every customer touched so far (for the portfolio list)."""
     return _load()
+
+
+def all_decisions():
+    return [(sid, d) for sid, s in _load().items() for d in s.get("decisions") or []]
 
 
 def all_flags():

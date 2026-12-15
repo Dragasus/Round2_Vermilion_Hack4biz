@@ -11,13 +11,13 @@ import hashlib
 import json
 import re
 
-from . import guard, narrator, portfolio
+from . import guard, narrator, portfolio, ratelimit
 from .. import pii
 from .context import build_context
 from .llm import LLMError, complete, settings
 from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, SYSTEM_PROMPT, TASKS
 from .. import prefs as PR
-from ..audit import log
+from ..audit import ACTOR, log
 
 WITH_DISCLAIMER = ("customer_message", "rm_brief", "credit_memo", "owner_explain")
 
@@ -55,8 +55,10 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
     messages = [{"role": "user", "content": FEW_SHOT["user"]}, {"role": "assistant", "content": FEW_SHOT["assistant"]},
                 {"role": "user", "content": user}]
     phash = hashlib.sha256((SYSTEM_PROMPT + user).encode()).hexdigest()[:12]
-    attempts, text, g, source, error = [], None, None, "model", None
+    attempts, text, g, source, error, limited = [], None, None, "model", None, None
     if cfg["provider"] != "offline":
+        limited = ratelimit.take(ACTOR.get())  # one reservation per question; the guard's retry is not counted again
+    if cfg["provider"] != "offline" and not limited:
         for i in range(2):
             try:
                 answer = complete(SYSTEM_PROMPT, messages, cfg)
@@ -73,7 +75,8 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
                                    {"role": "user", "content": "Câu trả lời vi phạm quy tắc: " + "; ".join(g["issues"])
                                     + ". Viết lại, chỉ dùng số liệu có trong CONTEXT và không ngụ ý phê duyệt."}]
     if text is None:
-        source = "template" if cfg["provider"] == "offline" else ("template_error" if error else "template_fallback")
+        source = ("template" if cfg["provider"] == "offline" else "template_rate_limited" if limited
+                  else "template_error" if error else "template_fallback")
         text = fallback()
         g = _issues(task, mk.mask(text, patterns=False), ctx, case)
         if not g["ok"]:  # never show a text that failed the checks
@@ -81,9 +84,10 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
     if source != "blocked" and task in WITH_DISCLAIMER and DISCLAIMER not in text:
         text = text.rstrip() + "\n\n" + DISCLAIMER
     mk.save()
-    sent = cfg["provider"] != "offline"
+    sent = cfg["provider"] != "offline" and not limited
     return {"task": task, "title": TASKS[task]["title"], "text": text, "source": source, "provider": cfg["provider"],
             "model": cfg["model"], "temperature": cfg["temperature"], "guard": g, "attempts": attempts, "error": error, "prompt_hash": phash,
+            "rate_limit": limited and {**limited, "message": ratelimit.message(limited)},
             "privacy": {"sent_to_model": sent, "masked": sorted(mk.found), "question_as_sent": q_masked if sent else None},
             "_masked_text": mk.mask(text, patterns=False), "_masked_question": q_masked}
 
@@ -92,7 +96,7 @@ def _log(out, sme_id, question, case=None):
     log("agent_call", sme_id, {"task": out["task"], "source": out["source"], "model": out["model"], "prompt_hash": out["prompt_hash"],
                                "guard_ok": out["guard"]["ok"], "issues": out["guard"]["issues"], "attempts": len(out["attempts"]),
                                "error": out["error"], "question": out.pop("_masked_question"), "output": out.pop("_masked_text"),
-                               "masked": out["privacy"]["masked"]})
+                               "masked": out["privacy"]["masked"], "rate_limited": (out.get("rate_limit") or {}).get("scope")})
 
 
 def run_task(task, result, case=None, question=None):
@@ -124,7 +128,10 @@ def read_constraints(text, sme_id, case=None):
     then recomputes everything. The offline parser always runs, so a model error loses nothing."""
     cfg = settings()
     found, source, error = PR.parse_text(text), "rules", None
-    if cfg["provider"] != "offline" and (text or "").strip():
+    limited = ratelimit.take(ACTOR.get()) if cfg["provider"] != "offline" and (text or "").strip() else None
+    if limited:
+        source, error = "rules_rate_limited", ratelimit.message(limited)
+    if cfg["provider"] != "offline" and (text or "").strip() and not limited:
         try:
             answer = complete(CONSTRAINT_PROMPT, [{"role": "user", "content": pii.Masker(sme_id).mask(text)}], cfg)
             m = re.search(r"\{.*\}", answer, re.S)

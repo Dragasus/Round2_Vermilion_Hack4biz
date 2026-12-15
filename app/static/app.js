@@ -14,6 +14,7 @@
     model: "Mô hình AI", template: "Mẫu có sẵn",
     template_fallback: "Mẫu có sẵn (câu trả lời của mô hình không qua kiểm tra)",
     template_error: "Mẫu có sẵn (không gọi được mô hình)", blocked: "Đã ẩn",
+    template_rate_limited: "Mẫu có sẵn (đang giới hạn số lần gọi mô hình)",
   };
   const out = $("aiout");
   const portfolio = out && out.dataset.portfolio === "1";  // pages without a case: questions about the whole portfolio
@@ -41,6 +42,7 @@
       if (j.privacy.question_as_sent) p.append(el("p", "muted", "Câu hỏi đã gửi: " + j.privacy.question_as_sent));
       head.append(p);
     }
+    if (j.rate_limit) head.append(el("p", "airate", j.rate_limit.message));
     box.append(head, el("div", "aitext", j.text));
     if (j.cases && j.cases.length) {  // a customer code in the question: offer its case page
       const go = el("p", "aigo");

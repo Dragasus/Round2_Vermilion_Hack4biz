@@ -28,3 +28,12 @@ def agreed(client):
     for sme in ("SME0009", "SME1091", "SME0007", "SME1319"):
         client.post(f"/api/cases/{sme}/consent", json={"cic": True, "data_sharing": True})
     return client
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limit():
+    """Each test starts with empty model-call counters (wcf/agent/ratelimit.py keeps them in memory)."""
+    from wcf.agent import ratelimit
+    ratelimit.reset()
+    yield
+    ratelimit.reset()

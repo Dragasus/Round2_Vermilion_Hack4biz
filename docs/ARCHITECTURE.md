@@ -151,9 +151,29 @@ sequenceDiagram
 - Conflicts: each customer's state has a version and the last change (who, when, what). Page forms carry the version they were drawn with; a decision on a stale page is refused and names who changed it, instead of overwriting. Bulk actions skip such customers.
 - Limits of the sandbox: state is a JSON file guarded by a lock in one server process. Production: a transactional database with the same row version, SSO, branch-level access.
 
+## Model call limits
+
+Non-functional requirement from the first workshop. `wcf/agent/ratelimit.py` keeps two sliding one-minute windows (per RM, and for the server). A question reserves one call before the model is asked; past a limit the model is not called and the offline template answers, marked as rate-limited with the wait time. The offline provider is never limited. Production: a shared counter or the API gateway, with the limits agreed with the provider contract.
+
 ## Feedback from RM decisions
 
-Every decision stores `feedback = {agreed, engine plan, final plan, adjust_reason | flag_reason, rules}`. `rules` fingerprints `config/*.json`, so a later rule change can be told apart from a change of mind. Approving a plan different from the engine's proposal requires a reason from `adjust_reasons`. Roadmap: show similar past decisions and approved notes in the assistant, and override reasons per week on `/flags` (a rule that keeps being overridden is a rule to review; the policy owner approves any change, the AI never changes rules itself).
+Every decision stores `feedback = {agreed, engine plan, final plan, adjust_reason | flag_reason, rules}` and is appended to the customer's decision history. `rules` fingerprints `config/*.json`, so a later rule change can be told apart from a change of mind. Approving a plan different from the engine's proposal requires a reason from `adjust_reasons`.
+
+`wcf/feedback.py` gives it back, reading the structured fields only (never notes):
+
+```mermaid
+flowchart LR
+  D[RM decides<br/>approve / adjust / flag] --> F[(decision history<br/>structured feedback)]
+  S[(demo/feedback_seed.jsonl<br/>synthetic, labelled)] -.-> W
+  F --> W[Weekly table on /flags<br/>kept share, reasons,<br/>proposals changed most]
+  F --> M[Similar cases line<br/>in the case assistant]
+  W --> P[Policy owner reviews<br/>config/*.json]
+  P -- new rules fingerprint --> F
+  M -. reference only .-> RM[RM]
+```
+
+- Similar cases: same industry and same proposal, under the rules in force now (sample data always shown as such), widened to any industry below three decisions, never the customer itself. Shown with counts and "reference only"; not used by the ranking or put in the model's prompt, so one RM's choice does not steer the next.
+- The AI never changes a rule. Roadmap: approved RM notes into the assistant's knowledge, after a second reviewer.
 
 ## As-Is and To-Be (summary; full diagrams in the Business Flow deliverable)
 

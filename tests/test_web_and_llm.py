@@ -444,3 +444,90 @@ def test_each_decision_keeps_structured_feedback(agreed):
     assert fb["agreed"] is False and fb["adjust_reason"] == "khach_yeu_cau" and fb["engine"]["product"] != fb["final"]["product"]
     agreed.post("/api/cases/SME0007/review", json={"status": "flagged", "reason": "kha_nang_tra_no", "next_step": "tu_van_khong_vay"})
     assert audit.get_state("SME0007")["review"]["feedback"]["flag_reason"] == "kha_nang_tra_no"
+
+
+# ---------------------------------------------------------------- how often the model may be called (first workshop, non-functional)
+def test_model_calls_are_limited_per_rm_and_fall_back_to_the_template(monkeypatch):
+    from wcf import audit
+    from wcf.agent import ratelimit
+    monkeypatch.setenv("WCF_AI_PER_RM_PER_MIN", "3")
+    monkeypatch.setenv("WCF_AI_TOTAL_PER_MIN", "5")
+    sent = _claude(monkeypatch, _say("Khách thiếu tiền từ tuần 4."))
+    r, case = run_case("SME0009"), repo().case("SME0009")
+    audit.ACTOR.set("RM001")
+    outs = [run_task("qa", r, case, question="vì sao thiếu?") for _ in range(4)]
+    assert [o["source"] for o in outs[:3]] == ["model"] * 3 and len(sent) == 3  # the 4th never reaches the model
+    last = outs[3]
+    assert last["source"] == "template_rate_limited" and last["rate_limit"]["scope"] == "rm" and 1 <= last["rate_limit"]["retry_after"] <= 61
+    assert not last["privacy"]["sent_to_model"] and "giới hạn 3 lần" in last["rate_limit"]["message"] and last["text"]
+    audit.ACTOR.set("RM002")  # another RM still has its own quota, until the server-wide limit
+    assert [run_task("qa", r, case, question="?")["source"] for _ in range(3)] == ["model", "model", "template_rate_limited"]
+    assert ratelimit.take("RM003")["scope"] == "total"
+    audit.ACTOR.set(None)
+
+
+def test_limit_window_slides_and_offline_is_never_limited(monkeypatch):
+    from wcf.agent import ratelimit
+    monkeypatch.setenv("WCF_AI_PER_RM_PER_MIN", "2")
+    assert ratelimit.take("RM001", now=0) is None and ratelimit.take("RM001", now=10) is None
+    assert ratelimit.take("RM001", now=20)["retry_after"] == 41
+    assert ratelimit.take("RM001", now=60.5) is None  # the first call left the window
+    monkeypatch.setenv("WCF_AI_PER_RM_PER_MIN", "0")
+    assert all(ratelimit.take("RM001", now=61) is None for _ in range(50))  # 0 = no limit
+    monkeypatch.setenv("WCF_LLM_PROVIDER", "offline")
+    monkeypatch.setenv("WCF_AI_PER_RM_PER_MIN", "1")
+    r = run_case("SME0009")
+    assert all(run_task("rm_brief", r, repo().case("SME0009"))["source"] == "template" for _ in range(3))
+
+
+# ---------------------------------------------------------------- feedback given back: weekly table and similar cases
+def test_weekly_feedback_counts_live_decisions_and_labels_sample_data(agreed, monkeypatch):
+    from wcf import feedback
+    monkeypatch.setenv("WCF_FEEDBACK_SEED", "0")
+    assert feedback.weekly()["total"] == 0
+    agreed.post("/api/cases/SME1091/review", json={"status": "approved"})
+    agreed.post("/api/cases/SME0007/review", json={"status": "flagged", "reason": "kha_nang_tra_no", "next_step": "tu_van_khong_vay"})
+    w = feedback.weekly()
+    assert w["total"] == 2 and w["kept"] == 1 and w["flagged"] == 1 and w["synthetic"] == 0
+    assert w["weeks"][0]["decisions"] == 2 and w["flag_reasons"][0]["code"] == "kha_nang_tra_no"
+    monkeypatch.setenv("WCF_FEEDBACK_SEED", "1")
+    w2 = feedback.weekly()
+    assert w2["synthetic"] > 100 and w2["total"] == w["total"] + w2["synthetic"]
+    page = agreed.get("/flags").get_data(as_text=True)
+    assert "Phản hồi của RM theo tuần" in page and "dữ liệu giả lập" in page
+    assert "dữ liệu giả lập" not in agreed.get("/flags?mau=0").get_data(as_text=True)
+    csv_text = agreed.get("/feedback.csv?mau=0").get_data(as_text=True)
+    assert csv_text.count("\n") == 3 and "DN-SME1091" in csv_text and "kha_nang_tra_no" in csv_text
+
+
+def test_similar_cases_are_reference_only_and_need_enough_decisions(agreed, monkeypatch):
+    from wcf import feedback
+    from wcf.agent.context import build_context
+    monkeypatch.setenv("WCF_FEEDBACK_SEED", "0")
+    r = run_case("SME1091")
+    assert feedback.similar(r) is None  # nothing decided yet
+    s = feedback.similar(r, include_seed=True)
+    assert s and s["count"] >= feedback.MIN_SIMILAR and "tham khảo" in s["note"] and "giả lập" in s["note"]
+    before = run_case("SME1091")["recommendation"]
+    assert before["codes"] == r["recommendation"]["codes"]  # the ranking does not read feedback
+    assert "giữ nguyên" not in str(build_context(r))  # nor does the model's CONTEXT
+    monkeypatch.setenv("WCF_FEEDBACK_SEED", "1")
+    page = agreed.get("/case/SME1091").get_data(as_text=True)
+    assert "Từ quyết định trước của RM" in page
+    assert agreed.get("/api/cases/SME1091/similar").get_json()["count"] >= feedback.MIN_SIMILAR
+
+
+def test_live_decisions_under_old_rules_do_not_count_as_similar(agreed, monkeypatch):
+    from wcf import audit, feedback, review
+    monkeypatch.setenv("WCF_FEEDBACK_SEED", "0")
+    r = run_case("SME1091")
+    plan = review.plan_of(r)
+    with audit._lock:
+        st = audit._load()
+        for i, sid in enumerate(("SME0001", "SME0002", "SME0003")):
+            st.setdefault(sid, {})["decisions"] = [{"ts": f"2026-12-1{i}T09:00:00", "status": "approved", "agreed": True,
+                                                    "engine": plan, "final": plan, "rules": "old-rules"}]
+        audit._save(st)
+    assert feedback.similar(r) is None
+    monkeypatch.setattr(review, "rules_version", lambda: "old-rules")
+    assert feedback.similar(r)["kept"] == 3

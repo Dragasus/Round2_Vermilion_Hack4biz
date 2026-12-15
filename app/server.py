@@ -4,6 +4,8 @@ Journey: morning radar -> choose case -> record consent (CIC + data) -> Analyze 
 Evaluate / Recommend -> AI drafts (guarded) -> RM review and approval -> customer view.
 The app never disburses, signs or transacts, and never states that a loan is approved.
 """
+import csv
+import io
 import json
 import os
 import uuid
@@ -19,7 +21,7 @@ from markupsafe import Markup, escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from wcf import audit, fmt, identity, labels, pii, radar, review as rm_review  # noqa: E402
+from wcf import audit, feedback, fmt, identity, labels, pii, radar, review as rm_review  # noqa: E402
 from wcf import prefs as PR  # noqa: E402
 from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E402
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
@@ -279,7 +281,7 @@ def render_case(sme_id, error=None, draft=None, status=200, notice=None, edit_er
     plan = gp["after"] if gp and gp["worth_it"] else None
     st = audit.get_state(sme_id)
     draft_pg = rm_review.draft_page(res)
-    html = render_template("case.html", r=res, sme_id=sme_id, tab="rm", st=st, options=rm_review.options(), facts=res["facts"],
+    html = render_template("case.html", r=res, sme_id=sme_id, tab="rm", st=st, options=rm_review.options(), facts=res["facts"], similar=feedback.similar(res),
                            editable=rm_review.EDITABLE, orig=rm_review.originals(customer_page(res)), cur=rm_review.originals(draft_pg),
                            edit_error=edit_error, edit_draft=edit_draft or {}, stress=res["scenario"].get("stress") or {}, limits=STRESS_LIMITS,
                            base_stress=_stress_default(res), history=_history(sme_id), **_sens(sme_id, res),
@@ -539,6 +541,7 @@ def render_profile(sme_id, error=None, draft=None, status=200):
     st = audit.get_state(sme_id)
     accounts = repo().rows("bank_accounts", sme_id).to_dict("records")
     return render_template("profile.html", r=res, sme_id=sme_id, tab="profile", st=st, options=rm_review.options(), facts=res["facts"], changed=_what_changed(sme_id, res),
+                           similar=feedback.similar(res),
                            v=view.build(res), p=view.profile(res, accounts, st, rm_review.options()), case=repo().case(sme_id),
                            mask_tax=mask_tax, error=error, draft=draft or {}), status
 
@@ -569,7 +572,37 @@ def customer_public(sme_id):
 @app.get("/flags")
 def flags_page():
     a = {k: request.args.get(k) or None for k in ("reason", "next_step", "state")}
-    return render_template("flags.html", f=rm_review.flags(**a), options=rm_review.options(), **a)
+    seed = None if request.args.get("mau") != "0" else False
+    return render_template("flags.html", f=rm_review.flags(**a), options=rm_review.options(), fb=feedback.weekly(seed),
+                           seed_file=feedback.SEED.exists(), mau=request.args.get("mau"), **a)
+
+
+@app.get("/api/feedback")
+def api_feedback():
+    """Decisions per week: kept as proposed, adjusted, flagged, and the reasons. ?mau=0 leaves the sample data out."""
+    return jsonify(feedback.weekly(None if request.args.get("mau") != "0" else False))
+
+
+@app.get("/feedback.csv")
+def feedback_csv():
+    """One row per decision (no free text), for analysis in a spreadsheet."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ho_so", "thoi_diem", "nguoi_quyet_dinh", "nganh", "quyet_dinh", "giu_nguyen", "khuyen_nghi_he_thong", "san_pham_he_thong",
+                "san_pham_chot", "nhu_cau_he_thong_vnd", "nhu_cau_chot_vnd", "ly_do_dieu_chinh", "ly_do_gan_co", "phien_ban_luat", "du_lieu_mau"])
+    for d in feedback.rows(None if request.args.get("mau") != "0" else False):
+        e, f = d.get("engine") or {}, d.get("final") or {}
+        w.writerow([d["alias"], d["ts"], d.get("by"), d["nganh"], d["status"], d.get("agreed"), e.get("label"), e.get("product") or "",
+                    f.get("product") or "", e.get("need"), f.get("need"), d.get("adjust_reason"), d.get("flag_reason"), d.get("rules"),
+                    "co" if d["synthetic"] else "khong"])
+    return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=phan_hoi_rm.csv"})
+
+
+@app.get("/api/cases/<sme_id>/similar")
+@needs_consent
+def api_similar(sme_id):
+    """What RMs decided on cases like this one (same industry and proposal). Reference only: the advice does not change."""
+    return jsonify(feedback.similar(result_for(sme_id)) or {"count": 0, "text": None})
 
 
 @app.get("/flags.csv")
@@ -595,6 +628,8 @@ def audit_row(x):
         s = f"{TASK_NAMES.get(d.get('task'), d.get('task'))}: " + ("đạt kiểm tra" if d.get("guard_ok") else "không đạt, đã chặn") + f" ({d.get('model')})"
         if d.get("question"):
             s += f". Hỏi: {d['question']}"
+        if d.get("rate_limited"):
+            s += ". Không gọi mô hình: chạm giới hạn " + ("của RM" if d["rate_limited"] == "rm" else "của hệ thống") + " mỗi phút"
         if d.get("masked"):
             s += f". Đã che {len(d['masked'])} thông tin trước khi gửi"
     elif ev == "rm_review":

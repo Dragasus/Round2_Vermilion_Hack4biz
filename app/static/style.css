@@ -1068,3 +1068,19 @@ html.js .bulkbar:not(.on){display:none}
 .aipriv{flex-basis:100%;font-size:13px}.aipriv summary{cursor:pointer;color:var(--fill-t,#007e33)}.aipriv p{margin:4px 0 0}
 .link.reveal{min-height:0;padding:0 2px;border:0;background:none;color:var(--fill-t,#007e33);font-weight:600;font-size:13px;text-decoration:underline}
 .okbox .adj{margin:10px 0 4px;font-size:14px;background:#fff8e6;border-radius:10px;padding:8px 10px}.okbox select{width:100%}
+.airate{flex-basis:100%;margin:4px 0 0;font-size:13px;background:#fff8e6;border-radius:8px;padding:6px 10px}
+
+/* ================================================================ feedback from RM decisions: weekly table, similar cases */
+.fbk{margin-bottom:20px}.fbk .meta a{margin-left:8px}
+.fbk-mau{margin:0 18px 12px;padding:8px 12px;border-radius:10px;background:#fff8e6;font-size:14px}.fbk-mau a{margin-left:6px}
+.pill.mau{background:#fff1cc;color:#7a5200;font-size:12px;padding:1px 8px}
+.fbk-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:0 18px 14px}
+.fbk-tiles>div{border:1px solid var(--line,#e6ebf2);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.fbk-tiles .n{font-size:26px;font-weight:700;color:var(--ink,#2e3a5b)}.fbk-tiles b{font-weight:600;font-size:14px}.fbk-tiles small{color:var(--muted,#667);font-size:13px}
+.fbk-tiles .ok .n{color:var(--fill-t,#007e33)}.fbk-tiles .adj .n{color:#1d4289}.fbk-tiles .flg .n{color:#c00}
+.fbk-weeks .r{text-align:right}.fbk-bar{display:inline-block;width:90px;height:8px;border-radius:4px;background:#e8edf5;margin-right:8px;vertical-align:middle;overflow:hidden}.fbk-bar i{display:block;height:100%;background:var(--fill-t,#007e33)}
+.fbk-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding:14px 18px 18px}.fbk-cols h3{font-size:15px;margin:0 0 8px}
+.fbk-list{list-style:none;margin:0;padding:0}.fbk-list li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line,#e6ebf2);font-size:14px}
+.fbk-cols p.muted{font-size:13px;margin:8px 0 0}
+.bsimilar{border:1px solid #f0dca6;background:#fffaf0;border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:14px}.bsimilar p{margin:0 0 4px}.bsimilar .bs-h{font-weight:700;font-size:13px;color:#7a5200}.bsimilar .muted{font-size:12.5px}
+@media (max-width:900px){.fbk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.fbk-cols{grid-template-columns:1fr}}

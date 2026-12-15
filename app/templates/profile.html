@@ -167,4 +167,4 @@
 </div>
 {% include "_decision.html" %}
 {% endblock %}
-{% block buddy %}{% call buddy(r.sme_id, r.case_alias) %}{% if r.analysis.negotiation %}<button type="button" data-tasks="negotiation">Cách nói với nhà cung cấp</button>{% endif %}{% endcall %}{% endblock %}
+{% block buddy %}{% call buddy(r.sme_id, r.case_alias, similar) %}{% if r.analysis.negotiation %}<button type="button" data-tasks="negotiation">Cách nói với nhà cung cấp</button>{% endif %}{% endcall %}{% endblock %}

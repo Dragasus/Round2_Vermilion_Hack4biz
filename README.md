@@ -1,14 +1,15 @@
 # VERMILION · AI Working Capital Financing Agent (HACK4BIZ Round 2, Topic 1)
 
-An MVP that helps a bank relationship manager (RM) spot an SME's working-capital gap early, size it, compare every eligible financing route (including not borrowing), and prepare a transparent, human-approved recommendation.
+An MVP that helps a bank relationship manager (RM) spot an SME's working-capital gap early, size it, compare every eligible way to cover it (including not borrowing), and prepare a transparent recommendation that a person approves.
 
 **Design principle: rules compute, AI explains, humans decide.**
 - A deterministic engine produces every figure and the decision. It reproduces the organiser's practice set exactly (50/50 cash positions, 684/684 eligibility results).
-- The language model only explains, asks verification questions and drafts letters from a masked CONTEXT: names, tax codes, accounts, phone numbers, e-mails and IDs are replaced by tokens (`[KH_01]`, `[SĐT_01]`, `DN-SME1091`) before anything leaves the app, and put back for the RM after the answer passes the guard. Every answer is checked for implied approval, untraceable numbers and identity leaks before it is shown.
-- Every RM decision is stored as structured feedback (agreed with the engine or not, what changed, why, under which rules version), so the bank can measure and learn from it.
-- The RM approves before anything reaches the customer. The app never disburses, signs or transacts.
+- The language model only explains, asks verification questions and drafts text. It sees tokens instead of names, tax codes, accounts, phones, e-mails and IDs, and every answer is checked for implied approval, untraceable numbers and identity leaks before anyone sees it.
+- The RM approves before anything reaches the customer, and every decision is kept as structured feedback the bank can learn from. The app never disburses, signs or transacts.
 
 > Submission commit: `<fill in: git rev-parse HEAD>` · Video: `<link>`
+
+**Contents:** [Quick start](#quick-start) · [Configuration](#configuration) · [Demo walkthrough](#demo-walkthrough) · [What each screen does](#what-each-screen-does) · [Method](#method) · [Security and governance](#security-and-governance) · [Learning from RM decisions](#learning-from-rm-decisions) · [Testing](#testing) · [Assumptions](#assumptions) · [Limitations](#limitations) · [Repository map](#repository-map)
 
 ## Quick start
 
@@ -16,54 +17,72 @@ An MVP that helps a bank relationship manager (RM) spot an SME's working-capital
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
-cp .env.example .env                                     # offline by default, no key needed; set WCF_VAULT_KEY (see below)
+cp .env.example .env                                     # runs offline by default, no key needed
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 168 tests: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs
+pytest                                                   # 173 tests
 ```
 
-To use a language model instead of the offline template narrator, set in `.env`:
-`WCF_LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY=...` (default model `deepseek-flash`, OpenAI-compatible endpoint `https://api.deepseek.com`), `WCF_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` (default model `claude-sonnet-5-5`), or `WCF_LLM_PROVIDER=openai` + `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible endpoint). With Claude, no temperature is sent and `WCF_LLM_EFFORT` (default `low`) sets the thinking. Model, parameters and prompts are documented in [docs/PROMPTS.md](docs/PROMPTS.md), generated from the code.
+The organiser's dataset is not in the repository (`data/` is ignored); `setup_data.py` unpacks it safely. Workflow state (consent, decisions, flags, the encrypted token table, the log) is written to `runtime/`, also ignored. Delete `runtime/` to start a demo from scratch.
 
-Personal-data key: the token table (which token stands for which name, phone, account) is encrypted with AES-256-GCM. Put a key in `.env` on the machine that runs the server, made with
-`python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` → `WCF_VAULT_KEY=...`. Without it a sandbox key is created in `runtime/vault.key`. Never commit the key and do not change it once data is stored (old tokens could no longer be mapped back). In production the key lives in the bank's KMS/HSM.
+Scripts:
+- `python scripts/batch_run.py`: all 1,350 cases into `outputs/batch_summary.csv` (about 2 minutes, 0 errors).
+- `python scripts/export_docs.py`: regenerates docs/PROMPTS.md, PARAMETERS.md and TESTING.md from the code. Run it after any change to prompts, parameters or the engine.
+- `python scripts/seed_feedback.py`: regenerates the synthetic sample decisions in `demo/feedback_seed.jsonl` (about a minute). Run it after a change to `config/*.json`.
 
-Other scripts:
-- `python scripts/batch_run.py` runs all 1,350 cases and writes `outputs/batch_summary.csv` (about 2 minutes; 0 errors).
-- `python scripts/export_docs.py` regenerates PROMPTS.md, PARAMETERS.md and TESTING.md after any change.
+## Configuration
 
-## The journey (what the demo shows)
+All settings go in `.env` (see `.env.example`). Never commit `.env`.
 
-Navigation is decision-first, data on demand (patterns from nCino's deal workspace, Backbase's next best action and Moody's credit memo): every case has one compact header row (case, industry, CIC group, advisory scope, data cut-off date; status lives in the bottom bar, the "advice, not a credit decision" line on the memo) and **four tabs**: Tổng quan (overview: analyze + forecast), Phương án tài trợ (financing: evaluate), Hồ sơ & dữ liệu (customer data) and Tư vấn & duyệt (advisory memo + RM review + history). Old links (`#analyze`, `#forecast`, `#evaluate`, `#recommend`, `#approve`) land on the tab that now holds them. Detail opens in place (expandable rows and sections) instead of extra screens.
-
-The customer data tab (`/case/<id>/profile`) puts what is missing or conflicting first (data-quality exceptions, passed checks folded, questions for the customer), then the key figures (revenue, margin, interest cover, debt and limits, CIC, 26-week forecast), identity, business and finances, credit and obligations, buyers, suppliers, bank accounts, documents (customer supplies vs bank already has) and data sources. Money in tables is in millions of dong with the unit in the header, right-aligned; a dash means no data, 0 means zero. Colour marks a state only. Ownership and management are not in the data set, and the page says so instead of filling them in.
-
-| Step | Screen | What happens |
+| Setting | Default | What it does |
 |---|---|---|
-| – | Morning radar | A chart of how many customers run short in each week, then who to call first. VPBank customers are sorted into call today / schedule / verify first / no need, with the date and size of the gap. Uses VPBank account data only: no CIC, no product before consent. Filters by industry and by the team's focus segment (consumer-goods and pharmacy distribution). |
-| 0 | Consent | RM records CIC + data-use consent (assumed given in the sandbox, logged with time and actor). Every screen and API that reads one case returns HTTP 409 before it. |
-| – | Overview tab | The answer in one sentence, four tiles (factual deficit, week it starts, need including the buffer, days of financing), one 26-week chart (do nothing / after the loan, buffer line, shaded deficit, big payment and repayment markers), the scenario simulator folded under it, the proposed option, a short **next-actions** list (data contradictions, questions for the customer, missing documents, then review the memo) and one AI assessment. Gap drivers, temporary-vs-structural tests, health ratios, weekly flows and formulas open on demand. |
-| – | Decision summary | Top of the case: the answer in one sentence and four tiles (factual deficit, week it starts, need including the buffer, days of financing or weeks short), then the assistant's assessment (temporary timing gap vs structural loss) with links to the evidence and the points to verify. The 26-week chart marks the zero line, buffer, shaded deficit, low point, the big supplier payment and the week the repayment source arrives. |
-| 1 | Data quality gate | Before the analysis: cash on hand reconciled across sources, receivables checked for duplicates and mismatched totals, overdue invoices not counted as collected on time (one-click "treat as 120 days late" that re-runs the forecast), existing debt service included in the forecast, profile vs bank data (D01-D17). Each check shows its status, the fields it read and what to do. SME1319 is the conflicting-data case. |
-| 1 | Temporary or structural | A table of tests (operating margin, cause of the gap, repayment source, profit vs interest, recovery) each marked "temporary" or "structural", with the verdict and the assistant's role: optimise financing (SME0009, SME1091) or stop an unsuitable loan (SME0007, SME0011, SME1319). |
-| 1 | Analyze | Cash on hand, 12-month bank flows, gross margin vs opex, EBITDA trend, receivables (overdue / confirmed / concentration), payables due in 13 weeks, recurring costs, debt and unused limits, collateral. Liquidity-risk drivers mapped to the shared pain-point catalogue (P01-P16). Interest cover (12-month EBITDA / interest paid), cash-conversion cycle and collection risk on separate lines. Data-conflict checks (D01-D17). |
-| 2 | Forecast | 26-week B(k) per Appendix A; **factual deficit shown separately from the safety buffer**; first negative week, low point, recovery week, 13-week view; bank-method cross-check; what-if (supplier extension, customer paying late/early) that also moves the date needed. The chart shows three lines: do nothing, after the recommended loan, after the cheapest plan. |
-| 2 | Scenario analysis | Three sliders: buyers pay 0-30 days later, revenue falls 0-40%, safety buffer 0-500m. The engine recomputes from the weekly table (nothing saved); the panel shows the stressed balance line against the base, a before/after table and the assistant's explanation of what changed, with warnings when the advice flips, the tenor no longer fits, the repayment source moves later or disbursement is too late. "Áp dụng vào hồ sơ" saves the assumptions to the case (logged; withdraws any approval). |
-| 3 | Financing table | One table with a row per alternative: every eligible product, the closest VPBank product, the best non-credit action and "do nothing". Each row shows how much of the need it covers (full / partial / not borrowing), total cost and the filing date that gets the money in **on the payment day** (with the later date that only works if the owner bridges some days alone). A row opens its conditions, available amount, cost formula split into interest and fee, collateral, missing documents and risk. Under it: the cheaper dated plan, the VPBank alternative (section 6.3), why #1 beats #2, blocked products with their condition, and the value of one more document. |
-| 3 | Evaluate | Every in-scope product screened on the 10 binding conditions (blocking condition shown), then amount, coverage, rate, total cost, disbursement days vs date needed, days of use vs tenor, collateral, documents, risk. Non-credit options sized by re-running the forecast, in the same table. Last filing date per product; balance after the loan is repaid. |
-| 4 | Recommend | Borrow or not; amount and timing; product or other action; **named repayment source and date**; risks; rationale; documents (bank fetches vs customer supplies); net benefit; VPBank alternative and what would make it better; the cheapest dated plan (supplier extension + existing limit + one loan) with its fallback; the value of one more document; cost if the money arrives 2-6 weeks late; actions with amounts when the advice is not to borrow. |
-| 4 | Evidence & reasoning | Four linked steps: 01 supplier obligations, 02 receivables and repayment source, 03 forecast (B(k) formula), 04 conclusion. Each lists the records it used (invoice ids, amounts, dates, tables) and is marked "xác minh" when it rests on an inference the RM should check. |
-| 4-5 | Advisory memo and RM review | One memo the RM reads, edits and approves: recommendation, total cost (interest + fee), timing, **named repayment source marked confirmed or not** (a forecast-based source makes the advice conditional), alternative, risks, net benefit, evidence chain and documents. Beside it: the pre-approval checklist, the edit form (each change needs a reason and must pass the guard; the diff is kept), the five-step flow and the case history. Approve and flag sit in the bottom bar on this tab only. **A data contradiction blocks approval** until the RM confirms it was verified and writes how (`ack_blockers` in the API, logged). |
-| Any time | Customer constraints | The RM types what the customer said ("không muốn thế chấp, cần tiền trong 9 ngày"); the engine recomputes and shows before / after. "Xem như hôm nay là" moves the date and shows when the product changes. |
-| – | Portfolio assistant | On the portfolio page the assistant answers without opening a case: summary, who to call first, which industries and which weeks run short, or one customer code ("SME1234 cần bao nhiêu?", with a link to the case). It reads only the radar figures already on the page: customer codes, never names, no CIC or product. Same guard and template fallback as on a case. The assistant window can be dragged anywhere on the screen, resized from its corner, and double-clicked to dock again; the browser remembers where it was. |
-| – | Several customers at once | Tick customers in the call list; a bar shows how many are selected, select all / clear, and **Gắn cờ** or **Duyệt**. Flagging uses the same reason and next-step lists as one case; customers without consent are flagged from the portfolio figures only. Approval needs the RM to confirm having read each customer's advice, and only approves customers with consent, no open data contradiction and a plan the engine proposed; the others are skipped and listed with the reason and a link. |
-| AI | Assistant (one drawer) | On case pages the assistant is a drawer on the right, opened by the header button "Hỏi trợ lý AI" or by a question chip next to a chart or table ("vì sao thiếu?", "vì sao không chọn rẻ nhất?"); elsewhere a water-drop character in the corner. On a case it offers RM brief, the same case in two voices (credit memo and plain version for the owner), data-verification questions, supplier negotiation points, customer letter, free Q&A. Each answer shows model, prompt hash and guard status and is labelled a draft for the RM to read. On the customer's page the same character only offers set questions (am I short, why, what to do, what it costs, what to do when); each answer is lines of the page the RM approved, with a link to where they sit, and anything else is sent to the RM. |
-| 5 | RM decision | Two views of the case: **Bản cho RM** (all figures) and **Bản cho khách hàng** (a plain-language page the RM previews: will I run short, why, what to do, what it costs, what to prepare and when). The RM approves, or does not approve and flags the case with a reason and a next step from two dropdowns (`config/review_options.json`). Flagged cases are listed and counted at `/flags`, with a CSV export. When the RM approves a plan different from the engine's first proposal (after customer constraints, a what-if or a scenario), the form shows engine plan → approved plan and asks why (`adjust_reasons` in `config/review_options.json`). Each decision keeps structured feedback: `{agreed, engine, final, adjust_reason or flag_reason, rules}`, where `rules` fingerprints the parameters in force. The customer page `/khach/<id>` returns HTTP 403 until approved; changing the numbers withdraws the approval. |
-| – | Who acts, and two RMs on one customer | Demo sign-in: the first browser that opens the web is RM001, the next RM002, kept in a cookie and shown in the top bar; every decision and log line records it. `config/rms.json` maps codes to SSO names once SSO is connected. Each customer's state has a version; if another RM changed the customer after this page was opened, a decision is refused with "Hồ sơ vừa được RM002 cập nhật lúc …" instead of overwriting (also in bulk). |
-| – | Personal data | Detected by column (company, buyers, suppliers, tax code, accounts), by pattern in typed text (phone, e-mail, citizen ID, tax code, account) and by known names written without accents or in another case, including other companies in the portfolio. The model, the logs and the CSV see tokens only; RM notes are stored as tokens. The log page shows who acted, and an RM can press "Hiện thông tin thật" on a line; the reveal is itself logged. Each AI card says how many values were masked and shows the question as sent. |
+| `WCF_LLM_PROVIDER` | `offline` | `offline` (template narrator, nothing leaves the app), `deepseek`, `anthropic` or `openai` (any OpenAI-compatible endpoint) |
+| `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` | –, `https://api.deepseek.com` | DeepSeek, default model `deepseek-flash` |
+| `ANTHROPIC_API_KEY` | – | Claude, default model `claude-sonnet-5-5`; no temperature is sent and `WCF_LLM_EFFORT` (default `low`) sets the thinking |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | – | OpenAI or a compatible endpoint |
+| `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_TIMEOUT` | per provider | Model overrides; prompts and parameters are documented in [docs/PROMPTS.md](docs/PROMPTS.md) |
+| `WCF_VAULT_KEY` | created in `runtime/vault.key` | AES-256 key for the token table (which token stands for which real value). Make one with `python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` on the machine that runs the server. Do not change it once data is stored, or old tokens can no longer be mapped back. In production the key lives in the bank's KMS/HSM |
+| `WCF_AI_PER_RM_PER_MIN`, `WCF_AI_TOTAL_PER_MIN` | 10, 60 | Model calls per minute per RM and for the server (0 = no limit). Past a limit the model is not called and the template answers, saying how long to wait |
+| `WCF_FEEDBACK_SEED` | 1 | 0 leaves the synthetic sample decisions out of the feedback table and the assistant |
+| `WCF_DATA_DIR`, `WCF_RUNTIME_DIR` | `data/…`, `runtime/` | Where the dataset and the workflow state are |
+| `HOST`, `PORT` | 127.0.0.1, 8000 | Where the web app listens |
+
+Before a demo with a model, make one live call with your own key: the model client is tested against a fake network only.
+
+## Demo walkthrough
+
+A path through the app that shows every requirement in about eight minutes. Open a second browser window in private mode for step 7.
+
+1. **Portfolio** (`/`): the radar says how many VPBank customers run short and when, and who to call first. Ask the assistant in the corner "Hôm nay gọi ai trước?" without opening a case; drag its window aside.
+2. **Several customers at once:** tick three customers, flag them with one reason ("thiếu giấy tờ"), and see the labels "Đã gắn cờ · RM001" in the list.
+3. **SME0009, shortage with several alternatives:** record consent, read the overview (deficit 4.96bn from 24/12, need 5.31bn), the financing table (MB loan first, VPBank revolving loan as the alternative, factoring blocked until receivables are confirmed) and the evidence chain.
+4. **Customer constraint:** type "chỉ muốn vay VPBank" and see before / after. Approve: the form shows the plan differs from the engine's proposal and asks why (structured feedback).
+5. **Assistant on the case:** "Từ quyết định trước của RM" shows what RMs did with similar cases. Ask a question that names a buyer and a phone number; the card says how many values were masked and shows the question as it was sent.
+6. **SME0007, do not borrow:** six products are eligible on paper, the agent says not to borrow and sizes the alternatives.
+7. **Two RMs:** the private window is RM002. Both open SME1091; RM002 flags it; RM001 approves on the old page and is stopped with "Hồ sơ vừa được RM002 cập nhật lúc …".
+8. **Gắn cờ** (`/flags`): the weekly feedback table (share kept as proposed, reasons for adjusting and flagging, the proposal changed most often), then **Nhật ký** (`/audit`): who did what, masked; press "Hiện thông tin thật" on a line, and see that the reveal is logged too.
+
+## What each screen does
+
+| Screen | What happens |
+|---|---|
+| Portfolio and radar (`/`) | A chart of how many customers start to run short in each week, then the call list: call today / schedule / verify first / no need, with the date and size of the gap and what to say. VPBank account data only (no CIC, no product before consent). Filters by industry and by the team's focus segment (consumer-goods and pharmacy distribution). Tick customers to flag or approve them together (see [Security and governance](#security-and-governance) for the rules). |
+| Portfolio assistant | Answers without opening a case: summary, who to call first, which industries and weeks run short, or one customer code ("SME1234 cần bao nhiêu?", with a link to the case). It reads only the figures already on the page, by customer code. |
+| Consent | The RM records CIC and data-use consent (assumed given in the sandbox, logged with time and RM). Every screen and API that reads one case returns HTTP 409 before it. |
+| Case: Tổng quan (overview) | The answer in one sentence, four tiles (factual deficit, week it starts, need including the buffer, days of financing), the 26-week chart (do nothing / after the loan, buffer line, shaded deficit, big payment and repayment markers), the scenario simulator, next actions and one AI assessment. Temporary vs structural tests, gap drivers (P01-P16), health ratios, weekly flows and formulas open on demand. The data-quality gate (D01-D17) runs first: cash reconciled, receivables de-duplicated, overdue invoices not counted as collected. |
+| Case: Phương án tài trợ (financing) | One row per alternative: every eligible product, the closest VPBank product, the best non-credit action and "do nothing", each with coverage, total cost and the last filing date for the money to arrive on the payment day. A row opens its conditions, amount, cost split into interest and fee, collateral, missing documents and risk. Under it: the cheaper dated plan, the VPBank alternative, why #1 beats #2, blocked products with their condition, and the value of one more document. |
+| Case: Hồ sơ & dữ liệu (customer data) | What is missing or conflicting first, then key figures, identity, business and finances, credit and obligations, buyers, suppliers, accounts, documents (customer supplies vs bank already has) and data sources. |
+| Case: Tư vấn & duyệt (advisory and review) | The memo the RM reads, edits and approves: recommendation, cost, timing, named repayment source marked confirmed or not, alternative, risks, net benefit, evidence chain, documents. Edits need a reason and must pass the guard. A data contradiction blocks approval until the RM confirms how it was verified. A plan different from the engine's proposal needs a reason. Flag = a reason and a next step from two lists (`config/review_options.json`). |
+| Scenario and constraints | Sliders (buyers pay later, revenue falls, buffer) recompute without saving; "Áp dụng" saves them (logged, withdraws any approval). Customer words ("không muốn thế chấp, cần tiền trong 9 ngày") become constraints the engine applies, shown before / after. |
+| Assistant (case) | A drawer on the right, or chips next to charts ("vì sao thiếu?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "Từ quyết định trước của RM". Each answer shows model, prompt hash, guard status, masked values, and is labelled a draft. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
+| Customer page (`/khach/<id>`) | The plain-language page the RM approved (will I run short, why, what to do, what it costs, what to prepare and when), with set questions answered from that page only. HTTP 403 until approved; changing the numbers withdraws the approval. |
+| Gắn cờ (`/flags`) | The weekly feedback table, then every flag ever set with reason, next step, note and status; filters and CSV exports (`/flags.csv`, `/feedback.csv`). |
+| Nhật ký (`/audit`) | Every event with time, RM and a masked summary: consent, scenarios, AI calls (prompt hash, guard result, masked values, rate limit), decisions with feedback, bulk actions, conflicts, reveals. |
 
 Point at a key figure to see its source column or formula (`wcf/trace.py`). Charts use three colour families only: blues for money and neutral amounts (darker = more urgent on the call list), greens for what we propose (dashed dark green = the cheaper plan), red only for a shortfall or a loss. Every balance chart says which data and which cut-off date it is computed from. The palette and shapes follow the public site vpbank.com.vn (blue `#1d4289` to green `#00b74f`, navy text `#2e3a5b`, pill controls); no VPBank logo, photo or font is used. vpbank.com.vn sets its text in SVN-Gilroy, a paid font, so the app uses Plus Jakarta Sans, a free geometric sans close to it with full Vietnamese support (SIL Open Font License, `app/static/fonts/OFL-PlusJakartaSans.txt`), served from the app so the demo works offline. Type follows the same site: 15 to 16px body text, semibold headings, 12px card corners and pill buttons. The owner's page addresses the reader as "Quý khách", as VPBank does.
 
-## Method (summary; values and rationale in [docs/PARAMETERS.md](docs/PARAMETERS.md))
+## Method
+
+Summary; every value and its rationale is in [docs/PARAMETERS.md](docs/PARAMETERS.md).
 
 - **Cash position:** B(0) = `tien_kha_dung_vnd`; B(k) = B(k−1) + `thu_ky_vong_vnd` − `chi_ky_vong_vnd`. Open invoices are not added again because the forecast already contains them. USD balances are excluded.
 - **Safety buffer:** 14 days of operating cost, at least 30 million. **Need** = max(0, buffer − min B), rounded up to the million. Factual deficit = max(0, −min B).
@@ -91,9 +110,38 @@ Distribution over all 1,350 cases (outputs/batch_summary.csv):
 - 120 no need, 50 not eligible, 25 structural loss, 24 repayment capacity to verify, 20 loss-making contract (no borrowing advised in any of these).
 - Simulated after the loan: 1,097 of 1,111 stay above the safety buffer, 11 fall below it, 3 go negative again and carry a red warning (R05).
 
-## Testing (four required situations)
+## Security and governance
 
-Full input / output / reasoning: [docs/TESTING.md](docs/TESTING.md) (generated from the running engine). Automated: `tests/`.
+**Personal data: detect, mask, map back** (`wcf/pii.py`, asked for by the bank at the second workshop)
+- Detected three ways: by column (company, buyers, suppliers, tax code, accounts), by pattern in anything a person types (phone, e-mail, 12-digit citizen ID, tax code, account) and by known names written without accents or in another case, including other companies in the portfolio and names without their legal form.
+- Replaced by tokens before anything leaves the app: `DN-SME1091` for the company, `[KH_01]` a buyer, `[NCC_01]` a supplier, `[MST_01]`, `[STK_01]`, `[SĐT_01]`, `[EMAIL_01]`, `[CCCD_01]`. The same value always gets the same token for one customer.
+- The model, the log and the CSV exports only ever see tokens; RM notes are stored as tokens. The token table is encrypted (AES-256-GCM, `WCF_VAULT_KEY`).
+- Mapped back only for an RM: in the answer, after the guard has passed it, and on the log page with "Hiện thông tin thật", which is itself logged.
+
+**Gates and guard**
+- No case data without consent (HTTP 409); no customer page without RM approval (HTTP 403); approval withdrawn when the numbers change.
+- The guard rejects approval language ("đã được duyệt", "chắc chắn được vay"…), figures the engine did not compute, right figures under the wrong name, and identity leaks. A failed answer is retried once, then replaced by the template, else hidden.
+
+**Several RMs** (`wcf/identity.py`)
+- Each browser gets the next RM code on its first visit (RM001, RM002…), shown in the top bar and stored with every decision and log line. `config/rms.json` maps codes to SSO names once SSO is connected.
+- Each customer's state has a version. A decision made on a page drawn before someone else changed the customer is refused and names who changed it, when and what, instead of overwriting. Bulk actions skip such customers.
+- Bulk approval only approves customers with consent, no open data contradiction and a plan the engine proposed, after the RM confirms reading each one; the others are listed with the reason.
+
+**Model call limits** (`wcf/agent/ratelimit.py`): per RM and per server per minute; past a limit the template answers and the card says how long to wait. One question counts once, whatever the guard retries.
+
+## Learning from RM decisions
+
+Every decision stores structured feedback (`wcf/review.py`): kept as proposed or not, the engine's plan, the final plan, the reason for adjusting or flagging (codes from `config/review_options.json`), and a fingerprint of the rules in force. Free-text notes are never counted. It is given back in two places (`wcf/feedback.py`):
+- **Weekly table on `/flags`:** decisions per week, share kept as proposed, adjusted, flagged, the most frequent reasons, and the proposals changed most often: for the manager (is the advice trusted, week by week?) and the policy owner (which rule keeps being overridden?).
+- **"Từ quyết định trước của RM" in the case assistant:** what RMs did with cases of the same industry and the same proposal (widened to any industry below three), under the rules in force now. Reference only: it never changes the ranking, the advice or the model's prompt, and shows counts, not an answer.
+
+The rules never change themselves: a reason that keeps coming back is a prompt for the policy owner, who changes `config/*.json` (the fingerprint then separates old decisions from new ones).
+
+**Sample data:** `demo/feedback_seed.jsonl` holds 161 **synthetic** decisions over six weeks (02/11-13/12/2026) so the table has something to show. They are generated by `scripts/seed_feedback.py` from the engine's real proposals with chosen rates of adjusting and flagging, marked "synthetic", and labelled as sample data wherever they are counted. `WCF_FEEDBACK_SEED=0` or "Chỉ xem quyết định thật" leaves them out.
+
+## Testing
+
+173 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
 
 | Situation | Case | Result | Why it is right |
 |---|---|---|---|
@@ -102,19 +150,16 @@ Full input / output / reasoning: [docs/TESTING.md](docs/TESTING.md) (generated f
 | Borrowing not appropriate | SME0007 (market) | Gross margin 15.2% vs opex 25.1%; EBITDA about −240m/month; balance falls to −3.08bn by week 26 and never recovers. **Do not borrow.** | Six products are eligible on paper (real estate 6.7bn), so a bank could lend. The loan would only fund losses, with no repayment source. The agent puts amounts on the alternatives: close a 229m monthly gap by price or cost, collect 193m overdue, avoid 154-219m of borrowing cost. |
 | Team-selected: household business in the focus segment | SME1319 (VPBank, household pharmacy distributor, 8 months old) | No financial statements; assessed on account flows, e-invoices and tax filings. Need 1.01bn, balance does not recover. Yearly EBITDA is 63m against 451m of interest paid (0.14×). **No additional loan until the repayment source is verified**, although P-VPB-HKD and P-VPB-OD-HDDT are eligible on paper. | Borrowing more would add to a debt that profit cannot service. The agent gives the RM what to check: statements that start before the registration date, debt at 2.84× yearly revenue, a missing signed CIC authorisation (D15-D17). |
 
-Edge cases covered by tests:
-- Loss-making contract (SME0011 → do not finance).
-- Overdue debt (SME0006 → no credit option).
-- No shortage (SME0003).
-- Marketplace revenue pending blocks unsecured credit (SME0018).
-- What-if reduces the need and moves the date needed.
-- A loan repaid before the cash returns is reported; a one-off receipt is not read as a trend.
-- Guard blocks approval language, invented numbers, right numbers under the wrong name, and identity leaks.
-- Consent required (409) and customer view locked until approval (403).
-- Scenario analysis: late payment and lower revenue only make the gap worse; the buffer changes the need but never the factual deficit; a 20% revenue drop turns SME0009 into "do not borrow short-term", and the explanation says so (`tests/test_workspace.py`).
-- Temporary vs structural verdict for six cases; evidence chain records and verify flags; data-quality gate (SME1319 conflicts, SME1091 overdue invoice fix).
-- Decision matrix always includes the VPBank product, a non-credit option and "do nothing"; for SME0007 "do nothing" is the proposal.
-- RM edits: a reason is required, approval language and invented figures are rejected, the edit reaches the customer page only after approval, and the audit log keeps the original.
+Also covered by tests:
+- Edge cases: loss-making contract (SME0011, do not finance), overdue debt (SME0006, no credit option), no shortage (SME0003), pending marketplace revenue blocks unsecured credit (SME0018), what-if moves the need and the date, a loan repaid before the cash returns, a one-off receipt not read as a trend.
+- Scenario analysis: late payment and lower revenue only make the gap worse; the buffer changes the need but never the factual deficit; a 20% revenue drop turns SME0009 into "do not borrow short-term".
+- Temporary vs structural verdict for six cases; evidence chain and verify flags; data-quality gate (SME1319 conflicts, SME1091 overdue invoice).
+- Guard: approval language, invented numbers, right numbers under the wrong name, identity leaks; RM edits need a reason and keep the original.
+- Gates: consent (409), customer page until approval (403), approval withdrawn when numbers change.
+- Personal data: buyer names, phones, e-mails, IDs and tax codes never reach the model; names without accents and other companies are masked; amounts are never taken for IDs; RM notes stored masked; token table encrypted; only an RM can reveal, and the reveal is logged.
+- Several RMs: codes given in visit order; a decision on a stale page is refused and names the other RM; bulk actions follow the single-case rules.
+- Model call limits per RM and per server, sliding window, offline never limited.
+- Feedback: weekly counts of live decisions, sample data labelled and switchable, similar cases need three decisions under the current rules, and never change the ranking or the prompt.
 
 ## Assumptions
 
@@ -126,18 +171,17 @@ Edge cases covered by tests:
 - The focus-segment rules (collection risk, Tết warning, concentration > 40%, cost > 30% of gross profit, +2 points) are a labelled layer. They do not change the Appendix A figures.
 - The lower net-benefit figure counts only the margin visible in the forecast; if none is visible it is minus the cost of funds.
 - Supplier extension = 30 days, and only counts once the supplier agrees in writing. Overdue receivables are shown as upside, not counted, until the customer confirms a date.
+- RM decisions in `demo/feedback_seed.jsonl` are synthetic (see [Learning from RM decisions](#learning-from-rm-decisions)).
 
 ## Limitations
 
-- Forecast quality depends on the reference forecast in the data package. We do not re-forecast from transactions (roadmap).
-- The forecast has no principal repayments of existing loans, only interest. The RM must ask for the schedule.
-- In 1,286 of 1,350 cases the payables due in some week exceed the forecast outflow of that week. The forecast looks smoothed, so this is treated as a sensitivity point, not as a conflict.
-- The cheapest plan searches supplier extension, existing limit and one new loan, not every possible mix. No rate negotiation; no Tết bonus or tax modelling (not in the data).
-- The model client is tested with a fake network. Run one live call with your own key before a demo.
-- The offline narrator is template-based. With an API key, model answers are still bounded by the guard and fall back to templates.
-- The language model is an external API. Only tokens and pre-computed figures leave the app (`wcf/pii.py`). Detection is rule-based (columns, patterns, known names): a person's name typed in free text that is not in the data is not recognised; production would add a Vietnamese named-entity model. In production a bank would use an approved or self-hosted model under its data-residency rules and an NDA with the provider; the provider is a configuration switch.
-- Sandbox state in `runtime/` (JSON files with a lock): safe for a small group of RMs on one server process. RM codes are a demo sign-in kept in a cookie, not authentication. Production would use the bank's SSO, a transactional database (row versions already exist in the state), branch-level access and the key in KMS/HSM.
-- Structured feedback is stored and logged but not yet shown back to RMs or the model (roadmap: similar cases and approved notes in the assistant, override reasons per week on `/flags`).
+- Forecast quality depends on the reference forecast in the data package; we do not re-forecast from transactions (roadmap). It has no principal repayments of existing loans, only interest: the RM must ask for the schedule.
+- In 1,286 of 1,350 cases the payables due in some week exceed the forecast outflow of that week. The forecast looks smoothed, so this is treated as a sensitivity point, not a conflict.
+- The cheapest plan searches supplier extension, existing limit and one new loan, not every mix. No rate negotiation; no Tết bonus or tax modelling (not in the data).
+- The offline narrator is template-based. With a model, answers are still bounded by the guard and fall back to templates. The model client is tested against a fake network.
+- The model is an external API: only tokens and pre-computed figures leave the app. Detection is rule-based, so a person's name typed in free text that is not in the data is not recognised; production would add a Vietnamese named-entity model, and use an approved or self-hosted model under the bank's data-residency rules (the provider is a configuration switch).
+- Sandbox state is JSON in `runtime/` behind a lock in one server process; RM codes are a demo sign-in in a cookie, not authentication; rate-limit counters are in memory. Production: the bank's SSO, a transactional database (row versions already exist), branch-level access, a shared rate counter or API gateway, and the key in KMS/HSM.
+- Feedback is counted, not yet learned from: approved RM notes going into the assistant's knowledge (with a second reviewer) is on the roadmap. The sample decisions are synthetic.
 
 ## Repository map
 
@@ -145,20 +189,24 @@ Edge cases covered by tests:
 config/            parameters.json (every rule value + rationale), documents.json,
                    review_options.json (flag reasons, next steps, reasons for adjusting a plan), rms.json (SSO names for RM codes)
 wcf/               engine: data, analyze, forecast, eligibility, capacity, segment, evaluate, recommend, planner, unlock,
-                   suppliers, prefs, radar, pipeline, story (chart and date data), customer, review, trace, privacy, pii (detect, mask,
-                   encrypted token table, map back), identity (RM codes), audit (state with versions, log), labels
-wcf/agent/         prompts, context, llm (HTTP), guard, narrator (offline), agent (mask -> model -> guard -> map back), portfolio (assistant without a case)
+                   suppliers, prefs, radar, pipeline, story (chart and date data), customer, review, trace, labels
+                   governance: privacy, pii (detect, mask, encrypted token table, map back), identity (RM codes),
+                   audit (state with versions, log), feedback (weekly table, similar cases)
+wcf/agent/         prompts, context, llm (HTTP), guard, narrator (offline), ratelimit,
+                   agent (mask -> model -> guard -> map back), portfolio (assistant without a case)
 app/               Flask UI (templates, static) + JSON API; charts.py (SVG charts), view.py (what each screen says)
-scripts/           setup_data, batch_run, export_docs
-tests/             practice set, situations & edge cases, advice quality, web gates & model client, guardrails
+scripts/           setup_data, batch_run, export_docs, seed_feedback
+demo/              feedback_seed.jsonl (synthetic sample decisions)
+tests/             practice set, situations & edge cases, advice quality, web gates, guardrails, model client,
+                   privacy, several RMs, rate limits, feedback
 docs/              ARCHITECTURE (diagrams), API, PROMPTS, PARAMETERS, TESTING
 ```
 
 Deliverable mapping:
-- API Specification → docs/API.md
-- Sequence diagram → docs/ARCHITECTURE.md
-- Prompt Engineering Document → docs/PROMPTS.md
-- Business rules for the BRD → docs/PARAMETERS.md
-- README Testing → docs/TESTING.md + the table above
+- API Specification → [docs/API.md](docs/API.md)
+- Architecture, sequence diagrams, privacy flow → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Prompt Engineering Document → [docs/PROMPTS.md](docs/PROMPTS.md)
+- Business rules for the BRD → [docs/PARAMETERS.md](docs/PARAMETERS.md)
+- README Testing → [docs/TESTING.md](docs/TESTING.md) + [Testing](#testing)
 
 All data is synthetic (HACK4BIZ). Nothing here is a credit decision.
