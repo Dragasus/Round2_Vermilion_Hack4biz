@@ -200,6 +200,7 @@ NOT_LENDING_PLAIN = {
     "khong_nen_vay_hop_dong_lo": "Hợp đồng đang chuẩn bị thực hiện có chi phí cao hơn giá bán, nên vay để làm hợp đồng này sẽ bị lỗ. Nên thương lượng lại giá trước.",
     "khong_du_dieu_kien_tin_dung": "Hiện chưa có khoản vay nào phù hợp với điều kiện hồ sơ, nên cần dùng các cách khác để bù phần thiếu.",
     "chua_can_vay_ngay": "Thời điểm thiếu tiền còn xa, nên chưa cần vay ngay. Chúng tôi đề nghị xem lại dự báo sau 4 tuần.",
+    "khong_vay_dung_dem_ncc": "Số dư dự báo không bị âm, chỉ xuống thấp hơn mức an toàn một thời gian. Nếu nhà cung cấp cho trả chậm thêm thì không cần vay và không tốn lãi.",
 }
 
 
@@ -258,7 +259,12 @@ def _vpbank(ctx):
         return None
     if v.get("trang_thai") == "eligible":
         better = "; hoặc ".join(v["dieu_kien_de_tot_hon"] or []) or "chưa thấy điều kiện rõ"
-        return _no_codes(ctx, f"Nếu vay VPBank: {v['san_pham']}, đắt hơn phương án đề xuất {_s(ctx, 'vpb_cost_diff')}. VPBank sẽ tốt hơn nếu {better}.")
+        diff = _val(ctx, "vpb_cost_diff") or 0
+        cmp = (f"{'đắt' if diff > 0 else 'rẻ'} hơn phương án đề xuất {_s(ctx, 'vpb_cost_diff_abs')}" if diff else "chi phí bằng phương án đề xuất")
+        cov = _val(ctx, "vpb_coverage")
+        if cov is not None and cov < (_val(ctx, "rec_coverage") or 1) - 0.005:  # costs of unlike amounts: say so first
+            cmp = f"chỉ phủ {_s(ctx, 'vpb_coverage')} nhu cầu, {cmp} nhưng cho vay ít hơn"
+        return _no_codes(ctx, f"Nếu vay VPBank: {v['san_pham']}, {cmp}. VPBank sẽ tốt hơn nếu {better}.")
     if v.get("trang_thai") in ("blocked", "eligible_not_rankable"):
         return _no_codes(ctx, f"Chưa có sản phẩm VPBank phù hợp. Gần nhất là {v['san_pham']}, chưa được vì: {v['chan_boi']}.")
     return "Trong phạm vi hồ sơ này không có sản phẩm VPBank để so sánh."

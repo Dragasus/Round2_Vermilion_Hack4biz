@@ -9,6 +9,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # set before wcf is imported: tests never touch runtime/ and never call a language model
 os.environ["WCF_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="wcf-test-")
 os.environ["WCF_LLM_PROVIDER"] = "offline"
+os.environ.pop("WCF_ACCESS_CODE", None)
+
+
+def pytest_configure(config):
+    """Every test client behaves like a browser on the app's own pages: it sends the form token with each form."""
+    import app.server as server
+    from webutil import RMClient
+    server.app.test_client_class = RMClient
+
+
+from webutil import sign_in  # noqa: E402
 
 
 @pytest.fixture
@@ -18,7 +29,7 @@ def client(tmp_path, monkeypatch):
     from wcf import audit
     monkeypatch.setattr(audit, "RUNTIME", tmp_path)
     c = server.app.test_client()
-    c.set_cookie("rm", "RM001")  # this browser is RM001 (demo sign-in)
+    sign_in(c, "RM001")  # this browser is RM001 (demo sign-in, signed cookie)
     return c
 
 

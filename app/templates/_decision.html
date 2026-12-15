@@ -13,16 +13,16 @@
 <section id="review" class="dock {{ 'is-ok' if ok else ('is-flag' if rv) }}" aria-label="Quyết định của RM">
   <div class="dockin">
     <p class="state">
-      {% if ok %}<b>Đã duyệt.</b> Khách xem được từ {{ rv.ts[11:16] }} ngày {{ rv.ts|d }}. Gửi đường link trang khách hàng cho khách.
+      {% if ok %}<b>Đã duyệt nội dung tư vấn.</b> Khách xem được từ {{ rv.ts[11:16] }} ngày {{ rv.ts|d }}. Gửi đường link riêng của trang khách hàng cho khách (link cũ hết hiệu lực khi duyệt lại).
       {% elif rv %}<b>Không duyệt: {{ options.reason[rv.reason]|lower }}.</b> Bước tiếp theo: {{ options.step[rv.next_step]|lower }}.{% if rv.note %} Ghi chú: {{ rv.note|reveal(sme_id) }}.{% endif %}{% if rv.changed %} Số liệu đã đổi sau khi gắn cờ, cần xem lại.{% endif %} <a href="{{ url_for('flags_page') }}">Danh sách gắn cờ</a>
       {% else %}<b>Bước {{ stage.at if stage is defined else 4 }}/5, {{ 'RM đang sửa bản nháp' if st.draft and st.draft.edits else 'chờ RM kiểm tra' }}.</b> Khách chưa xem được gì{% if st.draft and st.draft.edits %}; bản nháp có {{ st.draft.edits|length }} đoạn RM sửa, lưu {{ st.draft.ts|ts }}{% endif %}.{% if block and not ok %} <span class="blkr">{{ block|length }} mâu thuẫn dữ liệu chặn duyệt</span>{% endif %}{% endif %}
     </p>
     <div class="acts">
-      {% if ok %}<a class="btn" href="{{ url_for('customer_public', sme_id=sme_id) }}" target="_blank" rel="noopener">Mở trang khách hàng</a>{% endif %}
+      {% if ok and rv.share %}<a class="btn" href="{{ url_for('customer_public', token=rv.share) }}" target="_blank" rel="noopener noreferrer" title="Đường link riêng của khách, đổi mới sau mỗi lần duyệt">Mở trang khách hàng</a>{% endif %}
       {% if tab in ('rm', 'profile') %}<a class="btn primary go-adv" href="{{ '' if tab=='rm' else url_for('case_page', sme_id=sme_id) }}#advisory">Tư vấn &amp; duyệt</a>{% endif %}
       {% if tab != 'profile' %}<span class="adv-only">
       <details class="flagbox" {% if error and draft.status != 'approved' %}open{% endif %}><summary class="btn no">{{ 'Thu hồi và gắn cờ' if ok else ('Sửa cờ' if rv else 'Không duyệt') }}</summary>
-        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
+        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review">{{ csrf_field() }}<input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
           {% set cur = draft if draft else (rv if rv and rv.status=='flagged' else {}) %}{% set cur_note = (draft.note if draft else ((rv.note|reveal(sme_id)) if rv and rv.status=='flagged' else '')) %}
           {% if error and draft.status != 'approved' %}<div class="alert" role="alert">{% for e in error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
           <label for="reason">Vì sao không duyệt?</label>
@@ -35,7 +35,7 @@
         </form></details>
       {% if not ok and (block or diff) %}
       <details class="flagbox okbox" {% if error and draft.status == 'approved' %}open{% endif %}><summary class="btn primary">Duyệt, cho khách xem</summary>
-        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
+        <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review">{{ csrf_field() }}<input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
           {% if error and draft.status == 'approved' %}<div class="alert" role="alert">{% for e in error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
           {% if block %}
           <p><b>Hồ sơ còn {{ block|length }} mâu thuẫn dữ liệu.</b> Chỉ duyệt khi đã xác minh với khách.</p>
@@ -47,7 +47,7 @@
           <input id="ack-note" name="note" maxlength="500" {% if block %}required{% endif %} value="{{ draft.note if draft and draft.status == 'approved' else '' }}" placeholder="{{ 'Ví dụ: Gọi kế toán trưởng 05/12, đối chiếu sổ phụ ngân hàng' if block else 'Ví dụ: khách chỉ muốn vay VPBank, không thế chấp' }}">
           <button name="status" value="approved" class="primary">Xác nhận và duyệt</button>
         </form></details>
-      {% elif not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review"><input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}"><button name="status" value="approved" class="primary">Duyệt, cho khách xem</button></form>{% endif %}
+      {% elif not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review">{{ csrf_field() }}<input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}"><button name="status" value="approved" class="primary">Duyệt, cho khách xem</button></form>{% endif %}
       </span>{% endif %}
     </div>
   </div>

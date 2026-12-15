@@ -14,7 +14,7 @@ Số dư thấp nhất sau khi vay: 346 triệu. Nộp hồ sơ muộn nhất 15
 
 **Cheapest plan:** 158 triệu, rẻ hơn 63 triệu. Đề nghị Nhà cung cấp nguyên liệu 01 dời hạn hóa đơn AP-SME0009-0037 từ 25/12 sang 24/01/2027 (30 ngày). Rút vốn: Giải ngân hạn mức vốn lưu động đang có (Ngân hàng đang cấp hạn mức), dùng 88 ngày. Rút vốn: Vay vốn lưu động ngắn hạn có bảo đảm (MB), dùng 88 ngày.
 
-**Warnings:** (R09) Nguồn trả nợ là dự báo, chưa có hợp đồng hoặc hóa đơn bán đi kèm. (R01) Khách hàng siêu thị chuỗi 01 chiếm 45% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay. (R06) Ngày cần tiền cách Tết 43 ngày (06/02/2027): hàng nhập trước, bán và thu tiền sau. Nên nộp hồ sơ sớm hơn hạn chót.
+**Warnings:** (R09) Nguồn trả nợ là dự báo, chưa có hợp đồng hoặc hóa đơn bán đi kèm. (R01) Khách hàng siêu thị chuỗi 01 chiếm 45% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay. (R06) Ngày cần tiền cách Tết 43 ngày (06/02/2027): hàng nhập trước, bán và thu tiền sau. Nên nộp hồ sơ sớm hơn hạn chót. (R10) Dự báo chỉ có lãi, chưa có gốc của dư nợ hiện hữu 5.517.712.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), số dư sau khoản vay đề xuất âm từ tuần 4, thấp nhất -999.534.750 VND. Cần lấy lịch trả gốc và ngày gia hạn hạn mức trước khi trình.
 
 | # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |
 |---|---|---|---|---|---|
@@ -40,7 +40,7 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Cheapest plan:** 45 triệu, rẻ hơn 53 triệu. Đề nghị Nhà cung cấp nguyên liệu 01 dời hạn hóa đơn AP-SME1091-0036 từ 19/12 sang 18/01/2027 (30 ngày). Rút vốn: Giải ngân hạn mức VPBank đang có, dùng 24 ngày. Rút vốn: Bao thanh toán nội địa VPBank, dùng 24 ngày.
 
-**Warnings:** (R02) Nguồn trả nợ đến từ Khách hàng siêu thị chuỗi 01, nhưng người mua này đang quá hạn 2.881.755.000 VND (AR-SME1091-0049). Cần hỏi rõ lý do trễ trước khi trình. (R01) Khách hàng siêu thị chuỗi 01 chiếm 57% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay.
+**Warnings:** (R02) Nguồn trả nợ đến từ Khách hàng siêu thị chuỗi 01, nhưng người mua này đang quá hạn 2.881.755.000 VND (AR-SME1091-0049). Cần hỏi rõ lý do trễ trước khi trình. (R01) Khách hàng siêu thị chuỗi 01 chiếm 57% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay. (R10) Dự báo chỉ có lãi, chưa có gốc của dư nợ hiện hữu 9.368.001.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), số dư sau khoản vay đề xuất âm từ tuần 9, thấp nhất -2.324.274.870 VND. Cần lấy lịch trả gốc và ngày gia hạn hạn mức trước khi trình. Khách có nguy cơ không được gia hạn (CIC từ nhóm 2 hoặc EBITDA dưới 1,2 lần lãi vay).
 
 | # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |
 |---|---|---|---|---|---|
@@ -59,7 +59,9 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Output:** `khong_nen_vay_thieu_hut_co_cau` - Không nên vay: thiếu hụt do lỗ vận hành.
 
-**Actions:** Tăng giá bán hoặc cắt chi phí để hòa vốn vận hành: 229 triệu mỗi tháng. Thu hồi tiền khách nợ quá hạn: 193 triệu. Chi phí vay tránh được: 154 triệu. Tài sản không phải đem bảo đảm: 6,70 tỷ. Xét lại việc vay.
+**Actions:** Tăng giá bán hoặc cắt chi phí để hòa vốn vận hành: 229 triệu mỗi tháng. Chuẩn bị nguồn bù phần âm tiền trước 24/12/2026: 3,08 tỷ. Thu hồi tiền khách nợ quá hạn: 193 triệu. Chi phí vay tránh được: 154 triệu. Tài sản không phải đem bảo đảm: 6,70 tỷ. Xét lại việc vay.
+
+**Warnings:** (R10) Dự báo chưa có gốc của dư nợ hiện hữu 894.773.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), nhu cầu vốn tăng thêm 447.000.000 VND. Nên hỏi lịch trả gốc.
 
 | # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |
 |---|---|---|---|---|---|
@@ -79,9 +81,9 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Output:** `can_xac_minh_kha_nang_tra_no` - Chưa khuyên vay thêm: cần xác minh khả năng trả nợ.
 
-**Actions:** Rà soát khoản nợ hiện có với ngân hàng cho vay: 38 triệu mỗi tháng. Chi phí vay tránh được: 63 triệu. Xét lại việc vay khi EBITDA tăng thêm: 40 triệu mỗi tháng.
+**Actions:** Rà soát khoản nợ hiện có với ngân hàng cho vay: 38 triệu mỗi tháng. Chuẩn bị nguồn bù phần âm tiền trước 24/12/2026: 980 triệu. Chi phí vay tránh được: 63 triệu. Xét lại việc vay khi EBITDA tăng thêm: 40 triệu mỗi tháng.
 
-**Warnings:** (R06) Ngày cần tiền cách Tết 43 ngày (06/02/2027): hàng nhập trước, bán và thu tiền sau.
+**Warnings:** (R06) Ngày cần tiền cách Tết 43 ngày (06/02/2027): hàng nhập trước, bán và thu tiền sau. (R10) Dự báo chưa có gốc của dư nợ hiện hữu 4.069.400.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), nhu cầu vốn tăng thêm 1.566.000.000 VND. Nên hỏi lịch trả gốc.
 
 | # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |
 |---|---|---|---|---|---|
@@ -98,9 +100,9 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Output:** `khong_nen_vay_hop_dong_lo` - Không nên vay để thực hiện hợp đồng lỗ: đàm phán lại trước.
 
-**Actions:** Đàm phán giãn thanh toán nhà cung cấp thêm 30 ngày: 297 triệu. Thu hồi tiền khách nợ quá hạn: 2,45 tỷ.
+**Actions:** Đàm phán giãn thanh toán nhà cung cấp thêm 30 ngày: 297 triệu. Chuẩn bị nguồn bù phần âm tiền trước 17/12/2026: 3,31 tỷ. Thu hồi tiền khách nợ quá hạn: 2,45 tỷ.
 
-**Warnings:** (R01) Khách hàng siêu thị chuỗi 01 chiếm 52% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay.
+**Warnings:** (R01) Khách hàng siêu thị chuỗi 01 chiếm 52% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay. (R10) Dự báo chưa có gốc của dư nợ hiện hữu 3.775.825.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), nhu cầu vốn tăng thêm 431.000.000 VND. Nên hỏi lịch trả gốc.
 
 | # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |
 |---|---|---|---|---|---|
@@ -118,7 +120,9 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 
 **Output:** `khong_du_dieu_kien_tin_dung` - Không đủ điều kiện tín dụng phù hợp: dùng giải pháp phi tín dụng.
 
-**Actions:** Đàm phán giãn thanh toán nhà cung cấp thêm 30 ngày: 568 triệu.
+**Actions:** Đàm phán giãn thanh toán nhà cung cấp thêm 30 ngày: 568 triệu. Chuẩn bị nguồn bù phần âm tiền trước 10/12/2026: 795 triệu.
+
+**Warnings:** (R10) Dự báo chưa có gốc của dư nợ hiện hữu 4.353.683.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), nhu cầu vốn tăng thêm 230.000.000 VND. Nên hỏi lịch trả gốc.
 
 **Why it is right:** Không có kênh tài trợ đủ điều kiện phủ từ 45% nhu cầu.
 
@@ -129,6 +133,8 @@ Số dư thấp nhất sau khi vay: 877 triệu. Nộp hồ sơ muộn nhất 22
 **Forecast:** số dư thấp nhất 1,57 tỷ ở tuần 26; tuần âm đầu tiên -; thiếu hụt thực tế 0 đ; mức an toàn 173 triệu; nhu cầu 0 đ; hồi phục tuần -.
 
 **Output:** `khong_can_von` - Không cần thêm vốn lưu động.
+
+**Warnings:** (R10) Dự báo chưa có gốc của dư nợ hiện hữu 4.005.770.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), nhu cầu vốn tăng thêm 610.000.000 VND. Nên hỏi lịch trả gốc.
 
 **Why it is right:** Số dư dự báo thấp nhất trong 26 tuần vẫn trên mức an toàn.
 
@@ -144,7 +150,7 @@ Số dư thấp nhất sau khi vay: 41 triệu. Nộp hồ sơ muộn nhất 12/
 
 **Cheapest plan:** 0 đ, rẻ hơn 18 triệu. Đề nghị Nhà cung cấp nguyên liệu 01 dời hạn hóa đơn AP-SME0018-0034 từ 08/12 sang 07/01/2027 (30 ngày).
 
-**Warnings:** (R01) Sàn thương mại điện tử - kỳ đối soát chiếm 84% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay.
+**Warnings:** (R01) Sàn thương mại điện tử - kỳ đối soát chiếm 84% phải thu đang mở, vượt ngưỡng 40%: khách này trả chậm là thiếu tiền ngay. (R10) Dự báo chưa có gốc của dư nợ hiện hữu 373.806.000 VND. Nếu hạn mức không được giải ngân lại (giả định trả đều trong 12 tháng), nhu cầu vốn tăng thêm 14.000.000 VND. Cần xác nhận lịch trả gốc.
 
 | # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |
 |---|---|---|---|---|---|

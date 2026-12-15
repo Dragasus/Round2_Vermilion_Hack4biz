@@ -3,6 +3,8 @@ data/*
 !data/README.md
 runtime/
 outputs/
+# organiser dataset unpacked at the repository root by mistake
+ai-working-capital-financing/
 .env
 __pycache__/
 *.pyc

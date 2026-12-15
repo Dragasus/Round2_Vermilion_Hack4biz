@@ -24,7 +24,7 @@
     <header><h2 id="h-q">Cần xác minh trước</h2><span class="meta">Kiểm tra dữ liệu chạy trước khi phân tích: {{ okc|length }}/{{ q.checks|length }} đạt</span></header>
     {% if exc %}<ul class="qlist">{% for c in exc %}<li class="q-{{ c.status }}"><span class="st {{ 'st-bad' if c.status=='bad' else 'st-warn' }}">{{ 'Mâu thuẫn' if c.status=='bad' else 'Cần xác minh' }}</span>
       <div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Nguồn: {{ c.src }}{% if c.codes %} · Mã kiểm tra {{ c.codes|join(', ') }}{% endif %}</small>
-      {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix"><input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="quiet">{{ c.fix.label }}</button></form>{% endif %}</div></li>{% endfor %}</ul>
+      {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="quiet">{{ c.fix.label }}</button></form>{% endif %}</div></li>{% endfor %}</ul>
     {% else %}<p class="muted">Dữ liệu khớp giữa các nguồn, không có điểm nào cần xác minh.</p>{% endif %}
     {% if okc %}<details class="more"><summary>Xem {{ okc|length }} kiểm tra đã đạt</summary><ul class="qlist">{% for c in okc %}<li class="q-ok"><span class="st st-ok">Đạt</span><div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Nguồn: {{ c.src }}</small></div></li>{% endfor %}</ul></details>{% endif %}
     {% if v.asks %}<h3>Hỏi khách <span class="cnt2">{{ v.asks|length }}</span></h3>
@@ -102,6 +102,11 @@
           <tr><td>Lãi vay đã trả 12 tháng</td><td class="n">{{ fig(facts,'interest_12m',tr=true) }}</td><td></td></tr>
           <tr><td>EBITDA so với lãi vay</td><td class="n">{{ fig(facts,'interest_cover') }}</td><td>{% if cov %}<span class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</span>{% endif %}</td></tr>
           <tr><td>Dư nợ trên doanh thu 12 tháng</td><td class="n">{{ fig(facts,'debt_to_revenue') }}</td><td></td></tr>
+          {% set ds = r.analysis.debt_service %}{% if ds %}
+          <tr><td>Gốc đến hạn trong 26 tuần nếu không được giải ngân lại <small class="muted">(giả định trả đều {{ ds.term_months }} tháng)</small></td><td class="n">{{ fig(facts,'debt_principal_26w',tr=true) }}</td><td><span class="st st-warn">Cần lịch trả gốc</span></td></tr>
+          <tr><td>Số dư thấp nhất khi phải trả gốc{% if ds.after_loan %} <small class="muted">(sau khoản vay đề xuất)</small>{% endif %}</td><td class="n{{ ' neg' if ds.min_after < 0 }}">{{ fig(facts,'debt_stress_min',tr=true) }}</td><td>{% if ds.first_negative_week %}<span class="st st-bad">Âm từ tuần {{ ds.first_negative_week }}</span>{% else %}<span class="st st-ok">Không âm</span>{% endif %}</td></tr>
+          {% if ds.dscr is not none %}<tr><td>EBITDA so với lãi + gốc 12 tháng (giả định)</td><td class="n">{{ fig(facts,'dscr_assumed') }}</td><td><span class="st {{ 'st-ok' if ds.dscr >= 1.2 else 'st-bad' }}">{{ 'Đủ' if ds.dscr >= 1.2 else 'Không đủ nếu phải trả gốc' }}</span></td></tr>{% endif %}
+          {% endif %}
         </tbody>
       </table>
       <table class="dt">

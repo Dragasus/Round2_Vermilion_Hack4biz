@@ -204,9 +204,9 @@ def general_repayment(repo, case, pos, needed_by=None, amount=0.0):
     window = f"{s:%d/%m}-{e:%d/%m/%Y}"
     ar = _open_ar(repo, case)
     named = ar[(ar.due >= s) & (ar.due <= e)].sort_values("con_lai_vnd", ascending=False)
-    if len(named) and float(named.iloc[0].con_lai_vnd) >= 0.5 * amount:
+    if len(named) and float(named.iloc[0].con_lai_vnd) >= amount:  # one invoice that repays the whole loan
         r = named.iloc[0]
-        return _repay(s, f"Khoản phải thu {r.invoice_id} của {r.ten_khach_hang}, {num(r.con_lai_vnd)} VND, dự kiến thu "
+        return _repay(r.due, f"Khoản phải thu {r.invoice_id} của {r.ten_khach_hang}, {num(r.con_lai_vnd)} VND, dự kiến thu "
                       f"{r.due:%d/%m/%Y} (tuần {rw}, khi số dư trở lại trên mức an toàn)", "receivable",
                       f"tiền {r.ten_khach_hang.lower()} thanh toán, dự kiến ngày {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
     inflows = sorted(x["thu"] for x in pos["weeks"])

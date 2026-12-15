@@ -11,7 +11,8 @@ Flow (meeting 2 with the bank: detect -> mask -> map back):
      [KH_01] for a buyer, [NCC_01] for a supplier, [MST_01], [STK_01], [SĐT_01], [EMAIL_01], [CCCD_01].
      The same value always gets the same token within one customer.
   3. The language model, the logs and the CSV exports only ever see tokens.
-  4. Map back only for a signed-in RM, after the answer has passed the guard. Every reveal on the log page is logged.
+  4. Map back only for a signed-in RM, after the answer has passed the guard, and only the customer's own values
+     (another company's code is never turned back into its name). Every reveal on the log page is logged.
 
 The token -> value table is kept encrypted (AES-256-GCM) in runtime/vault.bin. The key comes from WCF_VAULT_KEY in .env;
 without one, a key is created in runtime/vault.key for the sandbox. A real deployment keeps the key in the bank's
@@ -34,11 +35,12 @@ try:
 except ImportError:  # pip install cryptography; without it the table stays in memory only and is never written in clear
     AESGCM = None
 
-PHONE = re.compile(r"(?<![\w.])(?:\+?84|0)(?:[\s.-]?\d){9,10}(?![\w])")
+PHONE = re.compile(r"(?<![\w.])(?:\(\+?84\)|\+?84|0)(?:[\s.()-]?\d){9,10}(?![\w])")  # 0912 345 678, (+84) 912-345-678
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
-CCCD = re.compile(r"(?<![\d.,])0\d{11}(?!\d|[.,]\d)")            # citizen ID: 12 digits, province code first (001-096)
+CCCD = re.compile(r"(?<![\d.,])0\d{2}(?:[\s.-]?\d{3}){3}(?!\d|[.,]\d)")  # citizen ID: 12 digits, province code first (001-096), also 001 203 004 567
 TAX = re.compile(r"\bSYN\d{3,}\b|(?<![\d.,])\d{10}-\d{3}(?!\d|[.,]\d)")  # sandbox tax codes, and branch tax codes
 ACCOUNT = re.compile(r"(?<![\d.,])880\d{6}(?!\d|[.,]\d)")      # sandbox account numbers
+ACCOUNT_ANY = re.compile(r"(?<![\d.,+])(?:0\d{8,15}|\d{11,16})(?!\d|[.,]\d)")  # typed text: other bank accounts (9-16 digits from 0, or 11+); an amount typed without dots up to 99 billion is kept
 TOKEN = re.compile(r"\[(?:KH|NCC|MST|STK|SĐT|EMAIL|CCCD)_\d{2,}\]|\bDN-SME\d{4}\b")
 
 _lock = threading.Lock()
@@ -138,6 +140,7 @@ class Masker:
     def __init__(self, sme_id=None):
         self.sme_id = sme_id
         own = list(_known(sme_id)) if sme_id else []
+        self.own = own
         seen = {v for v, _ in own}
         self.pairs = own + [p for p in _companies() if p[0] not in seen]
         with _lock:
@@ -173,7 +176,7 @@ class Masker:
                 s, ps = s2, _plain(s2)
                 self.found.add(token)
         if patterns:
-            for kind, rx in (("EMAIL", EMAIL), ("CCCD", CCCD), ("STK", ACCOUNT), ("MST", TAX), ("SĐT", PHONE)):
+            for kind, rx in (("EMAIL", EMAIL), ("CCCD", CCCD), ("STK", ACCOUNT), ("MST", TAX), ("SĐT", PHONE), ("STK", ACCOUNT_ANY)):
                 def sub(m, kind=kind):
                     t = self._token_for(kind, m.group(0))
                     self.found.add(t)
@@ -191,10 +194,12 @@ class Masker:
             _write(table)
 
     def unmask(self, text):
+        """Put back only this customer's own values. Another company's code (DN-SME....) stays a code, so nothing
+        about one customer can be read through another customer's page, log line or AI answer."""
         if text is None:
             return None
         table = {}
-        for v, t in reversed(self.pairs):  # full names win over short forms, the customer's own values over the rest
+        for v, t in reversed(self.own):  # full names win over short forms
             table[t] = v
         table.update(self.extra)
         return TOKEN.sub(lambda m: table.get(m.group(0), m.group(0)), str(text))

@@ -36,7 +36,7 @@
   <select name="state" aria-label="Trạng thái"><option value="">Mọi trạng thái</option><option value="open" {% if state=='open' %}selected{% endif %}>Đang chờ xử lý</option><option value="closed" {% if state=='closed' %}selected{% endif %}>Đã đóng</option></select>
   <button>Lọc</button></form>
 <section class="pn"><header><h2>Danh sách <span class="cnt2">{{ f.rows|length }}</span></h2><span class="meta">Bấm mã hồ sơ để mở lại và quyết định</span></header><div class="scroll"><table class="dt cards-sm"><thead><tr><th>Hồ sơ</th><th>Lý do</th><th>Bước tiếp theo</th><th>Ghi chú</th><th>Khuyến nghị lúc gắn cờ</th><th>Trạng thái</th></tr></thead><tbody>
-{% for r in f.rows %}<tr><td data-l="Hồ sơ"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}#review">{{ r.alias }}</a><br><span class="muted">{{ r.ts|ts }}</span></td><td data-l="Lý do">{{ r.reason_label }}</td><td data-l="Tiếp theo">{{ r.next_label }}</td><td data-l="Ghi chú">{{ (r.note|reveal(r.sme_id)) or '–' }}</td>
+{% for r in f.rows %}<tr><td data-l="Hồ sơ"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}#review">{{ r.alias }}</a><br><span class="muted">{{ r.ts|ts }}</span></td><td data-l="Lý do">{{ r.reason_label }}</td><td data-l="Tiếp theo">{{ r.next_label }}</td><td data-l="Ghi chú">{{ r.note or '–' }}</td>
   <td data-l="Khuyến nghị">{{ r.snapshot.label }}{% if r.snapshot.product %}<br><span class="muted">{{ r.snapshot.product }}</span>{% endif %}</td><td data-l="Trạng thái"><span class="pill {{ 'g-goi_ngay' if r.open }}">{{ 'Đang chờ xử lý' if r.open else 'Đã đóng' }}</span></td></tr>
 {% else %}<tr><td colspan="6" class="muted" data-l="Kết quả">Chưa có hồ sơ nào.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

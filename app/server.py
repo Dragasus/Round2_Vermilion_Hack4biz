@@ -4,10 +4,14 @@ Journey: morning radar -> choose case -> record consent (CIC + data) -> Analyze 
 Evaluate / Recommend -> AI drafts (guarded) -> RM review and approval -> customer view.
 The app never disburses, signs or transacts, and never states that a loan is approved.
 """
+import base64
 import csv
+import hashlib
+import hmac
 import io
 import json
 import os
+import secrets
 import uuid
 from collections import OrderedDict
 import re
@@ -17,6 +21,10 @@ from functools import lru_cache, wraps
 from pathlib import Path
 
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, url_for
+import time
+from urllib.parse import urlsplit
+
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from markupsafe import Markup, escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -37,6 +45,28 @@ from . import view  # noqa: E402
 from .charts import balance_chart, flows_chart, starts_chart  # noqa: E402
 
 app = Flask(__name__)
+
+
+def _secret_key():
+    """Signs the RM cookie and the form tokens. WCF_SECRET_KEY in .env; else a sandbox key in runtime/secret.key."""
+    raw = os.environ.get("WCF_SECRET_KEY")
+    if raw:
+        return raw
+    p = audit.RUNTIME / "secret.key"
+    if not p.exists():
+        audit.RUNTIME.mkdir(parents=True, exist_ok=True)
+        p.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+    return p.read_text(encoding="utf-8").strip()
+
+
+app.secret_key = _secret_key()
+_signer = URLSafeTimedSerializer(app.secret_key, salt="wcf-rm")
+COOKIE_DAYS = 30  # a browser not used for 30 days must sign in again (with WCF_ACCESS_CODE) or gets a new code
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024  # no request needs more; larger bodies get 413
+INLINE_JS = 'document.documentElement.className = "js"'  # the one inline script (base.html), allowed by its hash
+CSP = ("default-src 'self'; script-src 'self' 'sha256-" + base64.b64encode(hashlib.sha256(INLINE_JS.encode()).digest()).decode() + "'; "
+       "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+       "frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'")
 DEMO = [
     {"id": "SME0009", "title": "Thiếu vốn, nhiều lựa chọn", "scope": "Thị trường", "note": "Nhà phân phối hàng tiêu dùng nhập hàng trước Tết"},
     {"id": "SME1091", "title": "Tư vấn trong phạm vi VPBank", "scope": "VPBank", "note": "Khách lớn còn nợ nhiều"},
@@ -164,31 +194,150 @@ def llm_label():
 
 
 # ---------------------------------------------------------------- who is using the web (demo: codes in order of first visit; real system: SSO)
+def rm_cookie(code):
+    """Signed, dated cookie value for an RM code: a hand-written 'RM002' is refused, and it expires after COOKIE_DAYS."""
+    return _signer.dumps(code)
+
+
+def _cookie_rm(raw):
+    """(rm, age in seconds) from a cookie value, or (None, None)."""
+    try:
+        rm, ts = _signer.loads(raw or "", max_age=COOKIE_DAYS * 86400, return_timestamp=True)
+    except BadSignature:  # also covers an expired signature
+        return None, None
+    if not (isinstance(rm, str) and identity.valid(rm)):
+        return None, None
+    return rm, time.time() - ts.timestamp()
+
+
 def current_rm():
-    rm = request.cookies.get("rm")
-    return rm if identity.valid(rm) else None
+    return _cookie_rm(request.cookies.get("rm"))[0]
+
+
+def csrf_token(cookie=None):
+    """Form token bound to this browser's signed cookie (not just the RM code): another site cannot know it,
+    and it changes whenever the cookie is issued again."""
+    cookie = cookie or getattr(g, "new_cookie", None) or request.cookies.get("rm")
+    return hmac.new(app.secret_key.encode(), f"csrf:{cookie}".encode(), hashlib.sha256).hexdigest()[:40] if cookie else ""
+
+
+def csrf_field():
+    return Markup(f'<input type="hidden" name="csrf_token" value="{csrf_token()}">')
+
+
+app.jinja_env.globals["csrf_field"] = csrf_field
+
+
+def access_code():
+    """Optional shared code (WCF_ACCESS_CODE) a new browser must type before it gets an RM code. Off by default for the demo."""
+    return os.environ.get("WCF_ACCESS_CODE") or None
 
 
 def _local(url, default="/"):
-    return url if url and url.startswith("/") and not url.startswith("//") else default
+    """Only a path on this site: no scheme or host, no backslash, no control characters (browsers drop tabs and
+    newlines, so '/\t/evil.com' would become '//evil.com')."""
+    if not url or not url.startswith("/") or "\\" in url or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        return default
+    parts = urlsplit(url)
+    return default if parts.scheme or parts.netloc or url.startswith("//") else url
+
+
+def _give_rm():
+    rm = identity.new_rm()
+    g.new_rm = rm
+    g.new_cookie = rm_cookie(rm)
+    audit.ACTOR.set(rm)
+    audit.log("rm_first_visit", "PORTFOLIO", {"rm": rm})
+    return rm
+
+
+PUBLIC = (None, "static", "customer_public", "login")
 
 
 @app.before_request
 def _who():
-    rm = current_rm()
-    # a new browser opening a page gets the next code; static files and the JSON API (which names its actor) never take one
-    if not rm and not request.path.startswith(("/static/", "/api/")) and request.endpoint not in (None, "customer_public", "static"):
-        rm = identity.new_rm()
-        g.new_rm = rm
-        audit.ACTOR.set(rm)
-        audit.log("rm_first_visit", "PORTFOLIO", {"rm": rm})
+    """Who acts: the RM in the signed cookie, never a name sent in the request body.
+
+    - JSON API: needs a signed-in RM (401 otherwise). Cross-site requests do not carry the cookie (SameSite=Lax).
+    - Forms (POST): need the RM's form token (400 otherwise), so another site cannot submit them.
+    - Pages: a new browser gets the next RM code (demo sign-in), or the login page when WCF_ACCESS_CODE is set."""
+    rm, age = _cookie_rm(request.cookies.get("rm"))
     audit.ACTOR.set(rm)
+    if rm and age > 86400 and request.method == "GET" and not request.path.startswith("/api/"):
+        g.new_cookie = rm_cookie(rm)  # a page view renews the cookie once a day: 30 days counts from the last use
+    if request.endpoint in PUBLIC:
+        return None
+    if request.path.startswith("/api/"):
+        if not rm:
+            return _err(401, "Cần đăng nhập RM")
+        if request.method == "POST" and not request.is_json:
+            return _err(415, "Gửi dữ liệu dạng JSON")
+        return None
+    if not rm:
+        if access_code():
+            return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
+        if request.method != "GET":
+            abort(400, description="Phiên làm việc không hợp lệ: mở lại trang rồi thao tác")
+        rm = _give_rm()
+    if request.method == "POST" and not hmac.compare_digest(request.form.get("csrf_token", ""), csrf_token(request.cookies.get("rm"))):
+        abort(400, description="Biểu mẫu hết hạn hoặc không gửi từ trang của ứng dụng: mở lại trang rồi thao tác")
+    return None
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """Only used when WCF_ACCESS_CODE is set: the shared code gives this browser the next RM code."""
+    nxt = _local(request.values.get("next"), url_for("index"))
+    if not access_code() or current_rm():
+        return redirect(nxt)
+    error = None
+    if request.method == "POST":
+        who = request.remote_addr or "?"
+        wait = _login_wait(who)
+        if wait:
+            return render_template("login.html", next=nxt, error=f"Nhập sai nhiều lần. Thử lại sau {wait} giây."), 429
+        if hmac.compare_digest(request.form.get("code", "").encode(), access_code().encode()):
+            _login_fails.pop(who, None)
+            _give_rm()
+            return redirect(nxt)
+        n = _login_failed(who)
+        if n in (5, 10) or n % 50 == 0:  # not one log line per guess
+            audit.log("rm_login_failed", "PORTFOLIO", {"from": who, "failures": n})
+        error = "Mã truy cập không đúng"
+    return render_template("login.html", next=nxt, error=error), (401 if error else 200)
+
+
+_login_fails = {}  # address -> (failures, last failure time); in memory, one server process
+
+
+def _login_failed(who):
+    n = _login_fails.get(who, (0, 0))[0] + 1
+    _login_fails[who] = (n, time.time())
+    if len(_login_fails) > 10000:
+        _login_fails.clear()
+    return n
+
+
+def _login_wait(who):
+    """Seconds to wait before the next try: none for 4 failures, then 30 s doubling up to 15 minutes."""
+    n, last = _login_fails.get(who, (0, 0))
+    if n < 5:
+        return 0
+    left = min(900, 30 * 2 ** (n - 5)) - (time.time() - last)
+    return int(left) + 1 if left > 0 else 0
 
 
 @app.after_request
 def _remember(resp):
-    if getattr(g, "new_rm", None):
-        resp.set_cookie("rm", g.new_rm, max_age=365 * 24 * 3600, httponly=True, samesite="Lax")
+    if getattr(g, "new_cookie", None):
+        resp.set_cookie("rm", g.new_cookie, max_age=COOKIE_DAYS * 86400, httponly=True, samesite="Lax",
+                        secure=request.is_secure or os.environ.get("WCF_COOKIE_SECURE") == "1")
+    resp.headers.setdefault("Content-Security-Policy", CSP)
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")  # the customer link carries a secret token
+    if request.endpoint not in ("static",):
+        resp.headers.setdefault("Cache-Control", "no-store")
     return resp
 
 
@@ -323,10 +472,14 @@ def _build_move(sme_id, kind, item_id, days):
             "to_date": d1.isoformat(), "item": item_id, "label": text}
 
 
+MAX_MOVES = 20
+
+
 def _save_scenario(sme_id, sc, reason):
     sc = {k: v for k, v in sc.items() if v}
-    audit.set_scenario(sme_id, sc)
-    audit.reset_review(sme_id, reason)
+    with audit._lock:  # one step: new numbers and the withdrawal of an approval are never split by a failure
+        audit.set_scenario(sme_id, sc)
+        audit.reset_review(sme_id, reason)
 
 
 def _back(sme_id, anchor="top", **args):
@@ -350,6 +503,8 @@ def whatif(sme_id):
         if not 1 <= mv["from_week"] <= P("horizon_weeks"):
             abort(422, description="Khoản này nằm ngoài 26 tuần dự báo")
         sc["moves"] = [m for m in sc.get("moves", []) if m.get("item") != mv["item"]] + [mv]
+        if len(sc["moves"]) > MAX_MOVES:
+            abort(422, description=f"Tối đa {MAX_MOVES} khoản dời ngày trong một kịch bản")
     _save_scenario(sme_id, sc, "Kịch bản dự báo thay đổi")
     return _back(sme_id)
 
@@ -499,7 +654,7 @@ def api_bulk_review():
     b = _body()
     try:
         return jsonify(bulk_review(b.get("ids") or [], b.get("status"), b.get("reason"), b.get("next_step"), b.get("note"),
-                                   b.get("read_ack") is True, str(b.get("actor", "api"))))
+                                   b.get("read_ack") is True, current_rm()))
     except rm_review.ReviewError as e:
         return jsonify({"error": str(e), "issues": e.issues}), 422
 
@@ -560,11 +715,12 @@ def customer_preview(sme_id):
     return render_preview(sme_id)
 
 
-@app.get("/khach/<sme_id>")
-def customer_public(sme_id):
-    _case_or_404(sme_id)
-    rv = audit.get_state(sme_id).get("review")
-    if not rv or rv["status"] != "approved":
+@app.get("/khach/<token>")
+def customer_public(token):
+    """The customer's own page. The address carries a random token made at approval (not the guessable case code);
+    a new approval makes a new token, a withdrawn approval closes the page. Unknown and not-yet-approved look the same."""
+    sme_id, rv = audit.find_share(token)
+    if not rv:
         return render_template("blocked.html"), 403
     return render_template("customer.html", page=rv["page"], ts=rv["ts"])
 
@@ -715,7 +871,7 @@ def api_radar():
 def api_consent(sme_id):
     _case_or_404(sme_id)
     b = _body()
-    c = audit.record_consent(sme_id, b.get("cic") is True, b.get("data_sharing") is True, str(b.get("actor", "api")))
+    c = audit.record_consent(sme_id, b.get("cic") is True, b.get("data_sharing") is True, current_rm())
     return jsonify(c), (200 if audit.has_consent(sme_id) else 422)
 
 
@@ -729,10 +885,26 @@ def api_result(sme_id):
 @needs_consent
 def api_scenario(sme_id):
     b = _body()
-    sc = {"moves": b.get("moves"), "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs")), "stress": clean_stress(b.get("stress"))}
-    sc = {k: v for k, v in sc.items() if v}
+    raw = b.get("moves") or []
+    if not isinstance(raw, list) or len(raw) > MAX_MOVES:
+        return _err(422, f"Kịch bản không hợp lệ: moves phải là danh sách tối đa {MAX_MOVES} khoản")
     try:
+        # each move is rebuilt from the open bill or invoice it names, as on the page: no amount, week or label
+        # comes from the caller, so no free text reaches the model or the log through a scenario
+        moves = []
+        for m in raw:
+            days = int(m["days"])
+            if not days or abs(days) > 120 or m["kind"] not in ("supplier", "customer"):
+                raise ValueError("days từ 1 đến 120, kind = supplier | customer")
+            mv = _build_move(sme_id, m["kind"], str(m["item"]), days)
+            if not 1 <= mv["from_week"] <= P("horizon_weeks"):
+                raise ValueError(f"{mv['item']} nằm ngoài 26 tuần dự báo")
+            moves = [x for x in moves if x["item"] != mv["item"]] + [mv]
+        sc = {"moves": moves, "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs")), "stress": clean_stress(b.get("stress"))}
+        sc = {k: v for k, v in sc.items() if v}
         run_case(sme_id, sc, extras=False)  # validate before saving
+    except StopIteration:
+        return _err(422, "Kịch bản không hợp lệ: không có hóa đơn đang mở với mã này")
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         return _err(422, f"Kịch bản không hợp lệ: {e}")
     _save_scenario(sme_id, sc, "Kịch bản dự báo thay đổi")
@@ -768,7 +940,7 @@ def api_sensitivity(sme_id):
 def api_draft(sme_id):
     b = _body()
     try:
-        d = rm_review.save_draft(result_for(sme_id), repo().case(sme_id), {**((audit.get_draft(sme_id) or {}).get("edits") or {}), **{k: b[k] for k in rm_review.EDITABLE if k in b}}, b.get("reason"), str(b.get("actor", "api")))
+        d = rm_review.save_draft(result_for(sme_id), repo().case(sme_id), {**((audit.get_draft(sme_id) or {}).get("edits") or {}), **{k: b[k] for k in rm_review.EDITABLE if k in b}}, b.get("reason"), current_rm())
     except rm_review.ReviewError as e:
         return jsonify({"error": str(e), "issues": e.issues}), 422
     return jsonify({"saved": bool(d), "draft": d})
@@ -814,7 +986,7 @@ def api_review(sme_id):
     try:
         res = result_for(sme_id)
         return jsonify(rm_review.submit(res, repo().case(sme_id), b.get("status"), b.get("reason"), b.get("next_step"),
-                                        b.get("note"), str(b.get("actor", "api")), ack=b.get("ack_blockers") is True,
+                                        b.get("note"), current_rm(), ack=b.get("ack_blockers") is True,
                                         base=engine_base(sme_id, res), adjust_reason=b.get("adjust_reason")))
     except rm_review.ReviewError as e:
         return jsonify({"error": str(e), "issues": e.issues}), 422
@@ -827,15 +999,14 @@ def api_customer(sme_id):
     if not rv or rv["status"] != "approved":
         return _err(403, "Khuyến nghị chưa được RM duyệt")
     return jsonify({"case": alias(sme_id), "page": rv["page"], "text": page_text(rv["page"]), "approved_by": rv["by"], "ts": rv["ts"],
-                    "disclaimer": DISCLAIMER})
+                    "url": url_for("customer_public", token=rv["share"]) if rv.get("share") else None, "disclaimer": DISCLAIMER})
 
 
 @app.post("/api/cases/<sme_id>/reveal")
+@needs_consent
 def api_reveal(sme_id):
-    """Put the real values back into a masked log line, for an RM only. Each reveal is itself logged."""
-    _case_or_404(sme_id)
-    if not current_rm():
-        return _err(403, "Chỉ RM đang đăng nhập mới xem được thông tin thật")
+    """Put the real values back into a masked log line, for an RM only, after the customer agreed. Only this customer's
+    own tokens are mapped back: another company's code (DN-SME....) stays a code. Each reveal is itself logged."""
     text = str(_body().get("text") or "")[:4000]
     tokens = sorted(set(pii.TOKEN.findall(text)))
     audit.log("pii_revealed", sme_id, {"tokens": tokens, "count": len(tokens)})
@@ -861,7 +1032,7 @@ def _handler(code):
     return handle
 
 
-for _code in (404, 409, 422):
+for _code in (400, 401, 403, 404, 409, 413, 415, 422, 429):
     app.register_error_handler(_code, _handler(_code))
 
 

@@ -3,7 +3,10 @@ runtime/ so the sandbox needs no database. Nothing here disburses, signs or tran
 import contextvars
 import json
 import os
+import secrets
 import threading
+import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -12,7 +15,7 @@ from .privacy import alias, mask_text
 
 PAGE_VERSION = 3  # layout of the frozen customer page; an older copy needs a new decision
 RUNTIME = Path(os.environ.get("WCF_RUNTIME_DIR", ROOT / "runtime"))
-_lock = threading.Lock()
+_lock = threading.RLock()  # re-entrant: a reader inside a locked update does not block itself
 # Who is acting in this request: the RM code picked on the web (demo) or the SSO user (real system). Set by the web layer.
 ACTOR = contextvars.ContextVar("actor", default=None)
 
@@ -38,20 +41,49 @@ def _now():
 
 def log(event, sme_id, details=None):
     RUNTIME.mkdir(parents=True, exist_ok=True)
-    rec = {"ts": _now(), "event": event, "case": alias(sme_id), "by": ACTOR.get(), "details": json.loads(mask_text(json.dumps(details or {}, ensure_ascii=False)))}
+    rec = {"ts": _now(), "event": event, "case": alias(sme_id), "by": ACTOR.get(), "details": _mask_details(sme_id, details or {})}
     with _lock, open(RUNTIME / "audit.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
 
 
+def _mask_details(sme_id, details):
+    """Every text value in a log line goes through the personal-data masker (wcf/pii.py) of that customer: names of
+    the company, its buyers and suppliers, and typed phones, e-mails, IDs and accounts become tokens. Numbers stay."""
+    from . import pii  # pii imports audit
+    try:
+        mk = pii.Masker(sme_id if sme_id and str(sme_id).startswith("SME") else None)
+    except KeyError:
+        mk = pii.Masker(None)
+
+    def walk(x):
+        if isinstance(x, str):
+            return mask_text(mk.mask(x))
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [walk(v) for v in x]
+        return x
+    out = walk(json.loads(json.dumps(details, ensure_ascii=False, default=str)))
+    mk.save()
+    return out
+
+
 def read_log(sme_id=None, limit=200):
+    """The last `limit` events (of one customer), newest first. Reads the file line by line, never all at once."""
     p = RUNTIME / "audit.jsonl"
     if not p.exists():
         return []
-    rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if sme_id:
-        rows = [r for r in rows if r["case"] == alias(sme_id)]
-    return rows[-limit:][::-1]
+    want = alias(sme_id) if sme_id else None
+    keep = deque(maxlen=limit)
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or (want and f'"case": "{want}"' not in line):
+                continue
+            r = json.loads(line)
+            if not want or r["case"] == want:
+                keep.append(r)
+    return list(keep)[::-1]
 
 
 def _state_path():
@@ -59,13 +91,25 @@ def _state_path():
 
 
 def _load():
-    p = _state_path()
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    with _lock:
+        p = _state_path()
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def _save(st):
+    """Write to a temporary file, then swap it in: a crash mid-write never leaves a half-written state.json."""
     RUNTIME.mkdir(parents=True, exist_ok=True)
-    _state_path().write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    with _lock:
+        tmp = _state_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+        for i in range(20):  # Windows refuses the swap while another process (an editor, a virus scan) holds the file
+            try:
+                os.replace(tmp, _state_path())
+                return
+            except PermissionError:
+                if i == 19:
+                    raise
+                time.sleep(0.05)
 
 
 def get_state(sme_id):
@@ -100,6 +144,8 @@ def record_review(sme_id, review):
     if review["status"] not in ("approved", "flagged"):
         raise ValueError("invalid status")
     review = {**review, "by": who(review.get("by")), "ts": _now()}
+    if review["status"] == "approved":  # the customer's link: random, new at each approval (wcf -> /khach/<token>)
+        review["share"] = secrets.token_urlsafe(24)
     with _lock:
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
@@ -118,6 +164,18 @@ def record_review(sme_id, review):
         | ({"agreed": review["feedback"].get("agreed"), "adjust_reason": review["feedback"].get("adjust_reason"),
             "rules": review["feedback"].get("rules")} if review.get("feedback") else {}))
     return review
+
+
+def find_share(token):
+    """(sme_id, approved review) for a customer link token, else (None, None)."""
+    if not token or len(token) < 20:
+        return None, None
+    for sid, s in _load().items():
+        rv = s.get("review") or {}
+        if rv.get("status") == "approved" and rv.get("share") and secrets.compare_digest(rv["share"], token):
+            rv = get_state(sid).get("review")  # applies the page-version check
+            return (sid, rv) if rv else (None, None)
+    return None, None
 
 
 def all_states():

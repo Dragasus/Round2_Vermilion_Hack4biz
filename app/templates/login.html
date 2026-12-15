@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập RM{% endblock %}
+{% block bodyclass %}{% endblock %}
+{% block header %}<header class="top"><div class="strip hbar"><div class="wrap">{{ brand(false, "Tư vấn vốn lưu động") }}</div></div></header>{% endblock %}
+{% block buddy %}{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>Đăng nhập RM</h1>
+  <p>Nhập mã truy cập của đơn vị. Trình duyệt này sẽ được cấp mã RM; mọi quyết định và nhật ký ghi theo mã đó.</p>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('login') }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="code">Mã truy cập</label>
+    <input id="code" name="code" type="password" autocomplete="current-password" required autofocus>
+    <button class="primary">Vào hệ thống</button>
+  </form>
+  <p class="muted">Bản thử nghiệm. Hệ thống thật dùng đăng nhập một lần (SSO) của ngân hàng.</p>
+</section>
+{% endblock %}
+{% block foot %}Dữ liệu giả lập HACK4BIZ{% endblock %}

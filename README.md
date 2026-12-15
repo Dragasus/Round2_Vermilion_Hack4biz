@@ -17,9 +17,10 @@ An MVP that helps a bank relationship manager (RM) spot an SME's working-capital
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
-cp .env.example .env                                     # runs offline by default, no key needed
+cp .env.example .env                                     # offline by default, no key needed; set WCF_VAULT_KEY and WCF_SECRET_KEY (see below)
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 173 tests
+pytest                                                   # 213 tests in about 40 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
+pytest -m slow                                           # plus 1 check over all 1,350 cases (about 1 minute)
 ```
 
 The organiser's dataset is not in the repository (`data/` is ignored); `setup_data.py` unpacks it safely. Workflow state (consent, decisions, flags, the encrypted token table, the log) is written to `runtime/`, also ignored. Delete `runtime/` to start a demo from scratch.
@@ -41,6 +42,9 @@ All settings go in `.env` (see `.env.example`). Never commit `.env`.
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | – | OpenAI or a compatible endpoint |
 | `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_TIMEOUT` | per provider | Model overrides; prompts and parameters are documented in [docs/PROMPTS.md](docs/PROMPTS.md) |
 | `WCF_VAULT_KEY` | created in `runtime/vault.key` | AES-256 key for the token table (which token stands for which real value). Make one with `python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` on the machine that runs the server. Do not change it once data is stored, or old tokens can no longer be mapped back. In production the key lives in the bank's KMS/HSM |
+| `WCF_SECRET_KEY` | created in `runtime/secret.key` | Signs the RM cookie (valid 30 days after the last visit) and the form tokens |
+| `WCF_ACCESS_CODE` | empty (off) | Shared code a new browser types at `/login` before it gets an RM code; 5 wrong codes and it must wait, 30 s doubling up to 15 min |
+| `WCF_COOKIE_SECURE` | 0 | 1 marks the cookie HTTPS-only behind a TLS proxy |
 | `WCF_AI_PER_RM_PER_MIN`, `WCF_AI_TOTAL_PER_MIN` | 10, 60 | Model calls per minute per RM and for the server (0 = no limit). Past a limit the model is not called and the template answers, saying how long to wait |
 | `WCF_FEEDBACK_SEED` | 1 | 0 leaves the synthetic sample decisions out of the feedback table and the assistant |
 | `WCF_DATA_DIR`, `WCF_RUNTIME_DIR` | `data/…`, `runtime/` | Where the dataset and the workflow state are |
@@ -76,6 +80,7 @@ A path through the app that shows every requirement in about eight minutes. Open
 | Assistant (case) | A drawer on the right, or chips next to charts ("vì sao thiếu?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "Từ quyết định trước của RM". Each answer shows model, prompt hash, guard status, masked values, and is labelled a draft. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
 | Customer page (`/khach/<id>`) | The plain-language page the RM approved (will I run short, why, what to do, what it costs, what to prepare and when), with set questions answered from that page only. HTTP 403 until approved; changing the numbers withdraws the approval. |
 | Gắn cờ (`/flags`) | The weekly feedback table, then every flag ever set with reason, next step, note and status; filters and CSV exports (`/flags.csv`, `/feedback.csv`). |
+| Security | Signed RM cookie that expires, optional access code at `/login` with lock-out, form tokens bound to the cookie, actor always taken from the session, customer link `/khach/<random token>` renewed at each approval, request size capped, `Content-Security-Policy` and anti-framing headers. |
 | Nhật ký (`/audit`) | Every event with time, RM and a masked summary: consent, scenarios, AI calls (prompt hash, guard result, masked values, rate limit), decisions with feedback, bulk actions, conflicts, reveals. |
 
 Point at a key figure to see its source column or formula (`wcf/trace.py`). Charts use three colour families only: blues for money and neutral amounts (darker = more urgent on the call list), greens for what we propose (dashed dark green = the cheaper plan), red only for a shortfall or a loss. Every balance chart says which data and which cut-off date it is computed from. The palette and shapes follow the public site vpbank.com.vn (blue `#1d4289` to green `#00b74f`, navy text `#2e3a5b`, pill controls); no VPBank logo, photo or font is used. vpbank.com.vn sets its text in SVN-Gilroy, a paid font, so the app uses Plus Jakarta Sans, a free geometric sans close to it with full Vietnamese support (SIL Open Font License, `app/static/fonts/OFL-PlusJakartaSans.txt`), served from the app so the demo works offline. Type follows the same site: 15 to 16px body text, semibold headings, 12px card corners and pill buttons. The owner's page addresses the reader as "Quý khách", as VPBank does.
@@ -94,21 +99,26 @@ Summary; every value and its rationale is in [docs/PARAMETERS.md](docs/PARAMETER
   2. Score: coverage 34%, cost 36%, timeliness 16%, tenor 14%. When the payment is ≤ 4 days away and the owner cannot self-fund, weights switch to timeliness 40%.
   3. Products that leave the balance negative after repayment, or that arrive late, rank last. In the focus segment, self-liquidating products get +2 points.
   4. Ties go to the lower cost, then the faster product.
+- **Principal of existing loans (rollover stress, `wcf/debt.py`):** the reference forecast carries interest but no principal, and the data has no repayment schedule. The base case assumes the working-capital line revolves. The stress assumes the lender does not re-disburse and the outstanding falls due evenly over 12 months (longest short-term tenor, Circular 39/2016). It shows principal due in 26 weeks, the lowest balance (after the recommended loan when there is one), the extra need and EBITDA / (interest + principal). It never changes the factual deficit, the need or the decision; it raises warning R10 and asks the RM for the schedule and the limit's renewal date. R10 is high only when the balance turns negative and the customer would likely fail the annual renewal (CIC group 2 or worse, or EBITDA below 1.2x interest): 160 of 1,350 cases.
+- **Value for the bank (`wcf/debt.py`):** for the VPBank option only (the recommended plan, else the VPBank alternative): interest + fee − cost of funds − expected loss (PD by CIC group × LGD by security × amount × days/365) − cost of one file. Shown to the RM in the memo, never on the customer page and **never used in the ranking**. Sources in `config/parameters.json`: cost of funds 4.77% (VPBank 4Q2025 actual, KBSV 26/02/2026; 2026 forecast 5.49% as a sensitivity); PD for CIC group 1 = 3.3% (VPBank consolidated NPL 4Q2025, a conservative proxy), groups 2-5 a team assumption; LGD from the Basel III foundation IRB values (BCBS, 12/2017); cost of a file = 8 hours × VND 280,700 per hour (VPBank 2025 average income of VND 41.17 million per month, 2025 financial statements, ÷ 1,760 hours per FTE from Appendix B).
 - **Decisions:**
   - No need → `khong_can_von`.
-  - Gap only after week 13 → `chua_can_vay_ngay`.
+  - Gap only after week 13 → `chua_can_vay_ngay`.*
   - Structural operating loss → `khong_nen_vay_thieu_hut_co_cau`.
   - Gap caused by a loss-making signed contract → `khong_nen_vay_hop_dong_lo`.
   - 12-month EBITDA below 12-month interest → `can_xac_minh_kha_nang_tra_no` (no additional loan until the RM verifies a repayment source).
-  - No recovery and no improving trend → `khong_nen_vay_ngan_han`.
-  - Best product covers ≥ 70% → borrow. The existing limit is combined first if this saves ≥ 5 million.
-  - 45-70% coverage → partial + owner funds, or a combination.
+  - No recovery and no improving trend → `khong_nen_vay_ngan_han`.*
+  - The balance never goes negative (the need is only the safety buffer) and a supplier extension covers it → `khong_vay_dung_dem_ncc`: no loan; the best product is named as the fallback if the supplier says no.
+  - Best product covers ≥ 70% → borrow. The existing limit is combined first if this saves ≥ 5 million.*
+  - 45-70% coverage → partial + owner funds (`tai_tro_mot_phan_va_von_chu`), or two sources (`ket_hop`).*
   - Otherwise → `khong_du_dieu_kien_tin_dung` with non-credit actions.
 
+  \* Safety branches: no case of the 1,350 in the practice data reaches them (no shortage starts after week 13; every short-term gap without a repayment source is caught first by the structural-loss or repayment-capacity rules; when a product covers 45-70%, another covers ≥ 70%; the existing-limit combination never saves 5 million). The demo cannot show them on a real case. Only the two combination functions are unit-tested on built rows (`tests/test_banking.py`); the other branches are untested.
+
 Distribution over all 1,350 cases (outputs/batch_summary.csv):
-- 159 overdraft, 137 working-capital loan, 150 factoring, 130 existing limit, 115 order finance, 95 marketplace, 85 supply chain, 85 fintech, 85 export, 70 agriculture.
-- 120 no need, 50 not eligible, 25 structural loss, 24 repayment capacity to verify, 20 loss-making contract (no borrowing advised in any of these).
-- Simulated after the loan: 1,097 of 1,111 stay above the safety buffer, 11 fall below it, 3 go negative again and carry a red warning (R05).
+- 159 overdraft, 137 working-capital loan, 150 factoring, 128 existing limit, 115 order finance, 95 marketplace, 85 supply chain, 85 fintech, 85 export, 70 agriculture.
+- 120 no need, 50 not eligible, 25 structural loss, 24 repayment capacity to verify, 20 loss-making contract, 2 supplier extension instead of a loan (no borrowing advised in any of these).
+- Simulated after the loan: 1,095 of 1,109 stay above the safety buffer, 11 fall below it, 3 go negative again and carry warning R05 (the 26-week cash flow does not cover the loan's interest).
 
 ## Security and governance
 
@@ -160,6 +170,14 @@ Also covered by tests:
 - Several RMs: codes given in visit order; a decision on a stale page is refused and names the other RM; bulk actions follow the single-case rules.
 - Model call limits per RM and per server, sliding window, offline never limited.
 - Feedback: weekly counts of live decisions, sample data labelled and switchable, similar cases need three decisions under the current rules, and never change the ranking or the prompt.
+- Security (`tests/test_security.py`): a hand-written RM cookie is refused; the API needs a signed-in RM (401) and a JSON body (415); the actor always comes from the session, never from the request body; forms need the page's token (400); the customer link is a random token that changes with each approval; `/reveal` maps back only the customer's own values and needs consent; security headers are set.
+- Banking views (`tests/test_banking.py`): the rollover stress never changes the reference figures or the ranking; R10 names the assumption; the bank's value is the sum of its parts, shown for the VPBank option only, absent when no loan is advised and never on the customer page.
+- Balance never negative, only below the buffer, and a supplier extension covers it (SME0119, SME0293) → no loan; the best product is named as the fallback.
+- Papers that cannot be ready before the filing deadline raise R11 (SME0031); the recommended plan is always rank 1 in the table.
+- VPBank alternative: the cost difference is worded by its sign, and a partial VPBank amount is stated before the cost (SME0001); a condition that would make VPBank better is always named, including the condition blocking the main VPBank loan (SME0058).
+- "Do not borrow" still sizes the cash hole and its date (SME0007: about 3.08bn before 24/12).
+- Security, second pass: no redirect off the site from `/login`, hidden characters or reworded approval cannot reach the customer, typed phone, ID and account numbers are masked in the log, scenarios accept only real bill ids, request size and login attempts are capped.
+- All 1,350 cases (`pytest -m slow`): no crash, no NaN, a decision for every need, the plan ranked first, consistent VPBank wording.
 
 ## Assumptions
 
@@ -175,12 +193,15 @@ Also covered by tests:
 
 ## Limitations
 
-- Forecast quality depends on the reference forecast in the data package; we do not re-forecast from transactions (roadmap). It has no principal repayments of existing loans, only interest: the RM must ask for the schedule.
+- Forecast quality depends on the reference forecast in the data package; we do not re-forecast from transactions (roadmap).
+- The VPBank alternative (6.3) is the VPBank product that covers the most of the need. When it covers less than the recommended plan, the memo says so before comparing cost, and names the condition that blocks the main VPBank loan.
+- When the advice is not to borrow and the balance still goes negative, the first actions include the owner funds to find, sized to the factual deficit and dated to the first negative week.
+- The forecast has no principal repayments of existing loans, only interest, and the data has no schedule. The rollover stress (R10) shows what happens if the line is not re-disbursed, under an assumed even 12-month run-off; the RM must still get the real schedule.
 - In 1,286 of 1,350 cases the payables due in some week exceed the forecast outflow of that week. The forecast looks smoothed, so this is treated as a sensitivity point, not a conflict.
 - The cheapest plan searches supplier extension, existing limit and one new loan, not every mix. No rate negotiation; no Tết bonus or tax modelling (not in the data).
 - The offline narrator is template-based. With a model, answers are still bounded by the guard and fall back to templates. The model client is tested against a fake network.
 - The model is an external API: only tokens and pre-computed figures leave the app. Detection is rule-based, so a person's name typed in free text that is not in the data is not recognised; production would add a Vietnamese named-entity model, and use an approved or self-hosted model under the bank's data-residency rules (the provider is a configuration switch).
-- Sandbox state is JSON in `runtime/` behind a lock in one server process; RM codes are a demo sign-in in a cookie, not authentication; rate-limit counters are in memory. Production: the bank's SSO, a transactional database (row versions already exist), branch-level access, a shared rate counter or API gateway, and the key in KMS/HSM.
+- Sandbox state is JSON in `runtime/` behind a lock in one server process; RM codes are a demo sign-in in a signed cookie (optionally behind `WCF_ACCESS_CODE`), not authentication; login failures are counted in memory; rate-limit counters are in memory. Production: the bank's SSO, a transactional database (row versions already exist), branch-level access, a shared rate counter or API gateway, and the key in KMS/HSM.
 - Feedback is counted, not yet learned from: approved RM notes going into the assistant's knowledge (with a second reviewer) is on the roadmap. The sample decisions are synthetic.
 
 ## Repository map
@@ -188,7 +209,7 @@ Also covered by tests:
 ```
 config/            parameters.json (every rule value + rationale), documents.json,
                    review_options.json (flag reasons, next steps, reasons for adjusting a plan), rms.json (SSO names for RM codes)
-wcf/               engine: data, analyze, forecast, eligibility, capacity, segment, evaluate, recommend, planner, unlock,
+wcf/               engine: data, debt (rollover stress, bank value), analyze, forecast, eligibility, capacity, segment, evaluate, recommend, planner, unlock,
                    suppliers, prefs, radar, pipeline, story (chart and date data), customer, review, trace, labels
                    governance: privacy, pii (detect, mask, encrypted token table, map back), identity (RM codes),
                    audit (state with versions, log), feedback (weekly table, similar cases)
@@ -198,7 +219,8 @@ app/               Flask UI (templates, static) + JSON API; charts.py (SVG chart
 scripts/           setup_data, batch_run, export_docs, seed_feedback
 demo/              feedback_seed.jsonl (synthetic sample decisions)
 tests/             practice set, situations & edge cases, advice quality, web gates, guardrails, model client,
-                   privacy, several RMs, rate limits, feedback
+                   privacy, several RMs, rate limits, feedback, banking views, security;
+                   test_full_dataset (all 1,350 cases, marked slow); webutil (signed-in test client)
 docs/              ARCHITECTURE (diagrams), API, PROMPTS, PARAMETERS, TESTING
 ```
 
@@ -208,5 +230,11 @@ Deliverable mapping:
 - Prompt Engineering Document → [docs/PROMPTS.md](docs/PROMPTS.md)
 - Business rules for the BRD → [docs/PARAMETERS.md](docs/PARAMETERS.md)
 - README Testing → [docs/TESTING.md](docs/TESTING.md) + [Testing](#testing)
+
+Not in the repository (see `.gitignore`), on purpose:
+- `data/ai-working-capital-financing/`: the organiser's dataset is not redistributed; `scripts/setup_data.py` unpacks it.
+- `runtime/`: what the app writes while running (RM decisions, audit log, encrypted token table, the sandbox keys `secret.key` and `vault.key`). A fresh clone starts empty.
+- `outputs/`: `scripts/batch_run.py` writes `batch_summary.csv` there; the figures quoted above come from it.
+- `.env`: model API keys and the app keys. Only `.env.example`, with no values, is committed.
 
 All data is synthetic (HACK4BIZ). Nothing here is a credit decision.

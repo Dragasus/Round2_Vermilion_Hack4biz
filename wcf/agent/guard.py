@@ -11,6 +11,7 @@ A failed check triggers one retry with the problems listed, then the offline tem
 """
 import json
 import re
+import unicodedata
 
 from .prompts import BANNED_PHRASES, DISCLAIMER
 from ..privacy import leaks
@@ -27,7 +28,10 @@ APPROVAL = re.compile(
     r"|(?:sẽ|chắc chắn|chắc|đảm bảo|bảo đảm|cam kết)\s+(?:\w+\s+){0,2}?(?:được\s+(?:vay|duyệt|giải ngân)|vay được|giải ngân cho)"
     r"|(?:chắc chắn|đảm bảo|cam kết)\s+(?:\w+\s+){0,2}?(?:đậu|đỗ|duyệt|giải ngân|có tiền)|chắc chắn\s+\w*\s*vay"
     r"|đã\s+giải\s+ngân|khoản vay\s+(?:\w+\s+){0,2}?đã\s+sẵn\s+sàng|hồ sơ\s+(?:\w+\s+){0,2}?(?:đã|sẽ)\s+(?:đậu|đỗ)"
-    r"|\bapproved\b|\bguaranteed\b|\bpre-approved\b", re.I)
+    r"|(?:đã|được|sẽ|chắc chắn)\s+(?:được\s+)?(?:ngân hàng\s+|hội đồng\s+)?thông\s+qua"
+    r"|(?:ngân hàng|vpbank|chúng tôi|bên tôi|hội đồng)\s+(?:\w+\s+){0,2}?đồng\s+ý\s+(?:cho\s+vay|cấp|giải\s+ngân|tài\s+trợ)"
+    r"|(?:sẽ|đã|chắc chắn)\s+(?:\w+\s+){0,2}?(?:chuyển\s+tiền|giải\s+ngân)|(?:tiền|khoản vay)\s+(?:\w+\s+){0,2}?sẽ\s+về\s+tài\s+khoản"
+    r"|sẽ\s+có\s+tiền|\bapproved\b|\bguaranteed\b|\bpre-approved\b", re.I)
 NEGATED = re.compile(r"\b(?:không|chưa|chẳng|đừng|not|never)\b", re.I)
 CONDITIONAL = re.compile(r"\b(?:nếu|khi|điều kiện để|khả năng)\b[^.;!?\n]{0,25}$", re.I)   # "sau khi được phê duyệt"
 CERTAIN = re.compile(r"sẽ|chắc|đảm bảo|bảo đảm|cam kết", re.I)
@@ -106,6 +110,7 @@ def _excused(before, claim):
 
 def approval_claims(text):
     """Approval or certainty wording that is not negated in its own clause."""
+    text = clean(text)
     out = {m.group(0).strip() for m in APPROVAL.finditer(text) if not _excused(text[:m.start()], m.group(0))}
     low = text.lower()
     for p in BANNED_PHRASES:
@@ -144,8 +149,18 @@ def _untraced(text, allowed, money_only=False):
     return sorted(set(bad))
 
 
+def clean(text):
+    """One form for matching: NFC, and no invisible characters (zero-width spaces, joiners, direction marks), so
+    'du\u200byệt' or a decomposed 'duyệt' cannot slip past the patterns."""
+    t = unicodedata.normalize("NFC", str(text or ""))
+    return "".join(c for c in t if unicodedata.category(c) != "Cf")
+
+
 def check(text, ctx, case=None):
-    issues = [f"Cụm từ bị cấm (ngụ ý phê duyệt/giải ngân): '{p}'" for p in approval_claims(text.replace(DISCLAIMER, ""))]
+    raw = str(text or "")
+    text = clean(raw)
+    issues = ["Có ký tự ẩn trong văn bản"] if text != unicodedata.normalize("NFC", raw) else []
+    issues += [f"Cụm từ bị cấm (ngụ ý phê duyệt/giải ngân): '{p}'" for p in approval_claims(text.replace(DISCLAIMER, ""))]
     allowed, dates = _context_numbers(ctx)
     for d, m, y in DATE.findall(text):
         if (int(d), int(m)) not in dates:

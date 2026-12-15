@@ -1,5 +1,6 @@
 """User protections (case 6.4): no implied approval, traceable figures, masked data,
 human approval before the customer sees anything, consent before analysis."""
+from webutil import khach
 import pytest
 
 from wcf.agent import guard
@@ -61,9 +62,9 @@ def test_workflow_consent_and_human_approval(client):
     assert c.post("/api/cases/SME0007/consent", json={"cic": True, "data_sharing": True}).status_code == 200
     assert c.get("/api/cases/SME0007/result").status_code == 200
     assert c.get("/api/cases/SME0007/customer-view").status_code == 403   # not approved yet
-    assert c.get("/khach/SME0007").status_code == 403
+    assert c.get(khach("SME0007")).status_code == 403
     assert c.post("/api/cases/SME0007/review", json={"status": "approved"}).status_code == 200
     assert c.get("/api/cases/SME0007/customer-view").status_code == 200
-    assert "Chưa nên vay thêm" in c.get("/khach/SME0007").get_data(as_text=True)
+    assert "Chưa nên vay thêm" in c.get(khach("SME0007")).get_data(as_text=True)
     assert c.post("/api/cases/SME0007/review", json={"status": "maybe"}).status_code == 422
     assert c.get("/api/cases/SME9999/result").status_code == 404

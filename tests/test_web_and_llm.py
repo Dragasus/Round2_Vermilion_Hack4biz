@@ -1,4 +1,5 @@
 """Web gates (consent, review, input checks) and the language-model client with a fake network."""
+from webutil import khach, sign_in
 import re
 
 import pytest
@@ -45,9 +46,9 @@ def test_case_pages_render(agreed, sme):
 
 def test_changed_numbers_withdraw_the_approval(agreed):
     assert agreed.post("/api/cases/SME0009/review", json={"status": "approved"}).status_code == 200
-    assert agreed.get("/khach/SME0009").status_code == 200
+    assert agreed.get(khach("SME0009")).status_code == 200
     agreed.post("/case/SME0009/whatif", data={"kind": "supplier", "item": "AP-SME0009-0037", "days": "30"})
-    assert agreed.get("/khach/SME0009").status_code == 403
+    assert agreed.get(khach("SME0009")).status_code == 403
 
 
 # ---------------------------------------------------------------- not approved: flag, reason, next step
@@ -65,7 +66,7 @@ def test_incomplete_flags_are_refused(agreed, body):
 def test_flag_hides_the_customer_page_and_can_be_classified(agreed):
     agreed.post("/api/cases/SME1091/review", json={"status": "approved"})
     assert agreed.post("/api/cases/SME1091/review", json={**FLAG, "note": "=1+1"}).status_code == 200
-    assert agreed.get("/khach/SME1091").status_code == 403                # an approval is withdrawn by the flag
+    assert agreed.get(khach("SME1091")).status_code == 403                # an approval is withdrawn by the flag
     f = agreed.get("/api/flags?reason=nguon_tra_no").get_json()
     assert f["open"] == 1 and f["rows"][0]["next_label"] == "Xác nhận công nợ với người mua" and f["rows"][0]["snapshot"]["product"] == "P-VPB-FACT"
     assert agreed.get("/api/flags?reason=khac").get_json()["rows"] == []
@@ -89,7 +90,7 @@ def test_flag_survives_new_numbers_and_closes_on_the_next_decision(agreed):
 def test_customer_page_is_plain_and_anonymous_to_internal_codes(agreed, sme):
     import re
     agreed.post(f"/api/cases/{sme}/review", json={"status": "approved", "note": "ghi chú nội bộ", "ack_blockers": True})
-    html = agreed.get(f"/khach/{sme}").get_data(as_text=True)
+    html = agreed.get(khach(sme)).get_data(as_text=True)
     text = re.sub(r"<[^>]+>", " ", html)
     assert "Đề xuất" in text and "không phải quyết định cấp tín dụng" in text
     assert not re.search(r"\bP-[A-Z]|\bA[PR]-|EBITDA|Gắn cờ|Nhật ký|ghi chú nội bộ|DN-SME|None", text)
@@ -206,11 +207,11 @@ def test_rm_summary_uses_names_not_codes(r9):
 def test_page_from_an_older_layout_needs_a_new_decision(agreed):
     from wcf import audit
     agreed.post("/case/SME0009/review", data={"status": "approved"})
-    assert agreed.get("/khach/SME0009").status_code == 200
+    assert agreed.get(khach("SME0009")).status_code == 200
     st = audit._load()
     st["SME0009"]["review"]["page"]["v"] = 1
     audit._save(st)
-    assert agreed.get("/khach/SME0009").status_code == 403
+    assert agreed.get(khach("SME0009")).status_code == 403
 
 
 @pytest.mark.parametrize("sme", ["SME0009", "SME0007"])
@@ -219,7 +220,7 @@ def test_customer_assistant_only_repeats_the_approved_page(agreed, sme):
     from wcf import audit
     from wcf.customer import page_text
     agreed.post(f"/api/cases/{sme}/review", json={"status": "approved"})
-    page = agreed.get(f"/khach/{sme}").get_data(as_text=True)
+    page = agreed.get(khach(sme)).get_data(as_text=True)
     corner = page.split('id="buddy"')[1]
     assert "data-a=" in corner and "data-tasks" not in corner and 'id="aiout"' not in corner and 'id="q"' not in corner
     approved = page_text(audit.get_state(sme)["review"]["page"])
@@ -259,7 +260,7 @@ def test_decision_from_profile_returns_to_profile(agreed):
     r = agreed.post("/case/SME0009/review", data={"status": "approved", "from": "profile"})
     assert r.status_code == 302 and r.headers["Location"].endswith("/case/SME0009/profile")
     html = agreed.get("/case/SME0009/profile").get_data(as_text=True)
-    assert "Đã duyệt" in html and "Gửi đường link trang khách hàng cho khách." in html
+    assert "Đã duyệt" in html and "Gửi đường link riêng của trang khách hàng cho khách" in html
 
 
 def test_case_screens_share_one_header(agreed):
@@ -345,7 +346,8 @@ def test_each_new_browser_gets_the_next_rm_code(client):
     first, second = server.app.test_client(), server.app.test_client()
     c1 = first.get("/").headers.get("Set-Cookie", "")
     c2 = second.get("/").headers.get("Set-Cookie", "")
-    n1, n2 = int(c1.split("rm=RM")[1][:3]), int(c2.split("rm=RM")[1][:3])
+    code = lambda h: server._signer.loads(h.split("rm=")[1].split(";")[0])
+    n1, n2 = int(code(c1)[2:]), int(code(c2)[2:])
     assert n2 == n1 + 1  # in order of first visit
     assert "Set-Cookie" not in first.get("/").headers  # the same browser keeps its code
     assert "Set-Cookie" not in server.app.test_client().get("/api/flags").headers  # the API never takes a code
@@ -358,8 +360,7 @@ def test_second_rm_on_a_stale_page_is_stopped(client):
     from wcf import audit
     client.post("/case/SME1091/consent", data={"cic": "on", "data": "on"})
     seen = audit.version("SME1091")[0]  # both RMs open the case now
-    other = server.app.test_client()
-    other.set_cookie("rm", "RM002")
+    other = sign_in(server.app.test_client(), "RM002")
     other.post("/case/SME1091/review", data={"status": "flagged", "reason": "nguon_tra_no", "next_step": "goi_khach_xac_minh", "ver": seen})
     assert audit.get_state("SME1091")["review"]["by"] == "RM002"
     r = client.post("/case/SME1091/review", data={"status": "approved", "ver": seen})  # RM001 still has the old page
@@ -411,7 +412,8 @@ def test_rm_notes_are_stored_masked_and_the_table_is_encrypted(agreed):
                                               "note": f"Gọi kế toán 0987654321 hỏi {buyer}"})
     stored = audit.get_state("SME0009")["review"]["note"]
     assert "0987654321" not in stored and buyer not in stored and "[SĐT_" in stored
-    assert "0987654321" in agreed.get("/flags").get_data(as_text=True)  # the RM's own pages show it back
+    assert "0987654321" in agreed.get("/case/SME0009").get_data(as_text=True)  # the case page (after consent) shows it back
+    assert "0987654321" not in agreed.get("/flags").get_data(as_text=True)  # the list of all flags shows tokens only
     vault = (audit.RUNTIME / "vault.bin").read_bytes()
     assert b"0987654321" not in vault and pii.encrypted()
     log = (audit.RUNTIME / "audit.jsonl").read_text(encoding="utf-8")
@@ -423,7 +425,7 @@ def test_only_an_rm_can_reveal_a_log_line_and_the_reveal_is_logged(agreed):
     from wcf import audit
     buyer = str(repo().rows("customers", "SME0009").ten.iloc[0])
     anon = server.app.test_client()
-    assert anon.post("/api/cases/SME0009/reveal", json={"text": "Hỏi [KH_01]"}).status_code == 403
+    assert anon.post("/api/cases/SME0009/reveal", json={"text": "Hỏi [KH_01]"}).status_code == 401
     j = agreed.post("/api/cases/SME0009/reveal", json={"text": "Hỏi [KH_01]"}).get_json()
     assert j["text"] == f"Hỏi {buyer}"
     assert audit.read_log("SME0009")[0]["event"] == "pii_revealed" and audit.read_log("SME0009")[0]["by"] == "RM001"

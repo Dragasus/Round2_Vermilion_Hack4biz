@@ -147,7 +147,10 @@ sequenceDiagram
 
 ## Several RMs
 
-- Identity: each browser gets the next RM code on its first visit (RM001, RM002…, `wcf/identity.py`); every state change and log line records it. With SSO, only the lookup changes; `config/rms.json` maps codes to SSO names.
+- Identity: each browser gets the next RM code on its first visit (RM001, RM002…, `wcf/identity.py`), in a cookie signed with `WCF_SECRET_KEY` (a hand-written code is refused). With `WCF_ACCESS_CODE` set, a new browser first types the shared code at `/login`. Every state change and log line records the RM of the session; the API ignores any `actor` sent in the body. With SSO, only the lookup changes; `config/rms.json` maps codes to SSO names.
+- Forged requests: page forms carry a token bound to the RM's cookie; the JSON API needs the cookie (not sent cross-site) and a JSON body. Responses carry `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`.
+- The customer's page lives at `/khach/{token}`: a random token made at each approval, so the case code cannot be used to read another customer's advice.
+- Revealing masked values (`/reveal`, RM notes) puts back only the customer's own values, after consent: another company's code stays a code.
 - Conflicts: each customer's state has a version and the last change (who, when, what). Page forms carry the version they were drawn with; a decision on a stale page is refused and names who changed it, instead of overwriting. Bulk actions skip such customers.
 - Limits of the sandbox: state is a JSON file guarded by a lock in one server process. Production: a transactional database with the same row version, SSO, branch-level access.
 

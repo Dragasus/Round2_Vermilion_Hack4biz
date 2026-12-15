@@ -5,7 +5,7 @@
   <h1>Khách {{ alias(sme_id) }} đã đồng ý chưa?</h1>
   <p>Tích hai ô khi khách đã đồng ý cho ngân hàng:</p>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
-  <form method="post" action="{{ url_for('consent', sme_id=sme_id) }}">
+  <form method="post" action="{{ url_for('consent', sme_id=sme_id) }}">{{ csrf_field() }}
     <label class="chk"><input type="checkbox" name="cic"> Tra CIC: nhóm nợ, dư nợ ở nơi khác, nợ quá hạn.</label>
     <label class="chk"><input type="checkbox" name="data"> Dùng sao kê, hóa đơn, công nợ và báo cáo tháng để dự báo dòng tiền. Tên và mã số được che trước khi gửi cho AI.</label>
     <p class="muted">Dữ liệu thử nghiệm, coi như khách đã đồng ý. Thời điểm và người ghi nhận được lưu trong nhật ký.</p>

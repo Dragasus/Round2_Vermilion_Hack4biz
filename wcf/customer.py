@@ -29,7 +29,7 @@ def _plain(s):
 
 # the product's main risk in the owner's words; the RM page keeps the bank wording
 OWNER_RISK = {
-    "P-MB-WC": "Ngân hàng giữ hàng tồn kho làm bảo đảm và cho vay tối đa 40% giá trị. Hàng đã thế chấp không được bán khi chưa trả nợ",
+    "P-MB-WC": "Ngân hàng nhận hàng tồn kho làm bảo đảm và cho vay tối đa 40% giá trị. Hàng vẫn được bán nếu Quý khách nhập hàng khác thay vào, hoặc chuyển tiền bán hàng về tài khoản trả nợ",
     "P-VCB-OD": "Thấu chi tính lãi theo ngày. Tiền bán hàng về chậm ngày nào thì trả thêm lãi ngày đó",
     "P-VPB-OD-TSBD": "Thấu chi tính lãi theo ngày. Tiền bán hàng về chậm ngày nào thì trả thêm lãi ngày đó",
     "P-BIDV-FACT": "Nếu người mua trả chậm, Quý khách vẫn phải trả nợ ngân hàng đúng hạn",
@@ -132,7 +132,7 @@ def customer_page(result, ctx=None):
     page["why"] = _why(ctx)
     page["insights"], page["insight_note"] = _insights(ctx, page, need)
     if not p:
-        page.update(advice="Chưa cần vay ngay" if d == "chua_can_vay_ngay" else "Chưa nên vay thêm", reason=NOT_LENDING_PLAIN.get(d, "Hiện chưa nên vay thêm."),
+        page.update(advice="Chưa cần vay ngay" if d in ("chua_can_vay_ngay", "khong_vay_dung_dem_ncc") else "Chưa nên vay thêm", reason=NOT_LENDING_PLAIN.get(d, "Hiện chưa nên vay thêm."),
                     compare=_compare(ctx, d))
         page["todo"] = [_todo(a) for a in ctx["viec_nen_lam"] if a["loai"] == "lam_ngay"][:3]
         return page

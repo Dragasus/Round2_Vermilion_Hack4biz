@@ -93,13 +93,13 @@ def save_draft(result, case, fields, reason="", actor=None):
     for k in EDITABLE:
         if k not in (fields or {}):
             continue  # a field the caller did not send stays as drafted
-        v = " ".join(str(fields[k] or "").split())[:600]
+        v = " ".join(guard.clean(fields[k]).split())[:600]  # no invisible characters in text the customer will read
         if v != " ".join(orig[k].split()):
             edits[k] = v
     if not edits:
         audit.clear_draft(result["sme_id"])
         return None
-    reason = " ".join(str(reason or "").split())[:300]
+    reason = " ".join(guard.clean(reason).split())[:300]
     if not reason:
         raise ReviewError(["Ghi lý do sửa để lưu vào nhật ký"])
     if "situation" in edits and not edits["situation"]:

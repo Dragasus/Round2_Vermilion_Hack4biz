@@ -64,7 +64,7 @@ def build_context(result, case_meta=None):
             "loss_months", "cic_group", "debt_outstanding", "limit_unused", "limit_utilization", "ar_open", "ar_overdue",
             "ar_confirmed", "ar_unconfirmed_anchor", "ap_due_13w", "ap_largest", "rec_amount", "uncovered", "rec_cost", "rec_rate",
             "rec_days", "rec_coverage", "rec_disb_days", "rec_repay_date", "gp_preserved", "net_benefit", "vpb_cost",
-            "vpb_rate", "vpb_cost_diff", "vpb_break_even_rate", "bank_method_need", "monthly_operating_loss",
+            "vpb_rate", "vpb_cost_diff", "vpb_cost_diff_abs", "vpb_coverage", "rec_coverage", "vpb_break_even_rate", "bank_method_need", "monthly_operating_loss",
             "ebitda_12m", "interest_12m", "interest_cover", "debt_to_revenue", "revenue_12m", "collection_risk", "need_with_risk", "ccc_days", "collateral_value",
             "limit_total", "gp_low", "net_low", "after_min", "gap_cost", "gap_saving", "gap_financed", "gap_min_after", "gap_close_month", "gap_close_share",
             "gap_close_w26", "interest_month", "ebitda_month", "cover_target_month", "overdue_pull_forward", "ar_top_customer_share"]

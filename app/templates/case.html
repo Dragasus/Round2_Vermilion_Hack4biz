@@ -19,9 +19,9 @@
 <section class="changed">
   <div><b>Đang thử</b><ul>{% for t in r.prefs_text %}<li>Khách yêu cầu: {{ t }}</li>{% endfor %}{% for m in scenario.moves or [] %}<li>{{ m.label|soft }}</li>{% endfor %}{% if stress %}<li>Kịch bản: {% if stress.delay_days %}người mua trả chậm {{ stress.delay_days }} ngày {% endif %}{% if stress.revenue_drop %}tiền thu giảm {{ stress.revenue_drop|pct(0) }} {% endif %}{% if stress.buffer is defined %}mức an toàn {{ stress.buffer|vnd }}{% endif %}</li>{% endif %}</ul>
     <div class="inline">
-    {% if r.prefs_text %}<form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}"><input type="hidden" name="clear" value="1"><button class="quiet">Bỏ yêu cầu của khách</button></form>{% endif %}
-    {% if scenario.moves %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}"><input type="hidden" name="clear" value="1"><button class="quiet">Bỏ thay đổi hóa đơn</button></form>{% endif %}
-    {% if stress %}<form method="post" action="{{ url_for('save_stress', sme_id=r.sme_id) }}"><input type="hidden" name="clear" value="1"><button class="quiet">Bỏ kịch bản</button></form>{% endif %}</div></div>
+    {% if r.prefs_text %}<form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}">{{ csrf_field() }}<input type="hidden" name="clear" value="1"><button class="quiet">Bỏ yêu cầu của khách</button></form>{% endif %}
+    {% if scenario.moves %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}">{{ csrf_field() }}<input type="hidden" name="clear" value="1"><button class="quiet">Bỏ thay đổi hóa đơn</button></form>{% endif %}
+    {% if stress %}<form method="post" action="{{ url_for('save_stress', sme_id=r.sme_id) }}">{{ csrf_field() }}<input type="hidden" name="clear" value="1"><button class="quiet">Bỏ kịch bản</button></form>{% endif %}</div></div>
   <table class="tbl"><tr><th></th><th>Trước</th><th>Sau</th></tr>
     <tr><td>Đề xuất</td>{% for x in (changed.before, changed.after) %}<td>{{ x.label }}</td>{% endfor %}</tr>
     <tr><td>Cần vay</td>{% for x in (changed.before, changed.after) %}<td>{{ x.need|vnd }}</td>{% endfor %}</tr>
@@ -37,16 +37,16 @@
     <details class="tweak" {% if notice=='constraints' %}open{% endif %}><summary class="btn quiet">Thử thay đổi</summary>
       <div class="tweaks">
         {% if notice=='constraints' %}<p class="alert">Chưa hiểu yêu cầu vừa nhập. Có thể viết: không thế chấp, không vay công ty tài chính công nghệ, chỉ VPBank, không để người mua biết, cần tiền trong 9 ngày.</p>{% endif %}
-        <form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}"><label for="ctext">Khách yêu cầu gì về khoản vay?</label>
+        <form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="ctext">Khách yêu cầu gì về khoản vay?</label>
           <span class="inline"><input id="ctext" name="text" class="grow" maxlength="500" placeholder="Không muốn thế chấp hàng tồn, cần tiền trong 9 ngày"><button>Áp dụng</button></span></form>
-        <form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}"><label for="wkind">Nếu một hóa đơn được trả sớm hoặc chậm hơn?</label>
+        <form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="wkind">Nếu một hóa đơn được trả sớm hoặc chậm hơn?</label>
           <span class="inline"><select name="kind" id="wkind" aria-label="Loại hóa đơn"><option value="supplier">Khách trả nhà cung cấp</option><option value="customer">Người mua trả khách</option></select>
           <select name="item" id="witem" class="grow" aria-label="Hóa đơn">
             {% for i in an.payables['items']|sort(attribute='con_lai', reverse=true) %}<option data-k="supplier" value="{{ i.id }}">{{ i.con_lai|vnd }}, hạn {{ i.han|d }}, {{ i.ncc }}</option>{% endfor %}
             {% for i in an.receivables['items']|sort(attribute='con_lai', reverse=true) %}<option data-k="customer" value="{{ i.id }}">{{ i.con_lai|vnd }}, dự kiến {{ i.du_kien|d }}, {{ i.khach }}</option>{% endfor %}
           </select></span>
           <span class="inline"><label for="wdays">chậm</label><input type="number" name="days" id="wdays" value="30" min="-120" max="120"> ngày <span class="muted">(số âm là trả sớm)</span> <button>Áp dụng</button></span></form>
-        <form method="post" action="{{ url_for('set_today', sme_id=r.sme_id) }}"><label for="asof">Tính hạn nộp như thể hôm nay là</label>
+        <form method="post" action="{{ url_for('set_today', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="asof">Tính hạn nộp như thể hôm nay là</label>
           <span class="inline"><input id="asof" type="date" name="as_of" value="{{ r.as_of }}" min="{{ date_min }}" max="{{ date_max }}"><button>Áp dụng</button></span></form>
       </div></details>
   </div>
@@ -60,7 +60,7 @@
         <p class="src">Từ tiền khả dụng ngày {{ as_of()|d }}, cộng thu và trừ chi dự kiến từng tuần (Phụ lục A). Tam giác dưới trục: khoản chi lớn và ngày tiền về trả nợ.</p>
       </section>
       <details class="blk sim" id="scenario"{% if stress %} open{% endif %}><summary><b>Mô phỏng kịch bản</b><span>Người mua trả chậm, doanh thu giảm, đổi mức an toàn: khuyến nghị có đổi không?</span></summary>
-        <form method="post" action="{{ url_for('save_stress', sme_id=r.sme_id) }}" class="sens-in" data-sens="{{ url_for('api_sensitivity', sme_id=r.sme_id) }}">
+        <form method="post" action="{{ url_for('save_stress', sme_id=r.sme_id) }}" class="sens-in" data-sens="{{ url_for('api_sensitivity', sme_id=r.sme_id) }}">{{ csrf_field() }}
           <label><span>Người mua trả chậm <output data-for="delay_days">{{ base_stress.delay_days }} ngày</output></span>
             <input type="range" name="delay_days" min="0" max="{{ limits.delay_days[1] }}" step="1" value="{{ base_stress.delay_days }}" data-unit="ngày"></label>
           <label><span>Doanh thu giảm <output data-for="revenue_drop">{{ (base_stress.revenue_drop*100)|round|int }}%</output></span>
@@ -99,7 +99,7 @@
         {% set ex2 = exc[:2] %}{% set na = [1, 3 - ex2|length]|max %}
         <ol class="nba-list">
           {% for c in ex2 %}<li class="lv-{{ 'high' if c.status=='bad' else 'mid' }}"><b>{{ 'Giải quyết mâu thuẫn' if c.status=='bad' else 'Xác minh' }}: {{ c.title|lcap }}</b><small>{{ c.text|soft|truncate(110, false, '…', 0) }}</small>
-            {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix"><input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="linkish">{{ c.fix.label }}</button></form>{% endif %}</li>{% endfor %}
+            {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="linkish">{{ c.fix.label }}</button></form>{% endif %}</li>{% endfor %}
           {% for a in v.asks[:na] %}<li class="lv-{{ 'high' if a.level=='cao' else 'mid' }}"><b>Hỏi khách</b><small>{{ a.text|truncate(110, false, '…', 0) }}</small></li>{% endfor %}
           {% if rec.lending and miss %}<li class="lv-mid"><b>Bổ sung {{ miss|length }} giấy tờ</b><small>{{ miss|map(attribute='name')|join('; ')|truncate(110, false, '…', 0) }}</small></li>{% endif %}
           <li class="lv-go"><b><a href="#advisory">Đọc và duyệt bản tư vấn</a></b><small>{{ stage.label }}{% if block %}; {{ block|length }} mâu thuẫn dữ liệu chặn duyệt{% endif %}</small></li>
@@ -192,7 +192,7 @@
 
   <div class="split even">
   {% if rec.vpbank_alt %}{% set a = rec.vpbank_alt %}<section class="blk vpb-box"><h3>Phương án VPBank (mục 6.3)</h3>
-    {% if a.status=='eligible' %}<p>{{ a.product.name }}: {{ a.product.amount|vnd }}, chi phí {{ fig(facts,'vpb_cost') }}, lãi {{ fig(facts,'vpb_rate') }} một năm, có tiền sau {{ a.product.disb_days }} ngày, xếp hạng {{ a.product.rank }}. {% if facts.vpb_cost_diff.value %}{{ 'Đắt hơn' if facts.vpb_cost_diff.value > 0 else 'Rẻ hơn' }} phương án đề xuất {{ facts.vpb_cost_diff.value|abs|vnd }}.{% endif %}</p>
+    {% if a.status=='eligible' %}<p>{{ a.product.name }}: {{ a.product.amount|vnd }}, chi phí {{ fig(facts,'vpb_cost') }}, lãi {{ fig(facts,'vpb_rate') }} một năm, có tiền sau {{ a.product.disb_days }} ngày, xếp hạng {{ a.product.rank }}. {% if a.product.coverage < plan.coverage - 0.005 %}Chỉ phủ {{ fig(facts,'vpb_coverage') }} nhu cầu, so với {{ fig(facts,'rec_coverage') }} của phương án đề xuất. {% endif %}{% if facts.vpb_cost_diff.value %}{{ 'Đắt hơn' if facts.vpb_cost_diff.value > 0 else 'Rẻ hơn' }} phương án đề xuất {{ facts.vpb_cost_diff.value|abs|vnd }}{{ ' nhưng cho vay ít hơn' if a.product.coverage < plan.coverage - 0.005 and facts.vpb_cost_diff.value < 0 }}.{% endif %}</p>
       {% if a.what_would_make_it_better %}<p>VPBank sẽ là lựa chọn tốt hơn nếu {{ a.what_would_make_it_better|join('; hoặc ') }}.</p>{% endif %}
     {% elif a.product %}<p>Chưa có sản phẩm VPBank phù hợp. Gần nhất là {{ a.product.name|lower }}. {{ 'Khách đủ điều kiện hồ sơ nhưng không xếp hạng được vì ' if a.status=='eligible_not_rankable' else '' }}{{ a.blocking }}.</p>
     {% else %}<p>Không có sản phẩm VPBank nào trong phạm vi hồ sơ này.</p>{% endif %}
@@ -224,8 +224,8 @@
   <span id="recommend" class="anchor"></span><span id="approve" class="anchor"></span>
   <div class="adv-grid">
   <article class="memo">
-    <header class="memo-h"><div><p class="eyebrow">Bản đề xuất tư vấn · {{ r.case_alias }}</p><h2>{{ rec.label }}</h2><p class="memo-disc">Đề xuất tư vấn, chưa phải quyết định cấp tín dụng.</p></div>
-      <span class="tag {{ 'ok' if rv and rv.status=='approved' else ('no' if rv else '') }}">{{ 'Đã duyệt' if rv and rv.status=='approved' else ('Gắn cờ' if rv else 'Nháp') }}</span></header>
+    <header class="memo-h"><div><p class="eyebrow">Bản đề xuất tư vấn · {{ r.case_alias }}</p><h2>{% if rec.lending and plan and not rec.combo %}{{ plan.name }}{% if plan.provider not in plan.name %} ({{ plan.provider }}){% endif %}{% else %}{{ rec.label }}{% endif %}</h2><p class="memo-disc">Đề xuất tư vấn, chưa phải quyết định cấp tín dụng.</p></div>
+      {% if rv %}<span class="tag {{ 'ok' if rv.status=='approved' else 'no' }}">{{ 'Đã duyệt tư vấn' if rv.status=='approved' else 'Gắn cờ' }}</span>{% endif %}</header>
     {% if rec.lending %}
     {% if not v.repay_ok %}<p class="cond"><b>Khuyến nghị có điều kiện.</b> Nguồn trả nợ mới là suy luận từ dự báo, chưa có hóa đơn bán hay hợp đồng. Chỉ tư vấn vay khi đã xác minh, hoặc ghi rõ điều kiện này trong bản gửi khách.</p>{% endif %}
     <dl class="memo-dl">
@@ -236,6 +236,7 @@
       <div><dt>Phương án thay thế</dt><dd>{% if cheaper %}{{ 'Nhà cung cấp cho trả chậm' if gp.needs_confirm else 'Chia khoản vay' }}: tốn {{ fig(facts,'gap_cost') }}, tiết kiệm {{ fig(facts,'gap_saving') }}{{ ', cần nhà cung cấp đồng ý bằng văn bản' if gp.needs_confirm }}.{% elif rec.vpbank_alt and rec.vpbank_alt.status=='eligible' and not plan.vpbank %}{{ rec.vpbank_alt.product.name }} VPBank, {{ 'đắt hơn' if facts.vpb_cost_diff.value > 0 else 'rẻ hơn' }} {{ facts.vpb_cost_diff.value|abs|vnd }}.{% elif v.rows|length > 2 %}{{ v.rows[1].name }}: {{ v.rows[1].fit_label|lower }}, chi phí {{ v.rows[1].cells.cost.text }}.{% else %}Không có phương án vay khác đủ điều kiện.{% endif %} <a href="#financing">So sánh</a></dd></div>
       <div><dt>Rủi ro</dt><dd>{{ plan.risk }}{% for w in rec.warnings %} {{ w.text|soft }}{% endfor %}</dd></div>
       <div><dt>Lợi ích ròng</dt><dd>Từ {{ fig(facts,'net_low') }} đến {{ fig(facts,'net_benefit') }}. Mức thấp tính từ {{ rec.benefit.low_basis|soft }}.</dd></div>
+      {% set bv = rec.bank_value %}{% if bv %}<div><dt>Giá trị cho VPBank</dt><dd>{{ bv.basis|cap }} ({{ bv.code }}): lợi nhuận đã trừ rủi ro {{ fig(facts,'bank_profit') }} = thu lãi và phí {{ fig(facts,'bank_income') }} − chi phí vốn {{ fig(facts,'bank_funding') }} − tổn thất dự kiến {{ fig(facts,'bank_el') }} − chi phí hồ sơ {{ fig(facts,'bank_opex') }}. <span class="muted">{{ bv.note }}</span></dd></div>{% endif %}
       <div><dt>Bản chất thiếu hụt</dt><dd>{{ nat.label }}</dd></div>
     </dl>
     <p class="why-plan">{{ v.why_plan }}</p>
@@ -276,7 +277,7 @@
       {% set dr = st.draft %}
       {% if dr and dr.changed %}<p class="alert">Số liệu đã đổi sau khi sửa ({{ dr.changed|lower }}). Đọc lại đoạn đã sửa trước khi duyệt.</p>{% endif %}
       {% if edit_error %}<div class="alert" role="alert">{% for e in edit_error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-      <form method="post" action="{{ url_for('save_draft', sme_id=sme_id) }}#approve" class="edit">
+      <form method="post" action="{{ url_for('save_draft', sme_id=sme_id) }}#approve" class="edit">{{ csrf_field() }}
         {% for k, label in editable.items() %}<label for="e-{{ k }}">{{ label }}{% if dr and dr.edits and k in dr.edits %} <span class="chip">RM đã sửa</span>{% endif %}</label>
         <textarea id="e-{{ k }}" name="{{ k }}" rows="{{ 2 if k=='rm_note' else 3 }}" maxlength="600"{% if k=='rm_note' %} placeholder="Ví dụ: Tôi sẽ gọi anh chị trước ngày 12/12 để cùng chuẩn bị hồ sơ."{% endif %}>{{ edit_draft.get(k, cur[k]) }}</textarea>{% endfor %}
         <label for="e-reason">Lý do sửa <span class="muted">(bắt buộc khi có thay đổi, lưu vào nhật ký)</span></label>

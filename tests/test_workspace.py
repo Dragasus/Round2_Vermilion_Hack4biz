@@ -1,4 +1,5 @@
 """Decision workspace: scenario analysis, gap nature, evidence chain, data-quality gate, decision matrix, RM edits (HITL)."""
+from webutil import khach
 import math
 
 import pytest
@@ -121,7 +122,7 @@ def test_saving_a_scenario_withdraws_the_approval(agreed):
     assert agreed.post("/api/cases/SME0009/review", json={"status": "approved"}).status_code == 200
     agreed.post("/case/SME0009/stress", data={"delay_days": "7", "revenue_drop": "0", "buffer": "346000000"})
     assert audit.get_scenario("SME0009") == {"stress": {"delay_days": 7}}
-    assert agreed.get("/khach/SME0009").status_code == 403
+    assert agreed.get(khach("SME0009")).status_code == 403
     agreed.post("/case/SME0009/stress", data={"clear": "1"})
     assert audit.get_scenario("SME0009") == {}
 
@@ -144,7 +145,7 @@ def test_rm_edit_is_approved_with_its_audit_trail(agreed):
     assert note in agreed.get("/case/SME0009/customer").get_data(as_text=True)  # preview shows the edit
     rv = agreed.post("/api/cases/SME0009/review", json={"status": "approved"}).get_json()
     assert rv["edits"]["edits"] == {"rm_note": note}
-    assert note in agreed.get("/khach/SME0009").get_data(as_text=True)
+    assert note in agreed.get(khach("SME0009")).get_data(as_text=True)
     events = [x["event"] for x in audit.read_log("SME0009")]
     assert "rm_draft_saved" in events
     log = agreed.get("/audit?case=SME0009").get_data(as_text=True)
@@ -193,7 +194,7 @@ def test_data_contradiction_blocks_approval_until_confirmed(agreed):
     from wcf import audit
     assert agreed.post("/api/cases/SME1319/review", json={"status": "approved"}).status_code == 422
     assert agreed.post("/api/cases/SME1319/review", json={"status": "approved", "ack_blockers": True}).status_code == 422  # needs a note
-    assert agreed.get("/khach/SME1319").status_code == 403
+    assert agreed.get(khach("SME1319")).status_code == 403
     assert any(x["event"] == "rm_review_blocked" and x["details"].get("blockers") for x in audit.read_log("SME1319"))
     rv = agreed.post("/api/cases/SME1319/review", json={"status": "approved", "ack_blockers": True, "note": "Đã gọi chủ hộ đối chiếu sổ"}).get_json()
     assert rv["status"] == "approved" and rv["blockers_confirmed"]

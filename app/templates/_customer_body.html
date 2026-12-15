@@ -49,8 +49,8 @@
       <li class="done"><div class="c-st"><b>Xem tư vấn của chuyên viên</b>{% if ms.today %}<time>Hôm nay, {{ (ms.today.date|d)[:5] }}</time>{% endif %}</div><p>Quý khách đang xem trang này.</p></li>
       {% if page.todo %}<li><div class="c-st"><b>Chuẩn bị giấy tờ</b>{% if page.todo_by %}<time>Trước {{ page.todo_by[:5] }}</time>{% endif %}</div>
         <ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% if page.bank_does %}<p class="muted">Các giấy tờ khác ngân hàng sẽ tự lấy.</p>{% endif %}</li>{% endif %}
-      {% if ms.file %}<li class="key"><div class="c-st"><b>Nộp hồ sơ cho chuyên viên</b><time>{{ ms.file.date|d }}</time></div><p>{{ 'Còn ' ~ ms.file.days ~ ' ngày. ' if ms.file.days > 0 else 'Hạn chót là hôm nay. ' }}Nộp đúng hạn để có tiền kịp ngày cần chi.</p></li>{% endif %}
-      {% if ms.need %}<li><div class="c-st"><b>Nhận tiền vay</b><time>{{ ms.need.date|d }}</time></div><p>Ngày cần có tiền để chi trả. Ngân hàng chỉ giải ngân sau khi thẩm định và duyệt hồ sơ.</p></li>{% endif %}
+      {% if ms.file %}<li class="key"><div class="c-st"><b>Nộp hồ sơ cho chuyên viên</b><time>{{ ms.file.date|d }}</time></div><p>{{ 'Còn ' ~ ms.file.days ~ ' ngày. ' if ms.file.days > 0 else 'Hạn chót là hôm nay. ' }}Nộp đúng hạn để ngân hàng kịp thẩm định trước ngày cần chi.</p></li>{% endif %}
+      {% if ms.need %}<li><div class="c-st"><b>Ngày cần có tiền</b><time>{{ ms.need.date|d }}</time></div><p>Ngày Quý khách phải chi trả. Ngân hàng chỉ giải ngân nếu hồ sơ được thẩm định và phê duyệt.</p></li>{% endif %}
       {% if ms.repay %}<li><div class="c-st"><b>Trả nợ</b><time>{{ ms.repay.date|d }}</time></div>{% if repay %}<p>{{ repay.value }}.</p>{% endif %}</li>{% endif %}
     </ol>
   </section>

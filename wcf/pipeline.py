@@ -2,6 +2,7 @@
 Returns one JSON-serialisable dict per case. The AI layer only reads this dict."""
 from datetime import date
 
+from . import debt as DEBT
 from .analyze import analyze
 from .data import repo as default_repo
 from .evaluate import evaluate_products, non_credit_options, timing
@@ -107,6 +108,9 @@ def run_case(sme_id, scenario=None, repo=None, extras=True):
     products = evaluate_products(repo, case, pos, tm, prefs)
     ncs = non_credit_options(repo, case, pos, tm, fc, analysis)
     rec = decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs)
+    # banking views the reference forecast does not give: principal of existing loans, value for the bank (wcf/debt.py)
+    analysis["debt_service"] = DEBT.rollover_stress(case, pos, rec, analysis, tb)
+    rec["bank_value"] = DEBT.bank_value(case, rec, tb)
     plan = rec["plan"]
     unlocks, gap_plan = [], None
     if extras and (rec["lending"] or rec["decision"] == "khong_du_dieu_kien_tin_dung"):

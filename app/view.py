@@ -35,7 +35,8 @@ def answer(r):
                                       "khong_nen_vay_hop_dong_lo": "Không nên cho vay: hợp đồng khách sắp làm đang lỗ.",
                                       "khong_nen_vay_ngan_han": "Không nên cho vay ngắn hạn: chưa thấy nguồn tiền nào để trả.",
                                       "khong_du_dieu_kien_tin_dung": "Chưa có sản phẩm nào khách đủ điều kiện.",
-                                      "chua_can_vay_ngay": "Chưa cần vay ngay: thời điểm thiếu tiền còn xa."}.get(rec["decision"], rec["label"] + "."), "tone": "stop"}
+                                      "chua_can_vay_ngay": "Chưa cần vay ngay: thời điểm thiếu tiền còn xa.",
+                                      "khong_vay_dung_dem_ncc": "Chưa cần vay: xin nhà cung cấp cho trả chậm là đủ giữ mức an toàn."}.get(rec["decision"], rec["label"] + "."), "tone": "stop"}
     p = rec["plan"]
     amount = fmt.vnd(rec["combo"]["amount"] if rec["combo"] else p["amount"])
     if p["deadline_status"] == "het_kip":
