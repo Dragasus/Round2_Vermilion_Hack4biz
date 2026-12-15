@@ -26,14 +26,17 @@ flowchart LR
     TB[(trace.py<br/>fact book)]
   end
   subgraph AI["AI layer (wcf/agent)"]
-    CTX[context.py<br/>masked CONTEXT]
+    CTX[context.py<br/>CONTEXT from engine results]
+    PII[pii.py<br/>detect, mask, map back,<br/>encrypted token table]
+    PQ[portfolio.py<br/>assistant without a case]
     LLM[llm.py<br/>Anthropic / OpenAI-compatible / offline]
     G[guard.py<br/>no approval language,<br/>traceable and correctly named numbers,<br/>no identity leak]
     NR[narrator.py<br/>template fallback]
     CN[prefs.py<br/>customer constraints<br/>from free text]
   end
   UI[Flask UI + JSON API<br/>app/server.py]
-  AU[(audit.py<br/>consent, review,<br/>masked log)]
+  AU[(audit.py<br/>consent, review with feedback,<br/>versions, masked log)]
+  ID[identity.py<br/>RM code per browser,<br/>SSO name later]
   Data --> AN & FC & EL
   FC --> EV --> RC --> PL
   FC --> RD
@@ -42,9 +45,12 @@ flowchart LR
   AN --> RC
   AN & FC & EV & RC --> TB
   PL --> TB
-  RC --> CTX --> LLM --> G
+  RC --> CTX --> PII --> LLM --> G
+  G -- passed --> PII
+  RD --> PQ --> PII
   G -- fail x2 --> NR
   UI --> AU
+  UI --> ID
   UI --> Engine
   UI --> AI
 ```
@@ -110,6 +116,44 @@ sequenceDiagram
     UI-->>C: nothing (HTTP 403)
   end
 ```
+
+## Personal data: detect, mask, map back
+
+Asked by the bank at the second workshop: when an external model API is used, find personal data, hide it, and map it back.
+
+```mermaid
+sequenceDiagram
+  participant RM
+  participant APP as App (wcf/agent)
+  participant PII as pii.py + encrypted token table
+  participant LLM as External model
+  participant G as Guard
+  RM->>APP: question ("KHACH HANG SIEU THI 01 trả khi nào? gọi 0912…")
+  APP->>PII: mask CONTEXT (known values) + question (values and patterns)
+  PII-->>APP: "[KH_01] trả khi nào? gọi [SĐT_01]" (new tokens saved, encrypted)
+  APP->>LLM: tokens and pre-computed figures only
+  LLM-->>APP: answer with tokens
+  APP->>G: approval language, traceable figures, no real value
+  G-->>APP: ok (else retry once, then template)
+  APP->>PII: map tokens back
+  APP-->>RM: answer with real names + "đã che N thông tin"
+  APP->>APP: log question and answer as tokens
+```
+
+- Detection: by column (company, buyers, suppliers, tax code, accounts), by pattern in typed text (phone, e-mail, 12-digit citizen ID, tax code, account) and by known names written without accents or in another case, including other companies in the portfolio. Patterns run only on typed text, so engine amounts are never taken for IDs.
+- Storage: RM notes are stored as tokens; the token table is AES-256-GCM encrypted (`WCF_VAULT_KEY`; KMS/HSM in production). Logs and CSV never hold real values.
+- Map back: on RM pages, and on the log page through `/api/cases/{id}/reveal` for a signed-in RM; every reveal is logged.
+- Portfolio assistant: one prompt may list several customers, but only by code with the figures already on the portfolio page (no names, no CIC, no product).
+
+## Several RMs
+
+- Identity: each browser gets the next RM code on its first visit (RM001, RM002…, `wcf/identity.py`); every state change and log line records it. With SSO, only the lookup changes; `config/rms.json` maps codes to SSO names.
+- Conflicts: each customer's state has a version and the last change (who, when, what). Page forms carry the version they were drawn with; a decision on a stale page is refused and names who changed it, instead of overwriting. Bulk actions skip such customers.
+- Limits of the sandbox: state is a JSON file guarded by a lock in one server process. Production: a transactional database with the same row version, SSO, branch-level access.
+
+## Feedback from RM decisions
+
+Every decision stores `feedback = {agreed, engine plan, final plan, adjust_reason | flag_reason, rules}`. `rules` fingerprints `config/*.json`, so a later rule change can be told apart from a change of mind. Approving a plan different from the engine's proposal requires a reason from `adjust_reasons`. Roadmap: show similar past decisions and approved notes in the assistant, and override reasons per week on `/flags` (a rule that keeps being overridden is a rule to review; the policy owner approves any change, the AI never changes rules itself).
 
 ## As-Is and To-Be (summary; full diagrams in the Business Flow deliverable)
 

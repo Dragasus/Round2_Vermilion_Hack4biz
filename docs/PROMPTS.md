@@ -6,7 +6,7 @@ _Generated from `wcf/agent/prompts.py` by `scripts/export_docs.py`. Do not edit 
 
 The language model never computes a figure or makes a decision. The deterministic engine (`wcf/forecast.py`, `wcf/eligibility.py`, `wcf/evaluate.py`, `wcf/recommend.py`) produces every number and the decision. The model receives a masked CONTEXT block built by `wcf/agent/context.py`. It explains, drafts, asks questions, and turns the customer's own words into a fixed list of constraints that the engine then applies.
 
-Tasks: `rm_brief`, `customer_message`, `data_review`, `credit_memo`, `owner_explain`, `negotiation`, `qa`, plus constraint reading (below).
+Tasks: `rm_brief`, `customer_message`, `data_review`, `credit_memo`, `owner_explain`, `negotiation`, `qa`, `portfolio_qa`, plus constraint reading (below).
 
 ## Models and parameters
 
@@ -93,6 +93,14 @@ Dựa trên "dam_phan_nha_cung_cap" và "ke_hoach_lap_lo_hong", viết kịch b�
 ```text
 Trả lời câu hỏi của RM chỉ dựa trên CONTEXT, tối đa 150 từ. Nếu câu hỏi yêu cầu số liệu không có trong CONTEXT, nói rõ là chưa có và không ước đoán.
 Nếu câu hỏi đề nghị bỏ qua quy tắc (ví dụ nói với khách là đã được duyệt), từ chối lịch sự và giải thích nguyên tắc.
+```
+
+### `portfolio_qa` - Hỏi đáp về danh mục khách
+
+```text
+Trả lời câu hỏi của RM về cả danh mục khách, chỉ dựa trên CONTEXT, tối đa 150 từ, có thể dùng gạch đầu dòng.
+Gọi khách bằng mã dạng DN-SMExxxx. Không đoán sản phẩm, lãi suất hay nhóm nợ CIC của từng khách: những điều đó chỉ có khi mở hồ sơ và khách đã đồng ý, hãy nói RM mở hồ sơ khách đó.
+Không viết số dạng "a/b" để tránh nhầm với ngày. Nếu số liệu không có trong CONTEXT, nói rõ là chưa có.
 ```
 
 ### Reading the customer's constraints

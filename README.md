@@ -4,7 +4,8 @@ An MVP that helps a bank relationship manager (RM) spot an SME's working-capital
 
 **Design principle: rules compute, AI explains, humans decide.**
 - A deterministic engine produces every figure and the decision. It reproduces the organiser's practice set exactly (50/50 cash positions, 684/684 eligibility results).
-- The language model only explains, asks verification questions and drafts letters from a masked CONTEXT. Every answer is checked for implied approval, untraceable numbers and identity leaks before it is shown.
+- The language model only explains, asks verification questions and drafts letters from a masked CONTEXT: names, tax codes, accounts, phone numbers, e-mails and IDs are replaced by tokens (`[KH_01]`, `[SĐT_01]`, `DN-SME1091`) before anything leaves the app, and put back for the RM after the answer passes the guard. Every answer is checked for implied approval, untraceable numbers and identity leaks before it is shown.
+- Every RM decision is stored as structured feedback (agreed with the engine or not, what changed, why, under which rules version), so the bank can measure and learn from it.
 - The RM approves before anything reaches the customer. The app never disburses, signs or transacts.
 
 > Submission commit: `<fill in: git rev-parse HEAD>` · Video: `<link>`
@@ -15,13 +16,16 @@ An MVP that helps a bank relationship manager (RM) spot an SME's working-capital
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
-cp .env.example .env                                     # offline by default, no key needed
+cp .env.example .env                                     # offline by default, no key needed; set WCF_VAULT_KEY (see below)
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 128 tests: practice set, 4 situations, advice quality, web gates, guardrails, model client
+pytest                                                   # 168 tests: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs
 ```
 
 To use a language model instead of the offline template narrator, set in `.env`:
 `WCF_LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY=...` (default model `deepseek-flash`, OpenAI-compatible endpoint `https://api.deepseek.com`), `WCF_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` (default model `claude-sonnet-5-5`), or `WCF_LLM_PROVIDER=openai` + `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible endpoint). With Claude, no temperature is sent and `WCF_LLM_EFFORT` (default `low`) sets the thinking. Model, parameters and prompts are documented in [docs/PROMPTS.md](docs/PROMPTS.md), generated from the code.
+
+Personal-data key: the token table (which token stands for which name, phone, account) is encrypted with AES-256-GCM. Put a key in `.env` on the machine that runs the server, made with
+`python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` → `WCF_VAULT_KEY=...`. Without it a sandbox key is created in `runtime/vault.key`. Never commit the key and do not change it once data is stored (old tokens could no longer be mapped back). In production the key lives in the bank's KMS/HSM.
 
 Other scripts:
 - `python scripts/batch_run.py` runs all 1,350 cases and writes `outputs/batch_summary.csv` (about 2 minutes; 0 errors).
@@ -50,8 +54,12 @@ The customer data tab (`/case/<id>/profile`) puts what is missing or conflicting
 | 4 | Evidence & reasoning | Four linked steps: 01 supplier obligations, 02 receivables and repayment source, 03 forecast (B(k) formula), 04 conclusion. Each lists the records it used (invoice ids, amounts, dates, tables) and is marked "xác minh" when it rests on an inference the RM should check. |
 | 4-5 | Advisory memo and RM review | One memo the RM reads, edits and approves: recommendation, total cost (interest + fee), timing, **named repayment source marked confirmed or not** (a forecast-based source makes the advice conditional), alternative, risks, net benefit, evidence chain and documents. Beside it: the pre-approval checklist, the edit form (each change needs a reason and must pass the guard; the diff is kept), the five-step flow and the case history. Approve and flag sit in the bottom bar on this tab only. **A data contradiction blocks approval** until the RM confirms it was verified and writes how (`ack_blockers` in the API, logged). |
 | Any time | Customer constraints | The RM types what the customer said ("không muốn thế chấp, cần tiền trong 9 ngày"); the engine recomputes and shows before / after. "Xem như hôm nay là" moves the date and shows when the product changes. |
+| – | Portfolio assistant | On the portfolio page the assistant answers without opening a case: summary, who to call first, which industries and which weeks run short, or one customer code ("SME1234 cần bao nhiêu?", with a link to the case). It reads only the radar figures already on the page: customer codes, never names, no CIC or product. Same guard and template fallback as on a case. The assistant window can be dragged anywhere on the screen, resized from its corner, and double-clicked to dock again; the browser remembers where it was. |
+| – | Several customers at once | Tick customers in the call list; a bar shows how many are selected, select all / clear, and **Gắn cờ** or **Duyệt**. Flagging uses the same reason and next-step lists as one case; customers without consent are flagged from the portfolio figures only. Approval needs the RM to confirm having read each customer's advice, and only approves customers with consent, no open data contradiction and a plan the engine proposed; the others are skipped and listed with the reason and a link. |
 | AI | Assistant (one drawer) | On case pages the assistant is a drawer on the right, opened by the header button "Hỏi trợ lý AI" or by a question chip next to a chart or table ("vì sao thiếu?", "vì sao không chọn rẻ nhất?"); elsewhere a water-drop character in the corner. On a case it offers RM brief, the same case in two voices (credit memo and plain version for the owner), data-verification questions, supplier negotiation points, customer letter, free Q&A. Each answer shows model, prompt hash and guard status and is labelled a draft for the RM to read. On the customer's page the same character only offers set questions (am I short, why, what to do, what it costs, what to do when); each answer is lines of the page the RM approved, with a link to where they sit, and anything else is sent to the RM. |
-| 5 | RM decision | Two views of the case: **Bản cho RM** (all figures) and **Bản cho khách hàng** (a plain-language page the RM previews: will I run short, why, what to do, what it costs, what to prepare and when). The RM approves, or does not approve and flags the case with a reason and a next step from two dropdowns (`config/review_options.json`). Flagged cases are listed and counted at `/flags`, with a CSV export. The customer page `/khach/<id>` returns HTTP 403 until approved; changing the numbers withdraws the approval. |
+| 5 | RM decision | Two views of the case: **Bản cho RM** (all figures) and **Bản cho khách hàng** (a plain-language page the RM previews: will I run short, why, what to do, what it costs, what to prepare and when). The RM approves, or does not approve and flags the case with a reason and a next step from two dropdowns (`config/review_options.json`). Flagged cases are listed and counted at `/flags`, with a CSV export. When the RM approves a plan different from the engine's first proposal (after customer constraints, a what-if or a scenario), the form shows engine plan → approved plan and asks why (`adjust_reasons` in `config/review_options.json`). Each decision keeps structured feedback: `{agreed, engine, final, adjust_reason or flag_reason, rules}`, where `rules` fingerprints the parameters in force. The customer page `/khach/<id>` returns HTTP 403 until approved; changing the numbers withdraws the approval. |
+| – | Who acts, and two RMs on one customer | Demo sign-in: the first browser that opens the web is RM001, the next RM002, kept in a cookie and shown in the top bar; every decision and log line records it. `config/rms.json` maps codes to SSO names once SSO is connected. Each customer's state has a version; if another RM changed the customer after this page was opened, a decision is refused with "Hồ sơ vừa được RM002 cập nhật lúc …" instead of overwriting (also in bulk). |
+| – | Personal data | Detected by column (company, buyers, suppliers, tax code, accounts), by pattern in typed text (phone, e-mail, citizen ID, tax code, account) and by known names written without accents or in another case, including other companies in the portfolio. The model, the logs and the CSV see tokens only; RM notes are stored as tokens. The log page shows who acted, and an RM can press "Hiện thông tin thật" on a line; the reveal is itself logged. Each AI card says how many values were masked and shows the question as sent. |
 
 Point at a key figure to see its source column or formula (`wcf/trace.py`). Charts use three colour families only: blues for money and neutral amounts (darker = more urgent on the call list), greens for what we propose (dashed dark green = the cheaper plan), red only for a shortfall or a loss. Every balance chart says which data and which cut-off date it is computed from. The palette and shapes follow the public site vpbank.com.vn (blue `#1d4289` to green `#00b74f`, navy text `#2e3a5b`, pill controls); no VPBank logo, photo or font is used. vpbank.com.vn sets its text in SVN-Gilroy, a paid font, so the app uses Plus Jakarta Sans, a free geometric sans close to it with full Vietnamese support (SIL Open Font License, `app/static/fonts/OFL-PlusJakartaSans.txt`), served from the app so the demo works offline. Type follows the same site: 15 to 16px body text, semibold headings, 12px card corners and pill buttons. The owner's page addresses the reader as "Quý khách", as VPBank does.
 
@@ -127,17 +135,19 @@ Edge cases covered by tests:
 - The cheapest plan searches supplier extension, existing limit and one new loan, not every possible mix. No rate negotiation; no Tết bonus or tax modelling (not in the data).
 - The model client is tested with a fake network. Run one live call with your own key before a demo.
 - The offline narrator is template-based. With an API key, model answers are still bounded by the guard and fall back to templates.
-- The language model is an external API. Only masked, synthetic, pre-computed figures leave the app (no names, tax codes, account numbers). In production a bank would use an approved or self-hosted model under its data-residency rules; the provider is a configuration switch.
-- Single-user sandbox state in `runtime/` (JSON), no authentication: production would use the bank's IAM and database.
+- The language model is an external API. Only tokens and pre-computed figures leave the app (`wcf/pii.py`). Detection is rule-based (columns, patterns, known names): a person's name typed in free text that is not in the data is not recognised; production would add a Vietnamese named-entity model. In production a bank would use an approved or self-hosted model under its data-residency rules and an NDA with the provider; the provider is a configuration switch.
+- Sandbox state in `runtime/` (JSON files with a lock): safe for a small group of RMs on one server process. RM codes are a demo sign-in kept in a cookie, not authentication. Production would use the bank's SSO, a transactional database (row versions already exist in the state), branch-level access and the key in KMS/HSM.
+- Structured feedback is stored and logged but not yet shown back to RMs or the model (roadmap: similar cases and approved notes in the assistant, override reasons per week on `/flags`).
 
 ## Repository map
 
 ```
 config/            parameters.json (every rule value + rationale), documents.json,
-                   review_options.json (reasons and next steps for flagged cases)
+                   review_options.json (flag reasons, next steps, reasons for adjusting a plan), rms.json (SSO names for RM codes)
 wcf/               engine: data, analyze, forecast, eligibility, capacity, segment, evaluate, recommend, planner, unlock,
-                   suppliers, prefs, radar, pipeline, story (chart and date data), customer, review, trace, privacy, audit, labels
-wcf/agent/         prompts, context (masked), llm (HTTP), guard, narrator (offline), agent (orchestration)
+                   suppliers, prefs, radar, pipeline, story (chart and date data), customer, review, trace, privacy, pii (detect, mask,
+                   encrypted token table, map back), identity (RM codes), audit (state with versions, log), labels
+wcf/agent/         prompts, context, llm (HTTP), guard, narrator (offline), agent (mask -> model -> guard -> map back), portfolio (assistant without a case)
 app/               Flask UI (templates, static) + JSON API; charts.py (SVG charts), view.py (what each screen says)
 scripts/           setup_data, batch_run, export_docs
 tests/             practice set, situations & edge cases, advice quality, web gates & model client, guardrails

@@ -4,7 +4,8 @@ Deterministic scan of the whole VPBank portfolio with the same forecast, safety 
 repayment-capacity rules as the case page. It uses only data VPBank already holds on its own
 customers (account flows and the weekly forecast). It does not look at CIC and does not pick a
 product: both need the customer's consent, so they stay behind the consent step of each case.
-No language model is involved, and several customers are never put in one prompt.
+No language model is involved here. The portfolio assistant (wcf/agent/portfolio.py) may list several
+customers in one prompt, but only by code with these same figures: no names, no CIC, no product.
 """
 from functools import lru_cache
 
