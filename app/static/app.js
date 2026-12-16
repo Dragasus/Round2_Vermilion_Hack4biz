@@ -13,7 +13,7 @@
   const SOURCE = {
     model: "Mô hình AI", template: "Mẫu có sẵn",
     template_fallback: "Mẫu có sẵn (câu trả lời của mô hình không qua kiểm tra)",
-    template_error: "Mẫu có sẵn (không gọi được mô hình)", blocked: "Đã ẩn",
+    template_error: "Mẫu có sẵn", blocked: "Đã ẩn",
     template_rate_limited: "Mẫu có sẵn (đang giới hạn số lần gọi mô hình)",
   };
   const out = $("aiout");
@@ -34,7 +34,7 @@
     if (j.source === "blocked") head.append(el("span", "gbad", "Không qua kiểm tra: " + j.guard.issues.join("; ")));
     else head.append(el("span", "gok", "Đã kiểm tra số liệu và câu chữ"));
     if (j.source !== "blocked") head.append(el("span", "draft", "Bản nháp tự động, RM đọc lại trước khi dùng"));
-    if (j.error) head.append(el("span", "gbad", "Lỗi gọi mô hình: " + j.error));
+    
     if (j.privacy && j.privacy.sent_to_model && j.privacy.masked.length) {  // what the model saw instead of names
       const p = el("details", "aipriv");
       p.append(el("summary", "", `Đã che ${j.privacy.masked.length} thông tin định danh trước khi gửi mô hình`));

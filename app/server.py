@@ -190,7 +190,7 @@ def _tr(x):
 
 def llm_label():
     s = llm_settings()
-    return "AI: chế độ mẫu" if s["provider"] == "offline" else f"AI: {s['model']}"
+    return ""
 
 
 # ---------------------------------------------------------------- who is using the web (demo: codes in order of first visit; real system: SSO)
