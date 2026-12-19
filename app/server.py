@@ -963,20 +963,30 @@ def api_constraints(sme_id):
 @app.post("/api/cases/<sme_id>/agent/<task>")
 @needs_consent
 def api_agent(sme_id, task):
-    question = str(_body().get("question") or "")[:500] or None
+    from wcf.agent.agent import PRESET_ONLY
+    b = _body()
+    question = str(b.get("question") or "")[:500] or None
+    tok = PRESET_ONLY.set(b.get("preset") is True)
     try:
         return jsonify(run_task(task, result_for(sme_id), repo().case(sme_id), question))
     except ValueError as e:
         return _err(400, str(e))
+    finally:
+        PRESET_ONLY.reset(tok)
 
 
 @app.post("/api/portfolio/ask")
 def api_portfolio_ask():
     """The assistant on pages without a case: answers from the portfolio figures shown on the main page."""
+    from wcf.agent.agent import PRESET_ONLY
+    b = _body()
+    tok = PRESET_ONLY.set(b.get("preset") is True)
     try:
-        return jsonify(run_portfolio(str(_body().get("question") or "")))
+        return jsonify(run_portfolio(str(b.get("question") or "")))
     except ValueError as e:
         return _err(400, str(e))
+    finally:
+        PRESET_ONLY.reset(tok)
 
 
 @app.post("/api/cases/<sme_id>/review")

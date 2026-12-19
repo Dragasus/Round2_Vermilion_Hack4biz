@@ -43,13 +43,18 @@ def _issues(task, text, ctx, case):
     return g
 
 
+from contextvars import ContextVar
+
+PRESET_ONLY = ContextVar("wcf_preset_only", default=False)
+
+
 def _generate(task, ctx, case, question, fallback, sme_id=None):
     """Mask -> model -> guard -> one retry -> offline template -> blocked -> map back for the RM.
 
     The model sees tokens only ([KH_01], DN-SME1091...): names, tax codes, accounts and anything a person typed
     that looks like a phone, e-mail or ID (wcf/pii.py). The guard checks the masked answer; the RM reads it with the
     real names put back. Logs keep the masked text."""
-    cfg = settings()
+    cfg = {**settings(), "provider": "offline"} if PRESET_ONLY.get() else settings()
     mk = pii.Masker(sme_id)
     q_masked = mk.mask(question) if question else None
     user = mk.mask(_user_prompt(task, ctx), patterns=False) + ("\n\n" + wrap("rm_question", q_masked) if q_masked else "")
@@ -128,7 +133,7 @@ def read_constraints(text, sme_id, case=None):
 
     The model only chooses among those keys; prefs.clean() drops anything else, and the engine
     then recomputes everything. The offline parser always runs, so a model error loses nothing."""
-    cfg = settings()
+    cfg = {**settings(), "provider": "offline"} if PRESET_ONLY.get() else settings()
     found, source, error = PR.parse_text(text), "rules", None
     limited = ratelimit.take(ACTOR.get()) if cfg["provider"] != "offline" and (text or "").strip() else None
     if limited:
