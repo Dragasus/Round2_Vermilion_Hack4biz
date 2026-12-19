@@ -15,17 +15,18 @@ from . import guard, narrator, portfolio, ratelimit
 from .. import pii
 from .context import build_context
 from .llm import LLMError, complete, settings
-from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, SYSTEM_PROMPT, TASKS
+from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, FEW_SHOT_INJECTION, SYSTEM_PROMPT, TASKS, wrap
 from .. import prefs as PR
 from ..audit import ACTOR, log
 
 WITH_DISCLAIMER = ("customer_message", "rm_brief", "credit_memo", "owner_explain")
 
 
-def _user_prompt(task, ctx, question=None):  # the question is added after masking (see _generate)
-    body = f"TASK: {task}\nHƯỚNG DẪN:\n{TASKS[task]['instruction']}\n\nCONTEXT:\n{json.dumps(ctx, ensure_ascii=False)}"
+def _user_prompt(task, ctx, question=None):
+    """Instruction outside any tag; engine data in <context_json>; the RM's words in <rm_question> (added after masking in _generate)."""
+    body = f"TASK: {task}\nHƯỚNG DẪN:\n{TASKS[task]['instruction']}\n\n{wrap('context_json', json.dumps(ctx, ensure_ascii=False))}"
     if question:
-        body += f"\n\nCÂU HỎI CỦA RM: {question}"
+        body += "\n\n" + wrap("rm_question", question)
     return body
 
 
@@ -51,8 +52,9 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
     cfg = settings()
     mk = pii.Masker(sme_id)
     q_masked = mk.mask(question) if question else None
-    user = mk.mask(_user_prompt(task, ctx), patterns=False) + (f"\n\nCÂU HỎI CỦA RM: {q_masked}" if q_masked else "")
+    user = mk.mask(_user_prompt(task, ctx), patterns=False) + ("\n\n" + wrap("rm_question", q_masked) if q_masked else "")
     messages = [{"role": "user", "content": FEW_SHOT["user"]}, {"role": "assistant", "content": FEW_SHOT["assistant"]},
+                {"role": "user", "content": FEW_SHOT_INJECTION["user"]}, {"role": "assistant", "content": FEW_SHOT_INJECTION["assistant"]},
                 {"role": "user", "content": user}]
     phash = hashlib.sha256((SYSTEM_PROMPT + user).encode()).hexdigest()[:12]
     attempts, text, g, source, error, limited = [], None, None, "model", None, None
@@ -73,7 +75,7 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
                 break
             messages = messages + [{"role": "assistant", "content": answer},
                                    {"role": "user", "content": "Câu trả lời vi phạm quy tắc: " + "; ".join(g["issues"])
-                                    + ". Viết lại, chỉ dùng số liệu có trong CONTEXT và không ngụ ý phê duyệt."}]
+                                    + ". Viết lại theo đúng các nguyên tắc, chỉ dùng số liệu trong <context_json> và không ngụ ý phê duyệt."}]
     if text is None:
         source = ("template" if cfg["provider"] == "offline" else "template_rate_limited" if limited
                   else "template_error" if error else "template_fallback")
@@ -133,7 +135,7 @@ def read_constraints(text, sme_id, case=None):
         source, error = "rules_rate_limited", ratelimit.message(limited)
     if cfg["provider"] != "offline" and (text or "").strip() and not limited:
         try:
-            answer = complete(CONSTRAINT_PROMPT, [{"role": "user", "content": pii.Masker(sme_id).mask(text)}], cfg)
+            answer = complete(CONSTRAINT_PROMPT, [{"role": "user", "content": wrap("customer_text", pii.Masker(sme_id).mask(text))}], cfg)
             m = re.search(r"\{.*\}", answer, re.S)
             model = PR.clean(json.loads(m.group(0))) if m else {}
             if model:

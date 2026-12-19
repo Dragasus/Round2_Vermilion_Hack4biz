@@ -19,7 +19,7 @@ pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
 cp .env.example .env                                     # offline by default, no key needed; set WCF_VAULT_KEY and WCF_SECRET_KEY (see below)
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 213 tests in about 40 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
+pytest                                                   # 216 tests in about 40 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
 pytest -m slow                                           # plus 1 check over all 1,350 cases (about 1 minute)
 ```
 
@@ -128,6 +128,10 @@ Distribution over all 1,350 cases (outputs/batch_summary.csv):
 - The model, the log and the CSV exports only ever see tokens; RM notes are stored as tokens. The token table is encrypted (AES-256-GCM, `WCF_VAULT_KEY`).
 - Mapped back only for an RM: in the answer, after the guard has passed it, and on the log page with "Hiện thông tin thật", which is itself logged.
 
+**Prompt injection**
+- Engine data goes to the model inside `<context_json>`, the RM's words inside `<rm_question>`, the customer's words inside `<customer_text>`. The system prompt says text inside these tags is data or a request and never overrides the rules; a second few-shot example shows the refusal.
+- `<` and `>` inside tagged text become `‹ ›`, so a typed `</rm_question>` cannot close the tag and smuggle instructions outside it. Details in [docs/PROMPTS.md](docs/PROMPTS.md#prompt-injection-defence).
+
 **Gates and guard**
 - No case data without consent (HTTP 409); no customer page without RM approval (HTTP 403); approval withdrawn when the numbers change.
 - The guard rejects approval language ("đã được duyệt", "chắc chắn được vay"…), figures the engine did not compute, right figures under the wrong name, and identity leaks. A failed answer is retried once, then replaced by the template, else hidden.
@@ -151,7 +155,7 @@ The rules never change themselves: a reason that keeps coming back is a prompt f
 
 ## Testing
 
-173 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
+216 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
 
 | Situation | Case | Result | Why it is right |
 |---|---|---|---|
@@ -165,6 +169,7 @@ Also covered by tests:
 - Scenario analysis: late payment and lower revenue only make the gap worse; the buffer changes the need but never the factual deficit; a 20% revenue drop turns SME0009 into "do not borrow short-term".
 - Temporary vs structural verdict for six cases; evidence chain and verify flags; data-quality gate (SME1319 conflicts, SME1091 overdue invoice).
 - Guard: approval language, invented numbers, right numbers under the wrong name, identity leaks; RM edits need a reason and keep the original.
+- Prompt injection: data and the RM's and customer's words are tagged, typed closing tags are neutralised, and an override the model follows anyway is stopped by the guard and replaced by the template.
 - Gates: consent (409), customer page until approval (403), approval withdrawn when numbers change.
 - Personal data: buyer names, phones, e-mails, IDs and tax codes never reach the model; names without accents and other companies are masked; amounts are never taken for IDs; RM notes stored masked; token table encrypted; only an RM can reveal, and the reveal is logged.
 - Several RMs: codes given in visit order; a decision on a stale page is refused and names the other RM; bulk actions follow the single-case rules.
