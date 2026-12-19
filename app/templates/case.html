@@ -72,7 +72,7 @@
         </form>
         <div class="sens-out" aria-live="polite">{% include "_sensitivity.html" %}</div>
       </details>
-      <p class="ai-line"><span class="ai-badge">Nhận định của trợ lý AI</span> {{ nat.insight|nb }} <span class="muted">Soạn từ số liệu engine ({{ llm_label }}); RM kiểm tra trước khi dùng.</span>{% if ins.evidence %} <a href="#evidence">Xem bằng chứng</a>{% endif %}</p>
+      <p class="ai-line"><span class="ai-badge">Nhận định của trợ lý AI</span> {{ nat.insight|nb }} <span class="muted">Soạn từ số liệu engine{% if llm_label %} ({{ llm_label }}){% endif %}; RM kiểm tra trước khi dùng.</span>{% if ins.evidence %} <a href="#evidence">Xem bằng chứng</a>{% endif %}</p>
     </div>
 
     <aside class="ov-side">

@@ -78,7 +78,7 @@ A path through the app that shows every requirement in about eight minutes. Open
 | Case: Tư vấn & duyệt (advisory and review) | The memo the RM reads, edits and approves: recommendation, cost, timing, named repayment source marked confirmed or not, alternative, risks, net benefit, evidence chain, documents. Edits need a reason and must pass the guard. A data contradiction blocks approval until the RM confirms how it was verified. A plan different from the engine's proposal needs a reason. Flag = a reason and a next step from two lists (`config/review_options.json`). |
 | Scenario and constraints | Sliders (buyers pay later, revenue falls, buffer) recompute without saving; "Áp dụng" saves them (logged, withdraws any approval). Customer words ("không muốn thế chấp, cần tiền trong 9 ngày") become constraints the engine applies, shown before / after. |
 | Assistant (case) | A drawer on the right, or chips next to charts ("vì sao thiếu?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "Từ quyết định trước của RM". Each answer shows model, prompt hash, guard status, masked values, and is labelled a draft. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
-| Customer page (`/khach/<id>`) | The plain-language page the RM approved (will I run short, why, what to do, what it costs, what to prepare and when), with set questions answered from that page only. HTTP 403 until approved; changing the numbers withdraws the approval. |
+| Customer page (`/khach/<random token>`) | The plain-language page the RM approved (will I run short, why, what to do, what it costs, what to prepare and when), with set questions answered from that page only. HTTP 403 until approved; changing the numbers withdraws the approval. |
 | Gắn cờ (`/flags`) | The weekly feedback table, then every flag ever set with reason, next step, note and status; filters and CSV exports (`/flags.csv`, `/feedback.csv`). |
 | Security | Signed RM cookie that expires, optional access code at `/login` with lock-out, form tokens bound to the cookie, actor always taken from the session, customer link `/khach/<random token>` renewed at each approval, request size capped, `Content-Security-Policy` and anti-framing headers. |
 | Nhật ký (`/audit`) | Every event with time, RM and a masked summary: consent, scenarios, AI calls (prompt hash, guard result, masked values, rate limit), decisions with feedback, bulk actions, conflicts, reveals. |
@@ -155,7 +155,7 @@ The rules never change themselves: a reason that keeps coming back is a prompt f
 
 ## Testing
 
-216 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
+218 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
 
 | Situation | Case | Result | Why it is right |
 |---|---|---|---|

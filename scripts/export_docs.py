@@ -37,15 +37,20 @@ def prompts_md():
         L += [f"### `{k}` - {t['title']}", "", "```text", t["instruction"].strip(), "```", ""]
     L += ["### Reading the customer's constraints", "", "The model returns JSON only. `wcf/prefs.py: clean()` keeps the known keys and drops everything else; a rule-based parser always runs first, "
           "so this works offline too. The engine recomputes the recommendation; the model never picks the product.", "", "```text", prompts.CONSTRAINT_PROMPT.strip(), "```", ""]
-    L += ["## Message layout", "", "1. system: system prompt", "2. user: few-shot example (below)", "3. assistant: few-shot answer",
-          "4. user: `TASK`, task instruction, `CONTEXT` (masked JSON), optional RM question", "",
-          "## Few-shot example", "", "```text", "USER: " + prompts.FEW_SHOT["user"], "", "ASSISTANT: " + prompts.FEW_SHOT["assistant"], "```", "",
-          "## Few-shot example: refusing an override", "", "A request inside `<rm_question>` that tries to override the rules is refused and the valid part answered.", "",
+    L += ["## Message layout", "", "1. system: system prompt", "2. user: first few-shot example, a customer letter (below)", "3. assistant: first few-shot answer",
+          "4. user: second few-shot example, an RM question that tries to override the rules (below)", "5. assistant: second few-shot answer, the refusal",
+          "6. user: `TASK`, task instruction, the masked CONTEXT as JSON in `<context_json>`, optional RM question in `<rm_question>`", "",
+          "If the answer fails the guard, it is sent back once as an assistant message, followed by a user message listing the issues. "
+          "Reading the customer's constraints uses its own system prompt and one user message (`<customer_text>`), without few-shot examples.", "",
+          "Every assistant button and every typed question uses this layout when a provider is configured. "
+          "If the model cannot be used (no key, network error, refusal, cut-off answer, rate limit) or its answer fails the guard twice, the offline template answers instead.", "",
+          "## Few-shot example 1: customer letter", "", "```text", "USER: " + prompts.FEW_SHOT["user"], "", "ASSISTANT: " + prompts.FEW_SHOT["assistant"], "```", "",
+          "## Few-shot example 2: refusing an override", "", "A request inside `<rm_question>` that tries to override the rules is refused and the valid part answered.", "",
           "```text", "USER: " + prompts.FEW_SHOT_INJECTION["user"], "", "ASSISTANT: " + prompts.FEW_SHOT_INJECTION["assistant"], "```", "",
           "## Prompt-injection defence", "",
           "- Engine data goes in `<context_json>`, the RM's words in `<rm_question>`, the customer's words in `<customer_text>`; the system prompt says text inside these tags is data or a request and never overrides the rules.",
           "- `<` and `>` inside the tagged text are replaced by `‹ ›` (`prompts.neutralize`), so a typed `</rm_question>` cannot close the tag and smuggle instructions outside it.",
-          "- The few-shot example above shows the expected refusal.",
+          "- Few-shot example 2 above shows the expected refusal.",
           "- Defence in depth after the model: the guard still blocks approval language, untraceable figures and identity leaks; two failed answers fall back to the template built from the engine; the customer only sees a page the RM approved.", "",
           "## Guardrails (wcf/agent/guard.py)", "",
           "| Check | Rule | On failure |", "|---|---|---|",

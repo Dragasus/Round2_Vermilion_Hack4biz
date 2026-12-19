@@ -18,10 +18,10 @@
   };
   const out = $("aiout");
   const portfolio = out && out.dataset.portfolio === "1";  // pages without a case: questions about the whole portfolio
-  async function ask(task, question, preset) {
+  async function ask(task, question) {
     const url = portfolio ? "/api/portfolio/ask" : `/api/cases/${out.dataset.case}/agent/${task}`;
     const r = await fetch(url, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(question ? { question } : {}), ...(preset ? { preset: true } : {}) }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(question ? { question } : {}),
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.status);
@@ -56,13 +56,13 @@
     const box = n.closest(".bbody");
     if (box) box.scrollTop += n.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
   };
-  async function run(tasks, question, preset) {
+  async function run(tasks, question) {
     const row = el("div", tasks.length > 1 ? "voices" : "");
     row.append(el("div", "aibox loading", "Đang xử lý…"));
     out.append(row);
     reveal(row);
     try {
-      const answers = await Promise.all(tasks.map((t) => ask(t, question, preset)));
+      const answers = await Promise.all(tasks.map((t) => ask(t, question)));
       row.replaceChildren(...answers.map(card));
     } catch (e) {
       row.replaceChildren(el("div", "aibox err", "Lỗi: " + e.message));
@@ -71,7 +71,7 @@
   }
   if (out) {
     document.querySelectorAll("[data-tasks]").forEach((b) => b.addEventListener("click", () => {
-      run(b.dataset.tasks.split(","), undefined, true);
+      run(b.dataset.tasks.split(","));
     }));
     const send = () => {
       const q = $("q").value.trim();
@@ -82,7 +82,7 @@
     };
     document.querySelectorAll("[data-pq]").forEach((b) => b.addEventListener("click", () => {
       out.append(el("p", "you", b.dataset.pq));
-      run(["portfolio_qa"], b.dataset.pq, true);
+      run(["portfolio_qa"], b.dataset.pq);
     }));
     $("qbtn").addEventListener("click", send);
     $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });

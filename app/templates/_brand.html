@@ -18,7 +18,7 @@
 {% macro buddy(case=none, who=none, similar=none) %}
 <div class="buddy" id="buddy">
   <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
-    <header class="bhead" title="Kéo để di chuyển, nhấp đúp để đưa về chỗ cũ">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2><p>{{ llm_label }}</p></div>
+    <header class="bhead" title="Kéo để di chuyển, nhấp đúp để đưa về chỗ cũ">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2>{% if llm_label %}<p>{{ llm_label }}</p>{% endif %}</div>
       <button type="button" class="bicon bwide" aria-pressed="false" aria-label="Mở rộng khung trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <button type="button" class="bicon bx" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </header>
