@@ -30,7 +30,8 @@
   function card(j) {
     const box = el("div", "aibox");
     const head = el("div", "aih");
-    head.append(el("b", "", j.title), el("span", "muted", j.source.startsWith("template") ? SOURCE[j.source] : `${SOURCE[j.source]} · ${j.model}`));
+    head.append(el("b", "", j.title));
+    if (j.source !== "model") head.append(el("span", "muted", SOURCE[j.source]));
     if (j.source === "blocked") head.append(el("span", "gbad", "Failed checks: " + j.guard.issues.join("; ")));
     else head.append(el("span", "gok", "Figures and wording checked"));
     if (j.source !== "blocked") head.append(el("span", "draft", "Automatic draft: review before use"));

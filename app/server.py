@@ -795,7 +795,7 @@ def audit_row(x):
     """One log line in plain English; the raw record stays available underneath."""
     d, ev = x["details"], x["event"]
     if ev == "agent_call":
-        s = f"{TASK_NAMES.get(d.get('task'), d.get('task'))}: " + ("passed checks" if d.get("guard_ok") else "failed, blocked") + f" ({d.get('model')})"
+        s = f"{TASK_NAMES.get(d.get('task'), d.get('task'))}: " + ("passed checks" if d.get("guard_ok") else "failed, blocked")
         if d.get("question"):
             s += f". Question: {d['question']}"
         if d.get("rate_limited"):
@@ -839,7 +839,7 @@ def audit_row(x):
         s = d.get("text") or d.get("reason") or ""
     summary = s[:1].upper() + s[1:]
     sme = x["case"][3:] if str(x.get("case", "")).startswith("DN-SME") else None
-    return {**x, "label": EVENTS.get(ev, ev), "summary": summary, "raw": json.dumps(d, ensure_ascii=False, indent=1),
+    return {**x, "label": EVENTS.get(ev, ev), "summary": summary, "raw": json.dumps({k: v for k, v in d.items() if k != "model"}, ensure_ascii=False, indent=1),
             "sme": sme, "tokens": bool(pii.TOKEN.search(summary.replace(x.get("case", "") or "", "")))}
 
 
