@@ -4,6 +4,8 @@ Shared by the RM summary and the customer page, so both always show the same fig
 picked or summed from the engine result; nothing here estimates a new number."""
 from datetime import date
 
+from . import fmt
+
 
 def balance(result):
     """Series for the balance chart."""
@@ -18,7 +20,6 @@ def balance(result):
 def events(result):
     """Dated cash events to mark on the RM's chart: the bill that opens the gap and the receipt that repays the loan."""
     from .forecast import week_of
-    from . import fmt
     pos, rec = result["forecast"], result["recommendation"]
     if not pos["need"]:
         return []
@@ -56,7 +57,7 @@ def costs(result, late=1):
     if gp and gp["worth_it"]:
         rows.insert(0, {"kind": "plan", "label": ("Supplier gives more time" + (", borrow less" if gp["financed"] else "")) if gp["needs_confirm"] else "Split the loan into parts", "value": gp["total_cost"]})
     if not rec["combo"]:
-        rows += [{"kind": "late", "label": f"Borrow, but sales money arrives {s['weeks']} week(s) late", "value": s["cost"]} for s in rec["plan"]["stress"][:late]]
+        rows += [{"kind": "late", "label": f"Borrow, but sales money arrives {fmt.count(s['weeks'], 'week')} late", "value": s["cost"]} for s in rec["plan"]["stress"][:late]]
     return rows
 
 
@@ -66,7 +67,7 @@ def milestones(result):
     if not rec["lending"]:
         return []
     p = rec["plan"]
-    rows = [(as_of, "today", "Data as of"), (p["on_time_by"] or p["submit_by"], "file", "Application deadline"),
+    rows = [(as_of, "today", "Today (data date)"), (p["on_time_by"] or p["submit_by"], "file", "Application deadline"),
             (result["timing"]["needed_by"], "need", "Money needed by"), (p["repayment_date"], "repay", "Money in, repay")]
     today = date.fromisoformat(as_of)
     out = [{"date": str(d)[:10], "kind": k, "label": t, "days": (date.fromisoformat(str(d)[:10]) - today).days} for d, k, t in rows if d]

@@ -84,9 +84,9 @@ def rollover_stress(case, pos, rec, analysis, tb):
     if first_neg and min(ref) >= 0:
         rec["warnings"].append({"code": "R10", "level": "high" if weak else "medium", "text":
             f"The forecast has interest only, no principal, for existing debt of VND {num(debt)}. If the credit line is not rolled over "
-            f"(assumed repaid evenly over {months} months), the balance {where} turns negative from week {first_neg}, lowest VND {num(stressed[low_i])}. "
+            f"(assumed repaid evenly over {months} months), the balance {where} turns negative from week {first_neg}, lowest -VND {num(-stressed[low_i])}. "
             "Get the repayment schedule and the line renewal date before submitting."
-            + (" The customer may not be renewed (CIC group 2 or worse, or EBITDA below 1.2x interest)." if weak else "")})
+            + (" The bank may not renew the line (CIC group 2 or worse, or EBITDA below 1.2x interest)." if weak else "")})
     elif extra_need > 0:
         rec["warnings"].append({"code": "R10", "level": "medium", "text":
             f"The forecast has no principal for existing debt of VND {num(debt)}. If the credit line is not rolled over "

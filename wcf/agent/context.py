@@ -11,8 +11,8 @@ def _bridge_note(o):
     if not o.get("submit_by") or not o.get("bridge_days"):
         return None
     if o["on_time_by"]:
-        return f"includes {o['bridge_days']} days the customer can bridge alone; to have the money on the payment date, file by {fmt.d(o['on_time_by'])}"
-    return f"includes {o['bridge_days']} days the customer can bridge alone; too late to have the money on the payment date"
+        return f"includes {o['bridge_days']} days the customer can cover itself; to have the money on the payment date, submit by {fmt.d(o['on_time_by'])}"
+    return f"includes {o['bridge_days']} days the customer can cover itself; too late to have the money on the payment date"
 
 
 def _f(facts, key):
@@ -51,7 +51,7 @@ def _opt(o):
             "han_nop_ho_so": fmt.d(o["submit_by"]) if o.get("submit_by") else None, "han_chuan_bi_giay_to": fmt.d(o["start_by"]) if o.get("start_by") else None,
             "nen_nop_truoc": fmt.d(o.get("on_time_by") or o["submit_by"]) if o.get("submit_by") else None,
             "ghi_chu_han_nop": _bridge_note(o),
-            "giay_to_con_thieu": o.get("missing_docs"), "khi_tien_ve_tre": [f"{x['weeks']} week(s) late: cost {fmt.vnd(x['cost'])}" for x in o.get("stress") or []],
+            "giay_to_con_thieu": o.get("missing_docs"), "khi_tien_ve_tre": [f"{fmt.count(x['weeks'], 'week')} late: cost {fmt.vnd(x['cost'])}" for x in o.get("stress") or []],
             "rui_ro": o.get("risk"), "la_vpbank": o["vpbank"]}
 
 
@@ -90,7 +90,7 @@ def build_context(result, case_meta=None):
     day = lambda w: f"{week_dates(w)[0]:%d/%m/%Y}" if w else None
     combo = rec.get("combo")
     assumptions = [
-        "Safety level = 14 days of operating costs, at least VND 30m.",
+        "Safety buffer = 14 days of operating costs, at least VND 30m.",
         "Product rates are illustrative (unless marked public), interpolated by CIC group.",
         "The weekly forecast already includes open invoices; do not add them again.",
     ]

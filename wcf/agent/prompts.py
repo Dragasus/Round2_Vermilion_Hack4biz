@@ -38,7 +38,7 @@ TASKS = {
         "instruction": """Write a brief for the RM (at most 220 words) in 5 short headed sections:
 1. Situation: short of cash or not, from which week, how much (separate the actual shortfall from the safety buffer), and for how long.
 2. Main causes: based on "drivers" and the weeks with large payments.
-3. Recommendation: the decision, product or action, amount, filing deadline and the named repayment source; mention "ke_hoach_lap_lo_hong" if present.
+3. Recommendation: the decision, product or action, amount, submission deadline and the named repayment source; mention "ke_hoach_lap_lo_hong" if present.
 4. Why not the other options: compare the 1-2 options ranked next and the VPBank option if any.
 5. Risks ("canh_bao") and what the RM must check before submitting.""",
     },

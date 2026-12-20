@@ -4,8 +4,8 @@
    Stored with the decision as structured feedback (wcf/review.py, submit). #}
 {% set diff = changed is defined and changed and (changed.before.code != changed.after.code or changed.before.label != changed.after.label or (changed.before.need - changed.after.need)|abs >= 1000000) %}
 {% macro adjust_field() %}{% if diff %}
-          <p class="adj"><b>This plan differs from the system’s original recommendation</b> ({{ changed.before.label|lower }}{% if changed.before.code %}, {{ changed.before.code }}{% endif %}, {{ changed.before.need|vnd }} → {{ changed.after.label|lower }}{% if changed.after.code %}, {{ changed.after.code }}{% endif %}, {{ changed.after.need|vnd }}).</p>
-          <label for="adjust_reason">Why adjust? <span class="muted">(helps the system learn from RM decisions)</span></label>
+          <p class="adj"><b>This plan differs from the system’s original recommendation</b> ({{ changed.before.label|lcap }}{% if changed.before.code %}, {{ changed.before.code }}{% endif %}, {{ changed.before.need|vnd }} → {{ changed.after.label|lcap }}{% if changed.after.code %}, {{ changed.after.code }}{% endif %}, {{ changed.after.need|vnd }}).</p>
+          <label for="adjust_reason">Why did you adjust it? <span class="muted">(kept as feedback on the recommendation)</span></label>
           <select id="adjust_reason" name="adjust_reason" required><option value="">Choose a reason</option>{% for x in options.adjust_reasons %}<option value="{{ x.code }}" {% if draft and draft.adjust_reason==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
 {% endif %}{% endmacro %}
 {# Approval lives in the Advisory tab (and the customer preview it links to). Other screens only point there.
@@ -13,9 +13,9 @@
 <section id="review" class="dock {{ 'is-ok' if ok else ('is-flag' if rv) }}" aria-label="RM decision">
   <div class="dockin">
     <p class="state">
-      {% if ok %}<b>Advice content approved.</b> Visible to the customer from {{ rv.ts[11:16] }} on {{ rv.ts|d }}. Send the customer page’s private link to the customer (old links stop working after re-approval).
-      {% elif rv %}<b>Flagged: {{ options.reason[rv.reason]|lower }}.</b> Next step: {{ options.step[rv.next_step]|lower }}.{% if rv.note %} Note: {{ rv.note|reveal(sme_id) }}.{% endif %}{% if rv.changed %} Figures changed after flagging; review again.{% endif %} <a href="{{ url_for('flags_page') }}">Flagged list</a>
-      {% else %}<b>Step {{ stage.at if stage is defined else 4 }}/5, {{ 'RM editing draft' if st.draft and st.draft.edits else 'awaiting RM review' }}.</b> The customer cannot see anything yet{% if st.draft and st.draft.edits %}; the draft has {{ st.draft.edits|length }} RM-edited section(s), saved {{ st.draft.ts|ts }}{% endif %}.{% if block and not ok %} <span class="blkr">{{ block|length }} data contradiction(s) blocking approval</span>{% endif %}{% endif %}
+      {% if ok %}<b>Advice approved.</b> The customer can see it from {{ rv.ts[11:16] }} on {{ rv.ts|d }}. Send them the private link to the customer page; any earlier link no longer works.
+      {% elif rv %}<b>Flagged: {{ options.reason[rv.reason]|lcap }}.</b> Next step: {{ options.step[rv.next_step]|lcap }}.{% if rv.note %} Note: {{ rv.note|reveal(sme_id) }}.{% endif %}{% if rv.changed %} The figures have changed since it was flagged; please review again.{% endif %} <a href="{{ url_for('flags_page') }}">Flagged list</a>
+      {% else %}<b>Step {{ stage.at if stage is defined else 4 }}/5, {{ 'RM editing draft' if st.draft and st.draft.edits else 'awaiting RM review' }}.</b> The customer cannot see anything yet{% if st.draft and st.draft.edits %}; the draft has {{ st.draft.edits|length }} sections edited by the RM, saved {{ st.draft.ts|ts }}{% endif %}.{% if block and not ok %} <span class="blkr">Approval blocked by {{ block|length }} data contradictions</span>{% endif %}{% endif %}
     </p>
     <div class="acts">
       {% if ok and rv.share %}<a class="btn" href="{{ url_for('customer_public', token=rv.share) }}" target="_blank" rel="noopener noreferrer" title="The customer’s private link, renewed after each approval">Open customer page</a>{% endif %}
@@ -34,20 +34,20 @@
           <button name="status" value="flagged" class="danger">Save and flag</button>
         </form></details>
       {% if not ok and (block or diff) %}
-      <details class="flagbox okbox" {% if error and draft.status == 'approved' %}open{% endif %}><summary class="btn primary">Approve, show to customer</summary>
+      <details class="flagbox okbox" {% if error and draft.status == 'approved' %}open{% endif %}><summary class="btn primary">Approve and show to customer</summary>
         <form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review">{{ csrf_field() }}<input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}">
           {% if error and draft.status == 'approved' %}<div class="alert" role="alert">{% for e in error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
           {% if block %}
-          <p><b>The case still has {{ block|length }} data contradiction(s).</b> Approve only after verifying with the customer.</p>
+          <p><b>The case still has {{ block|length }} data contradictions.</b> Approve only after checking with the customer.</p>
           <ul class="pre">{% for c in block %}<li class="no">{{ c.title }}</li>{% endfor %}</ul>
           <label class="chk"><input type="checkbox" name="ack" value="1" required> I have verified the points above with the customer</label>
           {% endif %}
           {{ adjust_field() }}
-          <label for="ack-note">{{ 'What was verified, with whom' if block else 'Note' }} <span class="muted">(saved to the log)</span></label>
+          <label for="ack-note">{{ 'What you verified, and with whom' if block else 'Note' }} <span class="muted">(saved to the log)</span></label>
           <input id="ack-note" name="note" maxlength="500" {% if block %}required{% endif %} value="{{ draft.note if draft and draft.status == 'approved' else '' }}" placeholder="{{ 'E.g. Called the chief accountant on 05/12, checked against the bank statement' if block else 'E.g. customer only wants VPBank, no collateral' }}">
           <button name="status" value="approved" class="primary">Confirm and approve</button>
         </form></details>
-      {% elif not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review">{{ csrf_field() }}<input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}"><button name="status" value="approved" class="primary">Approve, show to customer</button></form>{% endif %}
+      {% elif not ok %}<form method="post" action="{{ url_for('review', sme_id=sme_id) }}#review">{{ csrf_field() }}<input type="hidden" name="from" value="{{ tab }}"><input type="hidden" name="ver" value="{{ st.ver or 0 }}"><button name="status" value="approved" class="primary">Approve and show to customer</button></form>{% endif %}
       </span>{% endif %}
     </div>
   </div>

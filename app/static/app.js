@@ -33,12 +33,12 @@
     head.append(el("b", "", j.title), el("span", "muted", j.source.startsWith("template") ? SOURCE[j.source] : `${SOURCE[j.source]} · ${j.model}`));
     if (j.source === "blocked") head.append(el("span", "gbad", "Failed checks: " + j.guard.issues.join("; ")));
     else head.append(el("span", "gok", "Figures and wording checked"));
-    if (j.source !== "blocked") head.append(el("span", "draft", "Automatic draft: RM to review before use"));
+    if (j.source !== "blocked") head.append(el("span", "draft", "Automatic draft: review before use"));
     
     if (j.privacy && j.privacy.sent_to_model && j.privacy.masked.length) {  // what the model saw instead of names
       const p = el("details", "aipriv");
-      p.append(el("summary", "", `Masked ${j.privacy.masked.length} identifying detail(s) before sending to the model`));
-      p.append(el("p", "muted", "The model only saw codes: " + j.privacy.masked.join(", ") + ". Real names are filled back in after the answer passes the checks."));
+      p.append(el("summary", "", `${j.privacy.masked.length} identifying ${j.privacy.masked.length === 1 ? "detail" : "details"} masked before sending to the model`));
+      p.append(el("p", "muted", "The model saw only codes: " + j.privacy.masked.join(", ") + ". The real names are put back after the answer passes the checks."));
       if (j.privacy.question_as_sent) p.append(el("p", "muted", "Question as sent: " + j.privacy.question_as_sent));
       head.append(p);
     }
@@ -286,7 +286,7 @@
       if (!boxes.some((b) => b.checked)) miss.push("No customers selected");
       if (st === "flagged" && !$("reason").value) miss.push("Choose a reason");
       if (st === "flagged" && !$("next_step").value) miss.push("Choose the next step");
-      if (st === "approved" && !bulk.elements.read_ack.checked) miss.push("Tick that you have read each customer's recommendation");
+      if (st === "approved" && !bulk.elements.read_ack.checked) miss.push("Confirm that you have read each customer's recommendation");
       if (!miss.length) return;
       e.preventDefault();
       const pane = $(st === "flagged" ? "bb-flag" : "bb-ok");
@@ -409,7 +409,7 @@
         const a = bar.querySelector(`a[href="#${left[0].id}"]`), go = el("a", "", a.textContent);
         go.href = "#" + left[0].id;
         prog.append("Next: ", go);
-      } else prog.append("Enough information to decide.");
+      } else prog.append("You have seen everything needed to decide.");
       prog.hidden = false;
     };
     const open = (move) => {

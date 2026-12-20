@@ -26,8 +26,8 @@
       <div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Source: {{ c.src }}{% if c.codes %} · Check code {{ c.codes|join(', ') }}{% endif %}</small>
       {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="quiet">{{ c.fix.label }}</button></form>{% endif %}</div></li>{% endfor %}</ul>
     {% else %}<p class="muted">The data agrees across sources; nothing to verify.</p>{% endif %}
-    {% if okc %}<details class="more"><summary>See {{ okc|length }} checks passed</summary><ul class="qlist">{% for c in okc %}<li class="q-ok"><span class="st st-ok">Passed</span><div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Source: {{ c.src }}</small></div></li>{% endfor %}</ul></details>{% endif %}
-    {% if v.asks %}<h3>Ask customer <span class="cnt2">{{ v.asks|length }}</span></h3>
+    {% if okc %}<details class="more"><summary>See the {{ okc|length }} checks that passed</summary><ul class="qlist">{% for c in okc %}<li class="q-ok"><span class="st st-ok">Passed</span><div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Source: {{ c.src }}</small></div></li>{% endfor %}</ul></details>{% endif %}
+    {% if v.asks %}<h3>Questions for the customer <span class="cnt2">{{ v.asks|length }}</span></h3>
     <ol class="asks">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}">{{ a.text }}</li>{% endfor %}</ol>{% endif %}
   </section>
 
@@ -40,14 +40,14 @@
       <div><dt>Debt, total credit lines</dt><dd>{{ fig(facts,'debt_outstanding') }} <span class="sep">/</span> {{ fig(facts,'limit_total') }}</dd>{% if u %}<small class="st {{ 'st-ok' if u.ok else 'st-bad' }}">Used {{ u.text }}{{ '' if u.ok else ', threshold 90%' }}</small>{% endif %}</div>
       <div><dt>CIC debt group</dt><dd>{{ fig(facts,'cic_group') }}</dd><small class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Has overdue debt' if fin.qua_han else 'No overdue debt' }}</small></div>
       <div><dt>26-week forecast</dt>{% if pos.factual_deficit %}<dd>Short {{ fig(facts,'factual_deficit') }}</dd><small class="st st-bad">From {{ pos.weeks[pos.first_negative_week - 1].start|d }}</small>
-        {% elif pos.need %}<dd>Below safety level</dd><small class="st st-warn">Needs {{ fig(facts,'need') }}</small>{% else %}<dd>Enough cash</dd><small class="st st-ok">No week short</small>{% endif %}</div>
+        {% elif pos.need %}<dd>Below safety buffer</dd><small class="st st-warn">Needs {{ fig(facts,'need') }}</small>{% else %}<dd>Enough cash</dd><small class="st st-ok">No shortfall in any week</small>{% endif %}</div>
     </dl>
   </section>
 
   <section class="pn" id="identity" aria-labelledby="h-id">
     <header><h2 id="h-id">Identity and legal</h2><span class="meta">Source: company profile, evaluated on {{ case.ngay_danh_gia|d }}</span></header>
     <dl class="kv">
-      <div><dt>Company name</dt><dd><span class="na">Hidden, code used {{ r.case_alias }}</span></dd></div>
+      <div><dt>Company name</dt><dd><span class="na">Hidden (shown as {{ r.case_alias }})</span></dd></div>
       <div><dt>Tax code (synthetic)</dt><dd class="num">{{ mask_tax(case.ma_so_thue_gia_lap) }}</dd></div>
       <div><dt>Legal form</dt><dd>{{ pr.loai_hinh }}{{ ', household business' if pr.household and 'household' not in pr.loai_hinh|lower }}</dd></div>
       <div><dt>Industry</dt><dd>{{ pr.nganh }}{% if an.focus_segment %} <span class="tag">Focus industry</span>{% endif %}</dd></div>
@@ -68,14 +68,14 @@
         <tr><td>12-month revenue, per application</td><td class="n">{{ fig(facts,'revenue_12m',tr=true) }}</td><td class="src2">Loan application</td></tr>
         <tr><td>12-month revenue, per monthly reports</td><td class="n">{{ fig(facts,'revenue_mf_12m',tr=true) }}</td><td class="src2">Monthly reports</td></tr>
         <tr><td>Gross margin</td><td class="n">{{ fig(facts,'gross_margin') }}</td><td class="src2">Loan application</td></tr>
-        <tr><td>Operating costs to revenue</td><td class="n">{{ fig(facts,'opex_ratio') }}</td><td class="src2">Loan application</td></tr>
+        <tr><td>Operating costs / revenue</td><td class="n">{{ fig(facts,'opex_ratio') }}</td><td class="src2">Loan application</td></tr>
         <tr><td>12-month EBITDA</td><td class="n{{ ' neg' if facts.ebitda_12m.value < 0 }}">{{ fig(facts,'ebitda_12m',tr=true) }}</td><td class="src2">Monthly reports</td></tr>
         <tr><td>Months with negative EBITDA</td><td class="n{{ ' neg' if facts.loss_months.value }}">{{ facts.loss_months.value }}/{{ p.months|length }}</td><td class="src2">Monthly reports</td></tr>
         <tr><td>Customer payments into the account, 12 months</td><td class="n">{{ fig(facts,'tx_customer_receipts_12m',tr=true) }}</td><td class="src2">Statements</td></tr>
         <tr><td>Business spending, 12 months</td><td class="n">{{ fig(facts,'tx_outflow_12m',tr=true) }}</td><td class="src2">Statements</td></tr>
         <tr><td>Days sales outstanding</td><td class="n">{{ cx.dso|round|int }} days</td><td class="src2">Receivables ledger</td></tr>
         <tr><td>Days payables outstanding</td><td class="n">{{ cx.dpo|round|int }} days</td><td class="src2">Payables ledger</td></tr>
-        <tr><td>Days inventory</td><td class="n">{{ cx.dio }} days</td><td class="src2">{% if cx.assumption %}<span class="tag t-est" title="{{ cx.assumption }}">Assumption</span>{% else %}Case{% endif %}</td></tr>
+        <tr><td>Days inventory</td><td class="n">{{ cx.dio }} days</td><td class="src2">{% if cx.assumption %}<span class="tag t-est" title="{{ cx.assumption }}">Assumption</span>{% else %}Loan application{% endif %}</td></tr>
         <tr><td>Cash conversion cycle</td><td class="n">{{ fig(facts,'ccc_days') }}</td><td class="src2"><span class="tag t-est">Estimate</span></td></tr>
       </tbody>
     </table>
@@ -105,7 +105,7 @@
           {% set ds = r.analysis.debt_service %}{% if ds %}
           <tr><td>Principal due within 26 weeks if not rolled over <small class="muted">(assumed repaid evenly over {{ ds.term_months }} months)</small></td><td class="n">{{ fig(facts,'debt_principal_26w',tr=true) }}</td><td><span class="st st-warn">Repayment schedule needed</span></td></tr>
           <tr><td>Lowest balance if principal must be repaid{% if ds.after_loan %} <small class="muted">(after the proposed loan)</small>{% endif %}</td><td class="n{{ ' neg' if ds.min_after < 0 }}">{{ fig(facts,'debt_stress_min',tr=true) }}</td><td>{% if ds.first_negative_week %}<span class="st st-bad">Negative from week {{ ds.first_negative_week }}</span>{% else %}<span class="st st-ok">Never negative</span>{% endif %}</td></tr>
-          {% if ds.dscr is not none %}<tr><td>EBITDA vs interest + principal, 12 months (assumed)</td><td class="n">{{ fig(facts,'dscr_assumed') }}</td><td><span class="st {{ 'st-ok' if ds.dscr >= 1.2 else 'st-bad' }}">{{ 'Complete' if ds.dscr >= 1.2 else 'Not enough if principal must be repaid' }}</span></td></tr>{% endif %}
+          {% if ds.dscr is not none %}<tr><td>EBITDA vs interest + principal, 12 months (assumed)</td><td class="n">{{ fig(facts,'dscr_assumed') }}</td><td><span class="st {{ 'st-ok' if ds.dscr >= 1.2 else 'st-bad' }}">{{ 'Covered' if ds.dscr >= 1.2 else 'Not enough if principal must be repaid' }}</span></td></tr>{% endif %}
           {% endif %}
         </tbody>
       </table>
@@ -134,16 +134,16 @@
     <header><h2 id="h-pt">Counterparties</h2><span class="meta">Source: receivables and payables ledgers, statements. Amounts: VND m</span></header>
     <h3>Buyers who owe the customer <span class="cnt2">{{ p.parties.buyer_count }}</span></h3>
     {% if p.parties.buyers %}<div class="scroll"><table class="dt">
-      <thead><tr><th>Buyer</th><th>Type</th><th class="n">Invoice</th><th class="n">Outstanding</th><th class="n">Overdue</th><th class="n">Confirmed</th><th class="n">Share</th><th class="n">Earliest receipt</th></tr></thead>
+      <thead><tr><th>Buyer</th><th>Type</th><th class="n">Invoices</th><th class="n">Outstanding</th><th class="n">Overdue</th><th class="n">Confirmed</th><th class="n">Share</th><th class="n">Earliest receipt</th></tr></thead>
       <tbody>{% for b in p.parties.buyers %}<tr{% if b.rest %} class="rest"{% endif %}><td>{{ b.name }}</td><td>{{ b.kind }}</td><td class="n">{{ b.n }}</td><td class="n">{{ b.open|tr }}</td>
         <td class="n{{ ' neg' if b.late }}">{{ b.late|tr }}</td><td class="n">{{ b.confirmed|tr }}</td>
-        <td class="n">{% if not b.rest and conc and b.share > conc.limit / 100 %}<span class="st st-bad" title="Above threshold {{ conc.limit|int }}% of total receivables">{{ b.share|pct(0) }}</span>{% else %}{{ b.share|pct(0) }}{% endif %}</td><td class="n">{{ b.next|d }}</td></tr>{% endfor %}</tbody>
+        <td class="n">{% if not b.rest and conc and b.share > conc.limit / 100 %}<span class="st st-bad" title="Above the {{ conc.limit|int }}% limit on one buyer’s share of receivables">{{ b.share|pct(0) }}</span>{% else %}{{ b.share|pct(0) }}{% endif %}</td><td class="n">{{ b.next|d }}</td></tr>{% endfor %}</tbody>
       <tfoot><tr><td>Total</td><td></td><td class="n">{{ p.parties.buyers|sum(attribute='n') }}</td><td class="n">{{ fig(facts,'ar_open',tr=true) }}</td><td class="n">{{ fig(facts,'ar_overdue',tr=true) }}</td><td class="n">{{ p.parties.buyers|sum(attribute='confirmed')|tr }}</td><td class="n">100%</td><td></td></tr></tfoot>
     </table></div>{% else %}<p class="empty">No open receivables.</p>{% endif %}
 
     <h3>Suppliers the customer owes <span class="cnt2">{{ p.parties.supplier_count }}</span></h3>
     {% if p.parties.suppliers %}<div class="scroll"><table class="dt">
-      <thead><tr><th>Supplier</th><th class="n">Invoice</th><th class="n">Outstanding</th><th class="n">Overdue</th><th class="n">Earliest due date</th></tr></thead>
+      <thead><tr><th>Supplier</th><th class="n">Invoices</th><th class="n">Outstanding</th><th class="n">Overdue</th><th class="n">Earliest due date</th></tr></thead>
       <tbody>{% for s in p.parties.suppliers %}<tr{% if s.rest %} class="rest"{% endif %}><td>{{ s.name }}</td><td class="n">{{ s.n }}</td><td class="n">{{ s.open|tr }}</td><td class="n{{ ' neg' if s.late }}">{{ s.late|tr }}</td><td class="n">{{ s.next|d }}</td></tr>{% endfor %}</tbody>
       <tfoot><tr><td>Total</td><td class="n">{{ p.parties.suppliers|sum(attribute='n') }}</td><td class="n">{{ fig(facts,'ap_open',tr=true) }}</td><td class="n">{{ fig(facts,'ap_overdue',tr=true) }}</td><td></td></tr></tfoot>
     </table></div>{% else %}<p class="empty">No open payables.</p>{% endif %}
@@ -160,7 +160,7 @@
     <header><h2 id="h-docs">Documents and data sources</h2><span class="meta">What the bank already has, separated from what the customer must submit</span></header>
     <div class="cols">
       <div><h3>Documents{% if p.docs.rows %} <span class="cnt2">{{ p.docs.have }}/{{ p.docs.rows|length }} on file</span>{% endif %}</h3>
-      {% if not p.docs.rows %}<p class="muted">No loan is proposed, so there is no document list yet.</p>
+      {% if not p.docs.rows %}<p class="muted">No loan is proposed, so no document list is needed.</p>
       {% else %}<ul class="docl">{% for d in p.docs.rows if d.code != 'co_san' %}<li><span>{{ d.name }}</span><span class="st {{ 'st-bad' if d.code=='thieu' else ('st-warn' if d.code=='can_bo_sung' else 'st-na') }}">{{ d.label }}</span></li>{% endfor %}</ul>
         {% if p.docs.have %}<details class="more"><summary>{{ p.docs.have }} documents on file</summary><ul class="docl">{% for d in p.docs.rows if d.code == 'co_san' %}<li><span>{{ d.name }}</span><span class="st st-ok">On file</span></li>{% endfor %}</ul></details>{% endif %}{% endif %}</div>
       <div><h3>Data sources</h3>

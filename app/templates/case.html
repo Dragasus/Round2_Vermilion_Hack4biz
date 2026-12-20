@@ -17,14 +17,14 @@
 
 {% if changed %}
 <section class="changed">
-  <div><b>Trying</b><ul>{% for t in r.prefs_text %}<li>Customer asks: {{ t }}</li>{% endfor %}{% for m in scenario.moves or [] %}<li>{{ m.label|soft }}</li>{% endfor %}{% if stress %}<li>Scenario: {% if stress.delay_days %}buyers pay late by {{ stress.delay_days }} days {% endif %}{% if stress.revenue_drop %}receipts down {{ stress.revenue_drop|pct(0) }} {% endif %}{% if stress.buffer is defined %}safety level {{ stress.buffer|vnd }}{% endif %}</li>{% endif %}</ul>
+  <div><b>What-if applied</b><ul>{% for t in r.prefs_text %}<li>Customer asks: {{ t }}</li>{% endfor %}{% for m in scenario.moves or [] %}<li>{{ m.label|soft }}</li>{% endfor %}{% if stress %}{% set sx = [] %}{% if stress.delay_days %}{% set _ = sx.append('buyers pay ' ~ stress.delay_days ~ ' days late') %}{% endif %}{% if stress.revenue_drop %}{% set _ = sx.append('receipts down ' ~ stress.revenue_drop|pct(0)) %}{% endif %}{% if stress.buffer is defined %}{% set _ = sx.append('safety buffer ' ~ stress.buffer|vnd) %}{% endif %}<li>Scenario: {{ sx|join(', ') }}</li>{% endif %}</ul>
     <div class="inline">
     {% if r.prefs_text %}<form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}">{{ csrf_field() }}<input type="hidden" name="clear" value="1"><button class="quiet">Clear customer constraints</button></form>{% endif %}
     {% if scenario.moves %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}">{{ csrf_field() }}<input type="hidden" name="clear" value="1"><button class="quiet">Clear invoice changes</button></form>{% endif %}
     {% if stress %}<form method="post" action="{{ url_for('save_stress', sme_id=r.sme_id) }}">{{ csrf_field() }}<input type="hidden" name="clear" value="1"><button class="quiet">Clear scenario</button></form>{% endif %}</div></div>
   <table class="tbl"><tr><th></th><th>Before</th><th>After</th></tr>
     <tr><td>Proposed</td>{% for x in (changed.before, changed.after) %}<td>{{ x.label }}</td>{% endfor %}</tr>
-    <tr><td>To borrow</td>{% for x in (changed.before, changed.after) %}<td>{{ x.need|vnd }}</td>{% endfor %}</tr>
+    <tr><td>Funding need</td>{% for x in (changed.before, changed.after) %}<td>{{ x.need|vnd }}</td>{% endfor %}</tr>
     <tr><td>Cost</td>{% for x in (changed.before, changed.after) %}<td>{{ x.cost|vnd }}</td>{% endfor %}</tr>
     <tr><td>Money needed by</td>{% for x in (changed.before, changed.after) %}<td>{{ x.needed_by|d if x.needed_by else '–' }}</td>{% endfor %}</tr></table>
 </section>{% endif %}
@@ -36,7 +36,7 @@
     <div><p class="eyebrow k-{{ nat.kind }}">{{ nat.label }}</p><h2 class="ov-h">{{ v.answer.head|nb }}</h2><p class="ov-sub">{{ v.answer.sub|nb }}</p></div>
     <details class="tweak" {% if notice=='constraints' %}open{% endif %}><summary class="btn quiet">Try a change</summary>
       <div class="tweaks">
-        {% if notice=='constraints' %}<p class="alert">Could not understand that request. You can write: no collateral, no fintech, VPBank only, buyers must not know, money within 9 days.</p>{% endif %}
+        {% if notice=='constraints' %}<p class="alert">That request was not understood. Try: “no collateral”, “no fintech”, “VPBank only”, “buyers must not know” or “money within 9 days”.</p>{% endif %}
         <form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="ctext">What does the customer want from the loan?</label>
           <span class="inline"><input id="ctext" name="text" class="grow" maxlength="500" placeholder="No inventory as collateral, money within 9 days"><button>Apply</button></span></form>
         <form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="wkind">What if an invoice is paid earlier or later?</label>
@@ -46,7 +46,7 @@
             {% for i in an.receivables['items']|sort(attribute='con_lai', reverse=true) %}<option data-k="customer" value="{{ i.id }}">{{ i.con_lai|vnd }}, expected {{ i.du_kien|d }}, {{ i.khach }}</option>{% endfor %}
           </select></span>
           <span class="inline"><label for="wdays">late by</label><input type="number" name="days" id="wdays" value="30" min="-120" max="120"> days <span class="muted">(negative means early)</span> <button>Apply</button></span></form>
-        <form method="post" action="{{ url_for('set_today', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="asof">Count deadlines as if today were</label>
+        <form method="post" action="{{ url_for('set_today', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="asof">Calculate deadlines as if today were</label>
           <span class="inline"><input id="asof" type="date" name="as_of" value="{{ r.as_of }}" min="{{ date_min }}" max="{{ date_max }}"><button>Apply</button></span></form>
       </div></details>
   </div>
@@ -55,24 +55,24 @@
   <div class="ov-grid">
     <div class="ov-main">
       <section class="blk"><header class="blk-h"><h3>26-week cash flow forecast</h3>
-        {% if pos.need %}<button type="button" class="ask-chip" data-ask-q="Why is the customer short of cash?">Ask AI: why short?</button>{% endif %}</header>
+        {% if pos.need %}<button type="button" class="ask-chip" data-ask-q="Why is the customer short of cash?">Ask AI: why the shortfall?</button>{% endif %}</header>
         {{ balance_chart(v.balance, toggle=true, show_buffer=true) }}
-        <p class="src">From available cash on {{ as_of()|d }}, adding expected receipts and subtracting expected payments each week (Appendix A). Triangles under the axis: large payments and the date repayment money arrives.</p>
+        <p class="src">Starts from available cash on {{ as_of()|d }}, then adds expected receipts and subtracts expected payments each week (Appendix A). Triangles under the axis mark large payments and the date the repayment money arrives.</p>
       </section>
-      <details class="blk sim" id="scenario"{% if stress %} open{% endif %}><summary><b>Scenario simulation</b><span>Buyers pay late, revenue falls, safety level changes: does the recommendation change?</span></summary>
+      <details class="blk sim" id="scenario"{% if stress %} open{% endif %}><summary><b>Scenario simulation</b><span>Does the recommendation change if buyers pay late, revenue falls or the safety buffer changes?</span></summary>
         <form method="post" action="{{ url_for('save_stress', sme_id=r.sme_id) }}" class="sens-in" data-sens="{{ url_for('api_sensitivity', sme_id=r.sme_id) }}">{{ csrf_field() }}
           <label><span>Buyers pay late <output data-for="delay_days">{{ base_stress.delay_days }} days</output></span>
             <input type="range" name="delay_days" min="0" max="{{ limits.delay_days[1] }}" step="1" value="{{ base_stress.delay_days }}" data-unit="days"></label>
           <label><span>Revenue drop <output data-for="revenue_drop">{{ (base_stress.revenue_drop*100)|round|int }}%</output></span>
             <input type="range" name="revenue_drop" min="0" max="{{ limits.revenue_drop[1] }}" step="0.05" value="{{ base_stress.revenue_drop }}" data-unit="%"></label>
-          <label><span>Safety level <output data-for="buffer">{{ base_stress.buffer|vnd }}</output></span>
+          <label><span>Safety buffer <output data-for="buffer">{{ base_stress.buffer|vnd }}</output></span>
             <input type="range" name="buffer" min="0" max="{{ limits.buffer[1] }}" step="1000000" value="{{ base_stress.buffer }}" data-unit="vnd"></label>
           <div class="sens-act"><button class="primary">Apply to case</button>{% if stress %}<button name="clear" value="1" class="quiet">Clear scenario</button>{% endif %}
-            <span class="muted">Drag to preview; the engine recomputes from each week’s receipts and payments. Applying it changes the recommendation and cancels any earlier approval.</span></div>
+            <span class="muted">Drag a slider to preview the result. “Apply to case” updates the recommendation and withdraws any earlier approval.</span></div>
         </form>
         <div class="sens-out" aria-live="polite">{% include "_sensitivity.html" %}</div>
       </details>
-      <p class="ai-line"><span class="ai-badge">AI assistant’s view</span> {{ nat.insight|nb }} <span class="muted">Written from engine figures{% if llm_label %} ({{ llm_label }}){% endif %}; RM checks before use.</span>{% if ins.evidence %} <a href="#evidence">See evidence</a>{% endif %}</p>
+      <p class="ai-line"><span class="ai-badge">AI assistant’s view</span> {{ nat.insight|nb }} <span class="muted">Written from the engine’s figures{% if llm_label %} ({{ llm_label }}){% endif %}. Check it before use.</span>{% if ins.evidence %} <a href="#evidence">See evidence</a>{% endif %}</p>
     </div>
 
     <aside class="ov-side">
@@ -83,7 +83,7 @@
         <p class="rb-name">{% if rec.combo %}{% for p in rec.combo.parts %}{{ p.name }}, {{ p.provider }}: {{ p.amount|vnd }}{{ '. ' if not loop.last }}{% endfor %}{% else %}{{ plan.name }}{% if plan.provider not in plan.name %}, {{ plan.provider }}{% endif %}{% endif %}</p>
         <dl class="terms">
           <div><dt>Total cost</dt><dd>{{ fig(facts,'rec_cost') }}, {{ fig(facts,'rec_days') }}</dd></div>
-          {% if v.when %}<div><dt>Case</dt><dd>{{ v.when.head }}</dd></div>{% endif %}
+          {% if v.when %}<div><dt>Application</dt><dd>{{ v.when.head }}</dd></div>{% endif %}
           <div><dt>Repaid from</dt><dd>{{ plan.repayment_plain|cap|soft }}{% if not v.repay_ok %} <span class="st st-warn">Not verified</span>{% endif %}</dd></div>
         </dl>
         {% else %}
@@ -98,13 +98,13 @@
       <section class="blk nba"><h3>Next steps</h3>
         {% set ex2 = exc[:2] %}{% set na = [1, 3 - ex2|length]|max %}
         <ol class="nba-list">
-          {% for c in ex2 %}<li class="lv-{{ 'high' if c.status=='bad' else 'mid' }}"><b>{{ 'Resolve contradictions' if c.status=='bad' else 'Verify' }}: {{ c.title|lcap }}</b><small>{{ c.text|soft|truncate(110, false, '…', 0) }}</small>
+          {% for c in ex2 %}<li class="lv-{{ 'high' if c.status=='bad' else 'mid' }}"><b>{{ 'Resolve contradiction' if c.status=='bad' else 'Verify' }}: {{ c.title|lcap }}</b><small>{{ c.text|soft|truncate(110, false, '…', 0) }}</small>
             {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="linkish">{{ c.fix.label }}</button></form>{% endif %}</li>{% endfor %}
-          {% for a in v.asks[:na] %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}"><b>Ask customer</b><small>{{ a.text|truncate(110, false, '…', 0) }}</small></li>{% endfor %}
+          {% for a in v.asks[:na] %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}"><b>Ask the customer</b><small>{{ a.text|truncate(110, false, '…', 0) }}</small></li>{% endfor %}
           {% if rec.lending and miss %}<li class="lv-mid"><b>Add {{ miss|length }} documents</b><small>{{ miss|map(attribute='name')|join('; ')|truncate(110, false, '…', 0) }}</small></li>{% endif %}
-          <li class="lv-go"><b><a href="#advisory">Read and approve the advice</a></b><small>{{ stage.label }}{% if block %}; {{ block|length }} data contradiction(s) blocking approval{% endif %}</small></li>
+          <li class="lv-go"><b><a href="#advisory">Read and approve the advice</a></b><small>{{ stage.label }}{% if block %}; approval blocked by {{ block|length }} data contradictions{% endif %}</small></li>
         </ol>
-        {% if v.asks|length > na or exc|length > 2 %}<p class="muted">All {{ v.asks|length }} point(s) to ask the customer in the Advice &amp; review tab{% if exc|length > 2 %}, all {{ exc|length }} data point(s) in the Profile &amp; data tab{% endif %}.</p>{% endif %}
+        {% if v.asks|length > na or exc|length > 2 %}<p class="muted">See all {{ v.asks|length }} questions for the customer in the Advice &amp; review tab{% if exc|length > 2 %}, and all {{ exc|length }} data points to verify in the Profile &amp; data tab{% endif %}.</p>{% endif %}
       </section>
 
       <p class="dq-line {{ 'q-ok' if q.ok else ('q-bad' if q.bad else 'q-warn') }}"><b>Data: {{ q.checks|length - exc|length }}/{{ q.checks|length }} checks passed.</b> <a href="{{ url_for('customer_profile', sme_id=sme_id) }}#quality">See checks</a></p>
@@ -112,8 +112,8 @@
   </div>
 
 
-  <details class="more-sec"><summary>Why {{ 'short of cash' if pos.factual_deficit else ('low on cash' if pos.need else 'not short of cash') }}, temporary or structural, financial health</summary>
-    <p class="lead">From now to {{ v.gap.end|dm }}, the customer must pay {{ fig(facts,'outflow_to_min') }}, and will have {{ fig(facts,'funds_to_min') }}.</p>
+  <details class="more-sec"><summary>Why the customer is {{ 'short of cash' if pos.factual_deficit else ('low on cash' if pos.need else 'not short of cash') }}{% if pos.need %}, whether it is temporary{% endif %}, and financial health</summary>
+    <p class="lead">From now to {{ v.gap.end|dm }}, the customer must pay {{ fig(facts,'outflow_to_min') }} and will have {{ fig(facts,'funds_to_min') }} to pay it with.</p>
     {{ gap_bars(v.gap) }}
     {% if an.drivers %}<ul class="why">{% for d in an.drivers %}<li title="{{ d.code }}: {{ d.evidence }}">{{ d.title }}</li>{% endfor %}</ul>{% endif %}
     {% if pos.need %}<h3>Temporary shortfall or structural loss?</h3>
@@ -124,7 +124,7 @@
     <div class="split even">
       <div><h3>Financial health</h3>
         <ul class="health">{% for h in v.health %}<li class="{{ 'ok' if h.ok else 'bad' }}"><p><span>{{ h.label }}</span><b>{{ h.text }}</b></p><div class="track" title="{{ h.note }}"><i style="width:{{ '%.1f'|format(h.at) }}%"></i><u style="left:{{ '%.1f'|format(h.limit) }}%"></u></div><small><em>{{ h.word }}.</em> {{ h.note }}.</small></li>{% endfor %}</ul></div>
-      <div><h3>Who owes the customer</h3>
+      <div><h3>Who owes the customer money</h3>
         {% if v.buyers %}<ul class="vbars stackd">{% for b in v.buyers %}<li><span>{{ b.name }}</span><div class="track"><i class="b-late" style="width:{{ '%.1f'|format(b.w_late) }}%"></i><i class="b-have" style="width:{{ '%.1f'|format(b.w_rest) }}%"></i></div><b>{{ b.total|vnd }}</b></li>{% endfor %}</ul>
         <p class="legend"><span><i class="k b-have"></i>Not yet due</span>{% if an.receivables.overdue %}<span><i class="k b-late"></i>Overdue {{ an.receivables.overdue|vnd }}</span>{% else %}<span>Nothing overdue</span>{% endif %}</p>{% else %}<p class="muted">No open receivables.</p>{% endif %}</div>
     </div>
@@ -135,7 +135,7 @@
       <div class="{{ 'neg' if pos.factual_deficit }}"><dt>Actual shortfall (most negative B(k))</dt><dd>{{ fig(facts,'factual_deficit') }}</dd></div>
       <div><dt>Buffer added</dt><dd>{{ fig(facts,'buffer_part') }}</dd></div>
       <div><dt>Need (incl. buffer)</dt><dd>{{ fig(facts,'need') }}</dd></div>
-      <div><dt>Time below safety level</dt><dd>{{ fig(facts,'weeks_below_buffer') }}</dd></div>
+      <div><dt>Time below safety buffer</dt><dd>{{ fig(facts,'weeks_below_buffer') }}</dd></div>
       {% if rec.after %}<div class="{{ 'neg' if rec.after.status=='am' }}"><dt>Lowest after the loan</dt><dd>{{ fig(facts,'after_min') }}</dd></div>{% else %}<div><dt>Balance at end of week 26</dt><dd>{{ fig(facts,'closing_balance') }}</dd></div>{% endif %}
     </dl>
     <h3>Cash in and out each week</h3>
@@ -143,8 +143,8 @@
     <details><summary>26-week data table</summary><div class="scroll">
       <table class="tbl small"><tr><th>Week</th><th>From</th><th class="r">In</th><th class="r">Out</th><th class="r">Balance B(k)</th>{% if after %}<th class="r">After the loan</th>{% endif %}{% if plan_line %}<th class="r">Lowest cost</th>{% endif %}</tr>
       {% for w in pos.weeks %}<tr><td>{{ w.tuan }}</td><td>{{ w.start|d }}</td><td class="r">{{ w.thu|vnd }}</td><td class="r">{{ w.chi|vnd }}</td><td class="r {{ 'no' if w.B<0 }}">{{ w.B|vnd }}</td>{% if after %}<td class="r {{ 'no' if after[loop.index0]<0 }}">{{ after[loop.index0]|vnd }}</td>{% endif %}{% if plan_line %}<td class="r">{{ plan_line[loop.index0]|vnd }}</td>{% endif %}</tr>{% endfor %}</table></div></details>
-    <p class="muted">Appendix A formula: B(0) is available cash on 03/12/2026; B(k) = B(k−1) + expected receipts in week k − expected payments in week k, k from 1 to 26, week 1 is 03–09/12/2026. The forecast already includes open invoices, recurring costs and interest; invoices are not added again to avoid double counting. There is no principal schedule for existing loans; the RM should ask the customer. USD balances are not added. The safety level is {{ fig(facts,'buffer') }}, equal to 14 days of operating costs and at least VND 30m; the actual shortfall is reported separately, without the safety level.{% if pos.need and an.collection_risk %} Including the risk of buyers paying late, the need is {{ fig(facts,'need_with_risk') }}.{% endif %} Borrowing cost = amount × (rate × days used / 365 + fee), computed in the engine; the AI assistant only explains.</p>
-    {% if an.cross_check %}<p class="muted">By the bank’s credit-line method: average need {{ fig(facts,'wc_average') }}, currently {{ fig(facts,'wc_sources') }}, short {{ fig(facts,'bank_method_need') }}. {{ an.cross_check.note }}</p>{% endif %}
+    <p class="muted">Appendix A formula: B(0) is available cash on 03/12/2026; B(k) = B(k−1) + expected receipts in week k − expected payments in week k, k from 1 to 26, week 1 is 03–09/12/2026. The forecast already includes open invoices, recurring costs and interest; invoices are not added again, to avoid double counting. There is no principal schedule for existing loans; the RM should ask the customer. USD balances are not added. The safety buffer is {{ fig(facts,'buffer') }}: 14 days of operating costs, and at least VND 30m. The actual shortfall is reported separately and does not include the buffer.{% if pos.need and an.collection_risk %} Including the risk of buyers paying late, the need is {{ fig(facts,'need_with_risk') }}.{% endif %} Borrowing cost = amount × (rate × days used / 365 + fee), computed in the engine; the AI assistant only explains.</p>
+    {% if an.cross_check %}<p class="muted">By the bank’s credit-line method: average working capital needed {{ fig(facts,'wc_average') }}, sources in place {{ fig(facts,'wc_sources') }}, gap {{ fig(facts,'bank_method_need') }}. {{ an.cross_check.note }}</p>{% endif %}
   </details>
 </section>
 
@@ -152,30 +152,30 @@
 <section id="financing" class="sheet" data-panel aria-label="Financing options">
   <span id="evaluate" class="anchor"></span>
   <header class="sec-h"><div><h2>Financing options</h2>
-    <p>{% if pos.need %}Need {{ fig(facts,'need') }}{% if r.timing.needed_by %}, money needed by {{ fig(facts,'needed_by') }}{% endif %}. {% endif %}{% if rec.lending %}Compared on the same criteria, including not borrowing; not ranked on interest rate alone.{% elif rec.ranked %}The customer meets the paperwork conditions for the products below, but the reason not to borrow lies in the business itself.{% elif pos.need %}The customer is not eligible for any loan product yet.{% else %}The customer does not need to borrow yet, so products are not compared.{% endif %}</p></div>
+    <p>{% if pos.need %}Need {{ fig(facts,'need') }}{% if r.timing.needed_by %}, money needed by {{ fig(facts,'needed_by') }}{% endif %}. {% endif %}{% if rec.lending %}Every option, including not borrowing, is compared on the same criteria, not on interest rate alone.{% elif rec.ranked %}On paper the customer qualifies for the products below, but the state of the business is a reason not to borrow.{% elif pos.need %}The customer is not eligible for any loan product yet.{% else %}The customer does not need to borrow yet, so products are not compared.{% endif %}</p></div>
     {% if v.rows %}<button type="button" class="ask-chip" data-ask-q="Why not the cheapest option?">Ask AI: why not the cheapest?</button>{% endif %}</header>
 
   {% if v.rows %}
   <div class="ftab">
-    <div class="fhead" aria-hidden="true"><span>Option</span><span>Coverage</span><span>Total cost</span><span>File by</span></div>
+    <div class="fhead" aria-hidden="true"><span>Option</span><span>Coverage</span><span>Total cost</span><span>Submit by</span></div>
     {% for x in v.rows %}{% set o = x.opt %}{% set c = x.cells %}
     <details class="frow fit-{{ x.fit }}{{ ' go' if x.tone=='go' }}"><summary>
       <span class="fc-name"><b>{{ x.name }}</b><small>{% if x.vpbank %}<i class="chip">VPBank</i>{% elif x.provider %}{{ x.provider }}{% endif %} <i class="chip{{ ' go' if x.tone=='go' }}">{{ x.tag }}</i></small></span>
       <span class="fc-fit" data-l="Covers"><span class="fit">{{ x.fit_label }}</span><b>{{ c.coverage.text }}</b></span>
       <span class="fc-cost" data-l="Cost"><b>{{ c.cost.text }}</b>{% if o and o.after and o.after.reshort %}<small class="no">Negative again after repayment</small>{% endif %}</span>
-      <span class="fc-when" data-l="File by">{% if x.when %}<b class="t-{{ x.when.tone }}">{{ x.when.head }}</b><small>{{ x.when.sub }}</small>{% else %}<b>{{ c.speed.text }}</b>{% endif %}</span>
+      <span class="fc-when" data-l="Submit by">{% if x.when %}<b class="t-{{ x.when.tone }}">{{ x.when.head }}</b><small>{{ x.when.sub }}</small>{% else %}<b>{{ c.speed.text }}</b>{% endif %}</span>
     </summary>
     <div class="fr-body">
       {% if o %}
       <dl class="terms wide">
         <div><dt>Amount available</dt><dd>{{ o.amount|vnd }}{% if o.binding_limit %}, limited by {{ {'source': 'the matching funding source (receivables, orders, assets)', 'cap': 'the product cap', 'need': 'the need'}.get(o.binding_limit, o.cap_note) }}{% endif %}{% if o.source_value %}; source {{ o.source_value|vnd }} × advance rate {{ o.advance_rate|pct(0) }}{% endif %}</dd></div>
-        <div><dt>Rate, duration</dt><dd>{{ o.rate|pct(2) }} a year; used for {{ o.days_of_use }} days, max {{ o.tenor_max }}; money in {{ o.disb_days }} days</dd></div>
+        <div><dt>Rate, duration</dt><dd>{{ o.rate|pct(2) }} a year; used for {{ o.days_of_use }} days, maximum {{ o.tenor_max }}; money in {{ o.disb_days }} days</dd></div>
         <div class="full"><dt>Total cost</dt><dd>{{ o.amount|vnd }} × ({{ o.rate|pct(2) }} × {{ o.days_of_use }}/365 + fee {{ o.fee|pct(2) }}) = {{ o.cost|vnd }}: interest {{ (o.amount * o.rate * o.days_of_use / 365)|vnd }}, fee {{ (o.amount * (o.fee or 0))|vnd }}</dd></div>
         <div><dt>Collateral</dt><dd>{{ o.collateral|tsbd }}</dd></div>
         <div><dt>Appendix A conditions</dt><dd class="t-{{ c.eligibility.tone }}">{{ c.eligibility.text }}{% if x.fit != 'blocked' %}; all 10 conditions met{% endif %}</dd></div>
-        <div class="full"><dt>Documents the customer still lacks</dt><dd>{{ (o.missing_docs or [])|join('; ') or 'Complete' }}</dd></div>
-        <div class="full"><dt>Risk</dt><dd>{% if o.after and o.after.reshort %}After repayment, the balance turns negative again {{ o.after.reshort_amount|vnd }}. {% endif %}{{ o.risk }}</dd></div>
-        {% if x.when %}<div class="full"><dt>Filing deadline</dt><dd>{{ x.when.head }}; {{ x.when.sub|lower }}. Money needed by {{ r.timing.needed_by|d }}.</dd></div>{% endif %}
+        <div class="full"><dt>Documents still missing</dt><dd>{{ (o.missing_docs or [])|join('; ') or 'None' }}</dd></div>
+        <div class="full"><dt>Risk</dt><dd>{% if o.after and o.after.reshort %}After repayment, the balance turns negative again, by {{ o.after.reshort_amount|vnd }}. {% endif %}{{ o.risk }}</dd></div>
+        {% if x.when %}<div class="full"><dt>Submission deadline</dt><dd>{{ x.when.head }}; {{ x.when.sub|lcap }}. Money needed by {{ r.timing.needed_by|d }}.</dd></div>{% endif %}
         <div class="full muted"><dt>Code and score</dt><dd>{{ o.code }}{% if rec.lending and o.score is not none %}, {{ o.score|pt }} points{% endif %}</dd></div>
       </dl>
       {% else %}
@@ -183,23 +183,23 @@
       {% endif %}
     </div></details>{% endfor %}
   </div>
-  <p class="muted">Click a row to see the conditions, cost formula, documents and risk. Partial coverage must be combined with other funds or actions, so a lower cost does not mean better. Rates are illustrative unless a public source is given; the assessment result is the bank’s decision.</p>
+  <p class="muted">Click a row to see its conditions, cost formula, documents and risk. An option that covers only part of the need has to be combined with other funds, so a lower cost does not make it better. Rates are illustrative unless a public source is given. The bank decides after its own assessment.</p>
   {% endif %}
 
   {% if cheaper %}<section class="blk cheap"><h3>Cheaper route: {{ fig(facts,'gap_cost') }}, saving {{ fig(facts,'gap_saving') }}</h3>
-    {% if gp.needs_confirm %}<p>Use only if the supplier agrees in writing. If there is no agreement by {{ gp.fallback.decide_by|dm }} , file the loan application as proposed.</p>{% endif %}
+    {% if gp.needs_confirm %}<p>Use only if the supplier agrees in writing. If there is no agreement by {{ gp.fallback.decide_by|dm }}, submit the loan application as proposed.</p>{% endif %}
     <ol class="steps">{% for s in v.plan_steps %}<li><b>{{ s.when }}</b><span>{{ s.text }}</span><em>{{ s.amount|vnd }}</em></li>{% endfor %}</ol></section>{% endif %}
 
   <div class="split even">
   {% if rec.vpbank_alt %}{% set a = rec.vpbank_alt %}<section class="blk vpb-box"><h3>VPBank option (section 6.3)</h3>
-    {% if a.status=='eligible' %}<p>{{ a.product.name }}: {{ a.product.amount|vnd }}, cost {{ fig(facts,'vpb_cost') }}, rate {{ fig(facts,'vpb_rate') }} a year, money in {{ a.product.disb_days }} days, rank {{ a.product.rank }}. {% if a.product.coverage < plan.coverage - 0.005 %}Covers only {{ fig(facts,'vpb_coverage') }} of the need, against {{ fig(facts,'rec_coverage') }} for the proposed plan. {% endif %}{% if facts.vpb_cost_diff.value %}{{ 'More expensive by' if facts.vpb_cost_diff.value > 0 else 'Cheaper by' }} the proposed plan {{ facts.vpb_cost_diff.value|abs|vnd }}{{ ' but lends less' if a.product.coverage < plan.coverage - 0.005 and facts.vpb_cost_diff.value < 0 }}.{% endif %}</p>
+    {% if a.status=='eligible' %}<p>{{ a.product.name }}: {{ a.product.amount|vnd }}, cost {{ fig(facts,'vpb_cost') }}, rate {{ fig(facts,'vpb_rate') }} a year, money in {{ a.product.disb_days }} days, rank {{ a.product.rank }}. {% if a.product.coverage < plan.coverage - 0.005 %}Covers only {{ fig(facts,'vpb_coverage') }} of the need, against {{ fig(facts,'rec_coverage') }} for the proposed plan. {% endif %}{% if facts.vpb_cost_diff.value %}It is {{ facts.vpb_cost_diff.value|abs|vnd }} {{ 'more expensive' if facts.vpb_cost_diff.value > 0 else 'cheaper' }} than the proposed plan{{ ' but lends less' if a.product.coverage < plan.coverage - 0.005 and facts.vpb_cost_diff.value < 0 }}.{% endif %}</p>
       {% if a.what_would_make_it_better %}<p>VPBank would be the better choice if {{ a.what_would_make_it_better|join('; or ') }}.</p>{% endif %}
-    {% elif a.product %}<p>No suitable VPBank product yet. The closest is {{ a.product.name|lower }}. {{ 'The customer meets the conditions but it cannot be ranked because ' if a.status=='eligible_not_rankable' else '' }}{{ a.blocking }}.</p>
+    {% elif a.product %}<p>No suitable VPBank product yet. The closest is {{ a.product.name|lcap }}. {{ 'The customer meets the conditions, but the product cannot be ranked: ' if a.status=='eligible_not_rankable' else 'The customer does not qualify. ' }}{{ a.blocking|lcap if a.status=='eligible_not_rankable' else a.blocking }}.</p>
     {% else %}<p>No VPBank product is in scope for this case.</p>{% endif %}
-    <p class="muted">Neutral ranking: VPBank products need the same evidence as every other product.</p></section>{% endif %}
+    <p class="muted">The ranking is neutral: VPBank products are held to the same evidence as every other product.</p></section>{% endif %}
 
   {% set m = v.matrix %}{% if m and m.why %}{% set w = m.why %}<section class="blk why-rank"><h3>Why this ranking</h3>
-    <p>{{ w.a }} scores {{ w.sa }} points, {{ w.b|lcap }} scores {{ w.sb }} points. Compared with the top option, {{ w.b|lcap }} {{ w.diff }}.</p>
+    <p>{{ w.a }} scores {{ w.sa }} points and {{ w.b|lcap }} scores {{ w.sb }}. {{ w.b }} compared with the top option: {{ w.diff }}.</p>
     {% if w.better and not (rec.vpbank_alt and rec.vpbank_alt.status=='eligible' and rec.ranked|length > 1 and rec.ranked[1].vpbank) %}<p><b>The second option would be better if:</b> {{ w.better|join('; or ') }}.</p>{% endif %}
     <details><summary>Score per criterion (weights {{ w.weights }})</summary>
     <table class="tbl small"><tr><th>Criterion</th><th class="r">Weight</th><th class="r">{{ w.a }}</th><th class="r">{{ w.b }}</th></tr>
@@ -208,13 +208,13 @@
   </div>
 
   {% set shown = v.rows|map(attribute='key')|list %}{% set nco = r.options.non_credit|rejectattr('code','in', shown)|list %}
-  {% if nco %}<details class="more-sec"><summary>{{ nco|length }} other non-borrowing actions</summary>
-  <ul class="nonc">{% for o in nco %}<li><p><b>{{ o.name }}</b>{% if o.amount %} <span>reduces {{ o.amount|vnd }}, by {{ o.coverage|pct(0) }} the need</span>{% elif o.pull_forward %} <span>cash in earlier, does not reduce the need</span>{% endif %}</p>{% if o.risk %}<small>{{ o.risk }}.</small>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+  {% if nco %}<details class="more-sec"><summary>{{ nco|length }} other actions without borrowing</summary>
+  <ul class="nonc">{% for o in nco %}<li><p><b>{{ o.name }}</b>{% if o.amount %} <span>reduces the need by {{ o.amount|vnd }} ({{ o.coverage|pct(0) }})</span>{% elif o.pull_forward %} <span>brings cash in earlier but does not reduce the need</span>{% endif %}</p>{% if o.risk %}<small>{{ o.risk }}.</small>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
   {% set out = r.options.products|rejectattr('rankable')|list %}
   {% if out %}<details class="more-sec"><summary>{{ out|length }} ineligible products and why they are blocked</summary>
-    <table class="tbl small"><tr><th>Product</th><th>Reason</th></tr>{% for o in out %}<tr><td>{{ o.name }}, {{ o.provider }} <span class="muted">{{ o.code }}</span></td><td>{% if o.violations %}{% for x in o.violations %}Condition {{ x.condition }}: {{ x.reason }}{{ '; ' if not loop.last }}{% endfor %}{% else %}{{ o.gate }}{% endif %}</td></tr>{% endfor %}</table></details>{% endif %}
-  {% if r.unlocks %}<details class="more-sec"><summary>How much cheaper with one more document</summary>
-  <p class="muted">Recomputed as if the customer had that document. This is an assumption, not a bank commitment.</p>
+    <table class="tbl small"><tr><th>Product</th><th>Reason</th></tr>{% for o in out %}<tr><td>{{ o.name }}{% if o.provider not in o.name %}, {{ o.provider }}{% endif %} <span class="muted">{{ o.code }}</span></td><td>{% if o.violations %}{% for x in o.violations %}Condition {{ x.condition }}: {{ x.reason }}{{ '; ' if not loop.last }}{% endfor %}{% else %}{{ o.gate }}{% endif %}</td></tr>{% endfor %}</table></details>{% endif %}
+  {% if r.unlocks %}<details class="more-sec"><summary>What one more document would save</summary>
+  <p class="muted">Recalculated as if the customer had that document. This is an assumption, not a commitment by the bank.</p>
   <table class="tbl"><tr><th>With</th><th>Can borrow</th><th class="r">Saving</th><th>Conclusion</th></tr>
     {% for u in r.unlocks %}<tr><td>{{ u.title|soft }}</td><td>{{ u.product_name }}, {{ u.cost|vnd }}</td><td class="r">{{ u.value|vnd if u.value else '–' }}</td><td>{{ u.note|soft(names)|cap }}{% if u.pledge_warning %} {{ u.pledge_warning }}{% endif %}</td></tr>{% endfor %}</table></details>{% endif %}
 </section>
@@ -227,15 +227,15 @@
     <header class="memo-h"><div><p class="eyebrow">Draft advice · {{ r.case_alias }}</p><h2>{% if rec.lending and plan and not rec.combo %}{{ plan.name }}{% if plan.provider not in plan.name %} ({{ plan.provider }}){% endif %}{% else %}{{ rec.label }}{% endif %}</h2><p class="memo-disc">Advisory proposal, not a credit decision.</p></div>
       {% if rv %}<span class="tag {{ 'ok' if rv.status=='approved' else 'no' }}">{{ 'Advice approved' if rv.status=='approved' else 'Flagged' }}</span>{% endif %}</header>
     {% if rec.lending %}
-    {% if not v.repay_ok %}<p class="cond"><b>Conditional recommendation.</b> The repayment source is only inferred from the forecast; there is no sales invoice or contract yet. Advise borrowing only once verified, or state this condition clearly in the customer version.</p>{% endif %}
+    {% if not v.repay_ok %}<p class="cond"><b>Conditional recommendation.</b> The repayment source is only inferred from the forecast; there is no sales invoice or contract yet. Advise borrowing only once it is verified, or state this condition clearly in the customer version.</p>{% endif %}
     <dl class="memo-dl">
-      <div><dt>Financing recommendation</dt><dd>Borrow {{ fig(facts,'rec_amount') }} via {% if rec.combo %}{% for p in rec.combo.parts %}{{ p.name|lower }} ({{ p.provider }}){{ ' and ' if not loop.last }}{% endfor %}{% else %}{{ plan.name|lcap }}{% if plan.provider not in plan.name %} from {{ plan.provider }}{% endif %}{% endif %}, for {{ fig(facts,'rec_days') }}; covers {{ fig(facts,'rec_coverage') }} of the need.</dd></div>
-      <div><dt>Total cost</dt><dd>{{ fig(facts,'rec_cost') }}{% if v.split %}: interest {{ v.split.interest|vnd }} ({{ fig(facts,'rec_rate') }} a year, {{ (plan.rate_basis|vi)|lower }}) and fee {{ v.split.fee|vnd }}{% endif %}.</dd></div>
-      <div><dt>Time</dt><dd>Money needed by {{ fig(facts,'needed_by') }}.{% if v.when %} {{ v.when.head }}, {{ v.when.sub|lower }}.{% endif %}{% if rec.tipping %} After {{ rec.tipping.after|d }}, only {{ rec.tipping.to_name|lower }} is still in time; the cost {{ 'rises' if rec.tipping.extra_cost>=0 else 'falls' }} by {{ rec.tipping.extra_cost|abs|vnd }}.{% endif %}</dd></div>
+      <div><dt>Financing recommendation</dt><dd>Borrow {{ fig(facts,'rec_amount') }} via {% if rec.combo %}{% for p in rec.combo.parts %}{{ p.name|lcap }}{% if p.provider not in p.name %} ({{ p.provider }}){% endif %}{{ ' and ' if not loop.last }}{% endfor %}{% else %}{{ plan.name|lcap }}{% if plan.provider not in plan.name %} from {{ plan.provider }}{% endif %}{% endif %}, for {{ fig(facts,'rec_days') }}; covers {{ fig(facts,'rec_coverage') }} of the need.</dd></div>
+      <div><dt>Total cost</dt><dd>{{ fig(facts,'rec_cost') }}{% if v.split %}: interest {{ v.split.interest|vnd }} ({{ fig(facts,'rec_rate') }} a year, {{ (plan.rate_basis|vi)|lcap }}) and fee {{ v.split.fee|vnd }}{% endif %}.</dd></div>
+      <div><dt>Time</dt><dd>Money needed by {{ fig(facts,'needed_by') }}.{% if v.when %} {{ v.when.head }}, {{ v.when.sub|lcap }}.{% endif %}{% if rec.tipping %} After {{ rec.tipping.after|d }}, only {{ rec.tipping.to_name|lcap }} is still in time; the cost {{ 'rises' if rec.tipping.extra_cost>=0 else 'falls' }} by {{ rec.tipping.extra_cost|abs|vnd }}.{% endif %}</dd></div>
       <div><dt>Repayment source</dt><dd>{{ plan.repayment_source|soft(names) }} <span class="st {{ 'st-ok' if v.repay_ok else 'st-warn' }}">{{ 'Confirmed receivables' if v.repay_ok else 'Not verified' }}</span></dd></div>
-      <div><dt>Alternatives</dt><dd>{% if cheaper %}{{ 'Supplier gives more time' if gp.needs_confirm else 'Split the loan' }}: costs {{ fig(facts,'gap_cost') }}, saving {{ fig(facts,'gap_saving') }}{{ ', needs the supplier’s written agreement' if gp.needs_confirm }}.{% elif rec.vpbank_alt and rec.vpbank_alt.status=='eligible' and not plan.vpbank %}{{ rec.vpbank_alt.product.name }} VPBank, {{ 'more expensive' if facts.vpb_cost_diff.value > 0 else 'cheaper' }} {{ facts.vpb_cost_diff.value|abs|vnd }}.{% elif v.rows|length > 2 %}{{ v.rows[1].name }}: {{ v.rows[1].fit_label|lower }}, cost {{ v.rows[1].cells.cost.text }}.{% else %}No other eligible loan option.{% endif %} <a href="#financing">Compare</a></dd></div>
+      <div><dt>Alternatives</dt><dd>{% if cheaper %}{{ 'Supplier gives more time' if gp.needs_confirm else 'Split the loan' }}: costs {{ fig(facts,'gap_cost') }}, saving {{ fig(facts,'gap_saving') }}{{ ', needs the supplier’s written agreement' if gp.needs_confirm }}.{% elif rec.vpbank_alt and rec.vpbank_alt.status=='eligible' and not plan.vpbank %}{{ rec.vpbank_alt.product.name }}: {{ facts.vpb_cost_diff.value|abs|vnd }} {{ 'more expensive' if facts.vpb_cost_diff.value > 0 else 'cheaper' }} than the proposed plan.{% elif v.rows|length > 2 %}{{ v.rows[1].name }}: {{ v.rows[1].fit_label|lcap }}, cost {{ v.rows[1].cells.cost.text }}.{% else %}No other eligible loan option.{% endif %} <a href="#financing">Compare</a></dd></div>
       <div><dt>Risk</dt><dd>{{ plan.risk }}{% for w in rec.warnings %} {{ w.text|soft }}{% endfor %}</dd></div>
-      <div><dt>Net benefit</dt><dd>From {{ fig(facts,'net_low') }} to {{ fig(facts,'net_benefit') }}. The low end assumes {{ rec.benefit.low_basis|soft }}.</dd></div>
+      <div><dt>Net benefit</dt><dd>From {{ fig(facts,'net_low') }} to {{ fig(facts,'net_benefit') }}. The low end is based on this: {{ rec.benefit.low_basis|soft }}.</dd></div>
       {% set bv = rec.bank_value %}{% if bv %}<div><dt>Value to VPBank</dt><dd>{{ bv.basis|cap }} ({{ bv.code }}): risk-adjusted profit {{ fig(facts,'bank_profit') }} = interest and fees {{ fig(facts,'bank_income') }} − cost of funds {{ fig(facts,'bank_funding') }} − expected loss {{ fig(facts,'bank_el') }} − handling cost {{ fig(facts,'bank_opex') }}. <span class="muted">{{ bv.note }}</span></dd></div>{% endif %}
       <div><dt>Nature of the shortfall</dt><dd>{{ nat.label }}</dd></div>
     </dl>
@@ -263,19 +263,19 @@
     <section class="blk"><h3>Before sending to the customer</h3>
       <ul class="pre">
         <li class="{{ 'ok' if st.consent else 'no' }}">Consent to CIC check and data use {{ 'recorded ' ~ (st.consent.ts|d) if st.consent else 'not yet' }}</li>
-        {% if block %}<li class="no"><b>{{ block|length }} data contradiction(s) blocking approval</b>: {{ block|map(attribute='title')|join('; ')|lower }}. Approval requires confirming and noting the verification.</li>{% endif %}
+        {% if block %}<li class="no"><b>Approval blocked by {{ block|length }} data contradictions</b>: {{ block|map(attribute='title')|map('lcap')|join('; ') }}. To approve, confirm that you verified this and note how.</li>{% endif %}
         <li class="{{ 'ok' if q.ok else ('no' if block else 'warn') }}">Data checks: {{ q.summary|lcap }}</li>
         {% if rec.lending %}<li class="{{ 'ok' if v.repay_ok else 'warn' }}">{{ 'The repayment source is confirmed receivables' if v.repay_ok else 'Repayment source not verified: state the condition in the customer version' }}</li>{% endif %}
-        <li class="{{ 'ok' if not v.asks else 'warn' }}">{{ v.asks|length }} point(s) to clarify with the customer</li>
-        <li class="ok">Every figure in the customer version is re-checked against the engine result on approval</li>
+        <li class="{{ 'ok' if not v.asks else 'warn' }}">{{ v.asks|length }} questions for the customer</li>
+        <li class="ok">On approval, every figure in the customer version is checked against the engine again</li>
       </ul>
-      {% if v.asks %}<details><summary>Points to clarify</summary><ol class="asks">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}" {% if a.code %}title="{{ a.code }}"{% endif %}>{{ a.text }}</li>{% endfor %}</ol></details>{% endif %}
+      {% if v.asks %}<details><summary>See the questions</summary><ol class="asks">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}" {% if a.code %}title="{{ a.code }}"{% endif %}>{{ a.text }}</li>{% endfor %}</ol></details>{% endif %}
       <p><a class="btn quiet" href="{{ url_for('customer_preview', sme_id=sme_id) }}">See exactly what the customer will see</a></p>
     </section>
 
     <section class="blk"><h3>Edit the customer content</h3>
       {% set dr = st.draft %}
-      {% if dr and dr.changed %}<p class="alert">Figures changed after the edit ({{ dr.changed|lower }}). Re-read the edited sections before approving.</p>{% endif %}
+      {% if dr and dr.changed %}<p class="alert">Figures changed after the edit ({{ dr.changed|lcap }}). Re-read the edited sections before approving.</p>{% endif %}
       {% if edit_error %}<div class="alert" role="alert">{% for e in edit_error %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
       <form method="post" action="{{ url_for('save_draft', sme_id=sme_id) }}#approve" class="edit">{{ csrf_field() }}
         {% for k, label in editable.items() %}<label for="e-{{ k }}">{{ label }}{% if dr and dr.edits and k in dr.edits %} <span class="chip">RM edited</span>{% endif %}</label>
@@ -283,7 +283,7 @@
         <label for="e-reason">Reason for the edit <span class="muted">(required when something changes, saved to the log)</span></label>
         <input id="e-reason" name="edit_reason" maxlength="300" value="{{ edit_draft.get('edit_reason', dr.reason if dr else '') }}" placeholder="E.g. rewritten to be clearer for the owner">
         <div class="inline"><button class="primary">Save draft</button>{% if dr %}<button name="clear" value="1" class="quiet">Discard edits, use the system version</button>{% endif %}</div>
-        <p class="muted">Amounts and dates in the edit must match the engine’s figures; sentences implying loan approval are blocked.</p>
+        <p class="muted">Amounts and dates must match the engine’s figures. Any sentence that implies loan approval is blocked.</p>
       </form>
       {% if dr and dr.edits %}<details class="more" open><summary>Compare the system version and the RM edit</summary>
         <table class="tbl small diff"><tr><th>Section</th><th>System version</th><th>RM edit</th></tr>{% for k, val in dr.edits.items() %}<tr><td>{{ editable[k] }}</td><td><del>{{ dr.original[k] or '(empty)' }}</del></td><td><ins>{{ val or '(deleted)' }}</ins></td></tr>{% endfor %}</table>
@@ -292,13 +292,13 @@
 
     <section class="blk"><h3>Review workflow</h3>
       <ol class="hitl">{% for s in stage.steps %}<li class="{{ 'done' if s.done }}{{ ' bad' if s.bad }}{{ ' cur' if s.current }}"><span>{{ loop.index }}</span><b>{{ s.name }}</b><small>{{ s.note }}</small></li>{% endfor %}</ol>
-      <p class="muted">Approving in the bottom bar approves the advice sent to the customer, not the loan. The app does not disburse or sign anything.</p>
+      <p class="muted">The Approve button approves the advice sent to the customer, not the loan. The app never signs or disburses anything.</p>
     </section>
   </aside>
   </div>
 
   <section class="blk hist"><h3>Case history</h3>
-  {% if history %}<table class="tbl small"><tr><th>When</th><th>Action</th><th>Details</th></tr>{% for x in history %}<tr><td class="nw">{{ x.ts|ts }}</td><td>{{ x.label }}</td><td>{{ x.summary }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No actions yet besides the system’s analysis.</p>{% endif %}
+  {% if history %}<table class="tbl small"><tr><th>When</th><th>Action</th><th>Details</th></tr>{% for x in history %}<tr><td class="nw">{{ x.ts|ts }}</td><td>{{ x.label }}</td><td>{{ x.summary }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No one has acted on this case yet.</p>{% endif %}
   <p><a href="{{ url_for('audit_page', case=sme_id) }}">Full case log</a></p></section>
 </section>
 </div>

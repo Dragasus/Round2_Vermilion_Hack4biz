@@ -116,7 +116,7 @@ def testing_md():
             L.append(f"{plan['code']} ({plan['provider']}), {fmt.vnd(plan['amount'])}, rate {fmt.pct(plan['rate'], 2)}, {plan['days_of_use']} days, "
                      f"cost {fmt.vnd(plan['cost'])}, disbursed in {plan['disb_days']} days. Repayment source: {plan['repayment_source']}.")
             if rec["after"]:
-                L.append(f"Lowest balance after the loan: {fmt.vnd(rec['after']['min_after'])}. File by {fmt.d(plan['submit_by'])} at the latest"
+                L.append(f"Lowest balance after the loan: {fmt.vnd(rec['after']['min_after'])}. Submit by {fmt.d(plan['submit_by'])} at the latest"
                          + (f" (includes {plan['bridge_days']} days the customer can bridge alone)." if plan["bridge_days"] else "."))
         g = r["gap_plan"]
         if g and g["worth_it"]:

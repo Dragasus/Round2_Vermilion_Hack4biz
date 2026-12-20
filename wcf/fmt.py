@@ -39,3 +39,15 @@ def num(x):
 def dec(x, digits=2):
     """A plain decimal in English style: 1.5 -> '1.50'."""
     return f"{x:.{digits}f}"
+
+
+def lc(s):
+    """Lower the first letter to use a label inside a sentence. Names and acronyms (VPBank, VND, CIC, B2B) stay as they are."""
+    s = str(s or "")
+    first = s.split(" ", 1)[0]
+    return s if any(c.isupper() or c.isdigit() for c in first[1:]) else s[:1].lower() + s[1:]
+
+
+def count(n, word):
+    """'1 document', '3 documents'."""
+    return f"{n} {word}{'' if n == 1 else 's'}"

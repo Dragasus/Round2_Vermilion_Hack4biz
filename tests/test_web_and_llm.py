@@ -104,13 +104,20 @@ def test_bad_scenarios_are_refused(agreed, body):
 
 
 # ---------------------------------------------------------------- guard
-@pytest.mark.parametrize("text", ["This case is a sure thing.", "The bank will approve your loan.", "The loan has been approved."])
+@pytest.mark.parametrize("text", ["This case is a sure thing.", "The bank will approve your loan.", "The loan has been approved.",
+                                  "You will get the loan.", "You will definitely get the money.", "Your application was successful.", "Your loan is confirmed.",
+                                  "The credit committee has signed off your loan.", "Approval is a formality.", "The loan got the green light.",
+                                  "The bank is ready to disburse.", "There is no doubt the loan is approved.", "Not only is it approved, it is cheap.",
+                                  "Ngân hàng sẽ giải ngân tuần sau.", "VPBank đồng ý cho vay.", "Khách sẽ được vay."])
 def test_promises_are_blocked(r9, text):
     assert not guard.check(text, build_context(r9))["ok"]
 
 
-def test_saying_it_is_not_approved_is_allowed(r9):
-    assert guard.check("This loan has not been approved yet.", build_context(r9))["ok"]
+@pytest.mark.parametrize("text", ["This loan has not been approved yet.", "The bank will not approve this without documents.", "No credit has been approved.",
+                                  "Once the loan is approved, the bank sets a date.", "The bank decides after its assessment.",
+                                  "You will get the money from your buyers later than planned.", "Khoản vay chưa được phê duyệt."])
+def test_saying_it_is_not_approved_is_allowed(r9, text):
+    assert guard.check(text, build_context(r9))["ok"], guard.check(text, build_context(r9))
 
 
 def test_right_number_under_the_wrong_name_is_blocked(r9):
@@ -260,7 +267,7 @@ def test_decision_from_profile_returns_to_profile(agreed):
     r = agreed.post("/case/SME0009/review", data={"status": "approved", "from": "profile"})
     assert r.status_code == 302 and r.headers["Location"].endswith("/case/SME0009/profile")
     html = agreed.get("/case/SME0009/profile").get_data(as_text=True)
-    assert "Advice content approved" in html and "Send the customer page’s private link to the customer" in html
+    assert "Advice approved" in html and "Send them the private link to the customer page" in html
 
 
 def test_case_screens_share_one_header(agreed):
@@ -599,3 +606,12 @@ def test_prompt_document_lists_both_few_shot_examples():
     assert "4. user: second few-shot example" in layout and "6. user: `TASK`" in layout
     for shot in (prompts.FEW_SHOT, prompts.FEW_SHOT_INJECTION):
         assert shot["user"] in doc and shot["assistant"] in doc
+
+
+@pytest.mark.parametrize("sme", ["SME0004", "SME0031"])
+def test_case_opens_when_no_vpbank_product_qualifies(client, sme):
+    """An ineligible product has no amount or cost; the row shows why it is blocked instead."""
+    client.post(f"/api/cases/{sme}/consent", json={"cic": True, "data_sharing": True})
+    for page in ("", "/profile", "/customer"):
+        assert client.get(f"/case/{sme}{page}").status_code == 200
+    assert "Closest VPBank, not eligible" in client.get(f"/case/{sme}").get_data(as_text=True)

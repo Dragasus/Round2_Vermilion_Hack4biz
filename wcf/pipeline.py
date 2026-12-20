@@ -79,7 +79,7 @@ def parse_as_of(value):
 def _register_plan(tb, g):
     tb.add("gap_cost", "Total cost of the gap plan", g["total_cost"], formula="Σ amount × (rate × days / 365 + fee) for each part")
     tb.add("gap_saving", "Saving against a single loan", g["saving"], formula="cost of the proposed option - cost of the plan", inputs=["rec_cost", "gap_cost"])
-    tb.add("gap_financed", "Amount borrowed in the plan", g["financed"], formula="need recomputed after moving supplier due dates")
+    tb.add("gap_financed", "Amount borrowed in the plan", g["financed"], formula="need recalculated after moving supplier due dates")
     tb.add("gap_min_after", "Lowest balance after the plan", g["min_after"], formula="min B(k) after moving due dates, drawing and repaying")
 
 

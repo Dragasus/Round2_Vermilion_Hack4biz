@@ -4,8 +4,8 @@
   {% for w in x.warn %}<p class="alert">{{ w }}</p>{% endfor %}
   <div class="split">
     <div>{{ balance_chart(sc, show_buffer=true) }}</div>
-    <div class="scroll"><table class="tbl small sens-tbl"><tr><th></th><th>Base</th><th>With assumptions</th></tr>
+    <div class="scroll"><table class="tbl small sens-tbl"><tr><th></th><th>Base case</th><th>With your changes</th></tr>
       {% for row in rows %}<tr class="{{ 'chg' if row.diff }}"><td>{{ row.label }}</td><td>{{ row.base }}</td><td>{{ row.new }}</td></tr>{% endfor %}</table></div>
   </div>
-  <p class="muted">Buyers pay late: every expected receipt moves by that many days; anything moved past week 26 counts as not collected. Revenue drop: receipts fall by the rate, payments stay the same (a cautious reading). Safety level: replaces the 14-days-of-operating-costs level.</p>
+  <p class="muted">Buyers pay late: every expected receipt moves back by that many days, and a receipt moved past week 26 counts as not collected. Revenue drop: receipts fall by that percentage while payments stay the same, which is a cautious assumption. Safety buffer: replaces the default of 14 days of operating costs.</p>
 </div>

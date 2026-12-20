@@ -49,7 +49,7 @@ def test_explanation_names_what_changed():
     x = view.explain_change(base, new, new["scenario"]["stress"])
     assert x["text"].startswith("With receipts down 20%") and "the need rises" in x["text"]
     assert x["warn"]  # the advice changes: no short-term loan any more
-    assert view.explain_change(base, base, {})["text"].startswith("No assumptions yet")
+    assert view.explain_change(base, base, {})["text"].startswith("No changes yet")
 
 
 # ---------------------------------------------------------------- temporary gap or structural burn, evidence, data quality
@@ -111,7 +111,7 @@ def test_sensitivity_api_does_not_save(agreed):
     assert j["scenario"]["need"] > j["base"]["need"]
     assert audit.get_scenario("SME0009") == {}
     html = agreed.get("/api/cases/SME0009/sensitivity?delay_days=15&format=html").get_data(as_text=True)
-    assert "With assumptions" in html and "<script" in html  # chart data for the hover layer
+    assert "With your changes" in html and "<script" in html  # chart data for the hover layer
 
 
 def test_sensitivity_needs_consent(client):
@@ -171,7 +171,7 @@ def test_financing_rows_lead_with_the_date_that_pays_on_time():
     """SME1091 needs the money on 19/12. Filing by 22/12 only works if the owner bridges 7 days alone, so the row says 15/12 first."""
     rows = view.financing_rows(run_case("SME1091"))
     w = rows[0]["when"]
-    assert rows[0]["fit"] == "full" and w["head"] == "File by 15/12" and "22/12" in w["sub"] and "7 days" in w["sub"]
+    assert rows[0]["fit"] == "full" and w["head"] == "Submit by 15/12" and "22/12" in w["sub"] and "7 days" in w["sub"]
     kinds = [x["fit"] for x in rows]
     assert kinds[-1] == "none" and "nc" in kinds and "part" in kinds
 
@@ -204,7 +204,7 @@ def test_data_contradiction_blocks_approval_until_confirmed(agreed):
 
 def test_web_form_shows_the_confirmation_for_blocked_cases(agreed):
     html = agreed.get("/case/SME1319").get_data(as_text=True)
-    assert 'name="ack"' in html and "data contradiction(s) blocking approval" in html
+    assert 'name="ack"' in html and "Approval blocked by" in html
     r = agreed.post("/case/SME1319/review", data={"status": "approved", "from": "rm"})
     assert r.status_code == 422 and "data contradiction" in r.get_data(as_text=True)
     html = agreed.get("/case/SME0009").get_data(as_text=True)

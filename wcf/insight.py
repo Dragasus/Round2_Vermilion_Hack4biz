@@ -74,7 +74,7 @@ def nature(r):
     plan = rec["plan"] if rec["lending"] else None
     rows = [{
         "test": "Business performance",
-        "value": f"Gross margin {fmt.pct(gm)} against operating costs {fmt.pct(ox)}; EBITDA 12 months {fmt.vnd(ebitda)}",
+        "value": f"Gross margin {fmt.pct(gm)} against operating costs {fmt.pct(ox)}; 12-month EBITDA {fmt.vnd(ebitda)}",
         "side": "tam_thoi" if profitable else "co_cau",
         "src": "working_capital_cases.loi_nhuan_gop_pct, operating costs / revenue; monthly_financials.ebitda_vnd",
     }]
@@ -103,7 +103,7 @@ def nature(r):
     if interest:
         cover = cap["cover"]
         ok = cover is not None and cover >= P("interest_cover_warn") and ebitda > 0
-        rows.append({"test": "Profit against interest paid", "value": f"EBITDA 12 months {fmt.vnd(ebitda)}, interest 12 months {fmt.vnd(interest)}"
+        rows.append({"test": "Profit against interest paid", "value": f"12-month EBITDA {fmt.vnd(ebitda)}, 12-month interest {fmt.vnd(interest)}"
                      + (f" ({cover:.2f}x)" if cover is not None and ebitda > 0 else ""),
                      "side": "tam_thoi" if ok else "co_cau", "src": "monthly_financials.ebitda_vnd; recurring_expenses lai_vay, bank_transactions"})
 
@@ -114,7 +114,7 @@ def nature(r):
               "keo_dai": "No short-term loan yet; find a repayment source first",
               "chua_gap": "Monitor; no need to borrow now",
               "khong_thieu": "No financing needed"}[kind]
-    role = "Optimise financing" if kind == "tam_thoi" else ("Do not bother the customer" if kind in ("khong_thieu", "chua_gap") else "Prevent an unsuitable loan")
+    role = "Optimise financing" if kind == "tam_thoi" else ("No need to contact the customer" if kind in ("khong_thieu", "chua_gap") else "Prevent an unsuitable loan")
     return {"kind": kind, "label": NATURE_LABEL[kind], "rows": rows, "advice": advice, "role": role,
             "temporary": kind == "tam_thoi", "insight": _insight(r, kind, big, plan, profitable)}
 
@@ -138,13 +138,13 @@ def _insight(r, kind, big, plan, profitable):
     if kind == "hop_dong_lo":
         return "The gap comes from a contract that costs more to fulfil than it is worth. Financing it deepens the loss. Recommendation: do not borrow for this contract."
     if kind == "keo_dai":
-        return f"The balance does not return above the safety buffer within 26 weeks and shows no clear improvement. No repayment source for a short-term loan yet: {rec['label'].lower()}."
+        return f"The balance does not return above the safety buffer within 26 weeks and shows no clear improvement. No repayment source for a short-term loan yet: {fmt.lc(rec['label'])}."
     # temporary gap
     s = "Temporary shortfall caused by timing: "
     s += (f"{fmt.vnd(big['con_lai'])} is due to {big['ncc']} on {_dm(big['han'])}, before cash comes in" if big else "payments fall due before receipts arrive")
     if plan and plan.get("repayment_date"):
         s += f" (around {_dm(plan['repayment_date'])})"
-    s += f". The business is profitable (EBITDA 12 months {fmt.vnd(cap['ebitda_12m'])})." if profitable else "."
+    s += f". The business is profitable (12-month EBITDA {fmt.vnd(cap['ebitda_12m'])})." if profitable else "."
     if rec["lending"]:
         p = rec["plan"]
         s += f" Consider short-term financing for {p['days_of_use']} days, matched to the repayment source"
@@ -177,10 +177,10 @@ def evidence(r):
                                   {"label": "Monthly operating costs", "value": fmt.vnd(f["opex_month"]["value"]), "src": f["opex_month"]["source"] or f["opex_month"]["formula"]},
                                   {"label": "Average EBITDA, 3 months", "value": fmt.vnd(f["ebitda_avg_3m"]["value"]), "src": f["ebitda_avg_3m"]["source"] or f["ebitda_avg_3m"]["formula"]}],
                       "formula": "Gross margin − operating costs / revenue < 0 means the more it sells, the more cash it loses", "verify": False})
-        steps.append({"title": "Ability to pay interest", "claim": f"EBITDA 12 months {fmt.vnd(cap['ebitda_12m'])}, interest 12 months {fmt.vnd(cap['interest_12m'])}.",
+        steps.append({"title": "Ability to pay interest", "claim": f"12-month EBITDA {fmt.vnd(cap['ebitda_12m'])}, 12-month interest {fmt.vnd(cap['interest_12m'])}.",
                       "records": [{"label": "EBITDA, 12 months", "value": fmt.vnd(cap["ebitda_12m"]), "src": f["ebitda_12m"]["source"] or f["ebitda_12m"]["formula"]},
                                   {"label": "Interest, 12 months", "value": fmt.vnd(cap["interest_12m"]), "src": f["interest_12m"]["source"] or f["interest_12m"]["formula"]}],
-                      "formula": "Interest cover = EBITDA 12 months ÷ interest 12 months; needs at least " + f"{P('interest_cover_warn'):g}" + "x", "verify": False})
+                      "formula": "Interest cover = 12-month EBITDA ÷ 12-month interest; needs at least " + f"{P('interest_cover_warn'):g}" + "x", "verify": False})
     else:
         big = _big_bill(r)
         if big:
@@ -229,14 +229,14 @@ def evidence(r):
              "keo_dai": "No repayment source within 26 weeks: no short-term loan yet", "chua_gap": "No need to borrow now"}.get(nat["kind"], rec["label"])
     if rec["lending"]:
         p = rec["plan"]
-        concl = (f"Shortfall from timing, with a repayment source: suggested {p['name'][:1].lower()}{p['name'][1:]} "
+        concl = (f"Shortfall from timing, with a repayment source. Suggested: {fmt.lc(p['name'])} "
                  f"of {fmt.vnd(p['amount'])} for {p['days_of_use']} days")
     recs = [{"label": "Actual shortfall", "value": fmt.vnd(pos["factual_deficit"]), "src": f["factual_deficit"]["formula"]},
             {"label": "Safety buffer", "value": fmt.vnd(pos["buffer"]), "src": f["buffer"]["formula"] or f["buffer"]["source"]},
             {"label": "Need incl. safety buffer", "value": fmt.vnd(pos["need"]), "src": f["need"]["formula"]}]
     if rec["lending"]:
         p = rec["plan"]
-        recs.append({"label": f"Cost of {p['name'][:1].lower()}{p['name'][1:]}", "value": fmt.vnd(p["cost"]),
+        recs.append({"label": f"Cost of {fmt.lc(p['name'])}", "value": fmt.vnd(p["cost"]),
                      "src": f"{fmt.vnd(p['amount'])} × ({fmt.pct(p['rate'], 2)} × {p['days_of_use']}/365 + fee {fmt.pct(p['fee'], 2)})"})
     steps.append({"title": "Financial conclusion", "claim": f"{concl}.", "records": recs,
                   "formula": "Need = (safety buffer − lowest balance), rounded up to the million", "verify": False})
@@ -258,9 +258,9 @@ def quality(r):
     # 1. cash balance across sources
     bad = [c for c in ("D01", "D11") if c in codes]
     acct = f.get("accounts_vnd_balance", {}).get("value")
-    add("Cash balance agrees across sources", "bad" if bad else "ok",
+    add("Cash balance across sources", "bad" if bad else "ok",
         " ".join(codes[c]["text"] + "." for c in bad) if bad else
-        f"Available cash in the file {fmt.vnd(f['cash_available']['value'])} matches the VND account total {fmt.vnd(acct)} and the forecast's week-1 opening balance.",
+        f"Available cash in the application {fmt.vnd(f['cash_available']['value'])} matches the VND account total {fmt.vnd(acct)} and the forecast's week-1 opening balance.",
         "working_capital_cases.tien_kha_dung_vnd; bank_accounts.so_du_kha_dung_vnd; weekly_cashflow_forecast.so_du_dau_vnd", codes_=bad)
 
     # 2. receivables counted twice, or overdue but still expected on time
@@ -272,44 +272,44 @@ def quality(r):
             dup.append((seen[key], i["id"]))
         seen.setdefault(key, i["id"])
     d07 = "D07" in codes
-    add("Receivables not double-counted or mismatched", "warn" if dup or d07 else "ok",
+    add("Duplicate or mismatched receivables", "warn" if dup or d07 else "ok",
         ("Invoices with the same buyer, amount and date: " + ", ".join(f"{a} and {b}" for a, b in dup[:3]) + ". " if dup else "")
-        + (codes["D07"]["text"] + "." if d07 else "") if dup or d07 else f"{len(items)} open receivable invoices, no pair with the same buyer, amount and date.",
+        + (codes["D07"]["text"] + "." if d07 else "") if dup or d07 else f"{fmt.count(len(items), 'open receivable invoice')}; no two share the same buyer, amount and date.",
         "accounts_receivable (buyer, con_lai_vnd, ngay_thu_du_kien); working_capital_cases.cong_no_xac_nhan_vnd", codes_=["D07"])
     horizon_end = str(pos["weeks"][-1]["end"])[:10]
     late = sorted([i for i in items if i["trang_thai"] == "qua_han" and str(i["du_kien"])[:10] <= horizon_end], key=lambda i: -i["con_lai"])
     if late:
         top = late[0]
-        add("Overdue items are not assumed to be collected on time", "warn",
-            f"{len(late)} overdue invoices ({fmt.vnd(sum(i['con_lai'] for i in late))}) still have an expected collection date within 26 weeks, the largest {top['id']} from {top['khach']}, "
-            f"{fmt.vnd(top['con_lai'])}, expected {fmt.d(top['du_kien'])}. If the buyer does not pay, the balance from that week is lower by the same amount.",
+        add("Overdue invoices in the forecast", "warn",
+            f"{fmt.count(len(late), 'overdue invoice')} ({fmt.vnd(sum(i['con_lai'] for i in late))}) still counted as collected within 26 weeks. The largest is {top['id']} from {top['khach']}, "
+            f"{fmt.vnd(top['con_lai'])}, expected {fmt.d(top['du_kien'])}. If the buyer does not pay, the balance is lower by that amount from that week on.",
             "accounts_receivable.trang_thai = qua_han, ngay_thu_du_kien",
-            fix={"kind": "customer", "item": top["id"], "days": 120, "label": f"Run the case where {top['id']} is not collected within 26 weeks"})
+            fix={"kind": "customer", "item": top["id"], "days": 120, "label": f"See the case where {top['id']} is not collected within 26 weeks"})
     else:
-        add("Overdue items are not assumed to be collected on time", "ok", "No overdue invoice is counted as collected within 26 weeks.", "accounts_receivable.trang_thai")
+        add("Overdue invoices in the forecast", "ok", "No overdue invoice is counted as collected within 26 weeks.", "accounts_receivable.trang_thai")
 
     # 3. existing debt service in the cash view
     debt = an["financing"]["du_no"]
     interest_in = "lai_vay" in an["recurring"]
     if "D05" in codes:
-        add("Cash flow includes existing debt service", "bad", codes["D05"]["text"] + ".", "recurring_expenses; bank_transactions", codes_=["D05"])
+        add("Existing debt payments in the forecast", "bad", codes["D05"]["text"] + ".", "recurring_expenses; bank_transactions", codes_=["D05"])
     elif debt:
-        add("Cash flow includes existing debt service", "warn",
+        add("Existing debt payments in the forecast", "warn",
             f"Interest on the {fmt.vnd(debt)} outstanding is in recurring costs{' and statements' if interest_in else ''}. The data has no principal schedule: the RM should ask for it to check the need and the ability to repay.",
             "recurring_expenses lai_vay; working_capital_cases.du_no_hien_huu_vnd")
     else:
-        add("Cash flow includes existing debt service", "ok", "The customer has no existing debt.", "working_capital_cases.du_no_hien_huu_vnd")
+        add("Existing debt payments in the forecast", "ok", "The customer has no existing debt.", "working_capital_cases.du_no_hien_huu_vnd")
 
     # 4. profile against bank data
     pc = [c for c in ("D03", "D04", "D06", "D08", "D10", "D15", "D16", "D17") if c in codes]
-    add("Business file agrees with bank data", "bad" if any(codes[c]["severity"] == "high" for c in pc) else ("warn" if pc else "ok"),
-        " ".join(codes[c]["text"] + "." for c in pc) if pc else "Revenue, credit lines, collateral and time in business in the file agree with monthly reports, statements and credit data.",
+    add("Application against bank data", "bad" if any(codes[c]["severity"] == "high" for c in pc) else ("warn" if pc else "ok"),
+        " ".join(codes[c]["text"] + "." for c in pc) if pc else "Revenue, credit lines, collateral and time in business in the application agree with monthly reports, statements and credit data.",
         "working_capital_cases; monthly_financials; bank_transactions; credit_file_items", codes_=pc)
 
     n_bad = sum(x["status"] == "bad" for x in out)
     n_warn = sum(x["status"] == "warn" for x in out)
-    summary = ("Data is consistent; the analysis can be relied on." if not (n_bad or n_warn) else
-               f"{n_bad + n_warn} points for the RM to verify before approving" + (f", {n_bad} of them conflicts" if n_bad else "") + ".")
+    summary = ("The data is consistent, so the analysis can be relied on." if not (n_bad or n_warn) else
+               f"{fmt.count(n_bad + n_warn, 'point')} for the RM to verify before approving" + (f", including {fmt.count(n_bad, 'contradiction')}" if n_bad else "") + ".")
     return {"checks": out, "bad": n_bad, "warn": n_warn, "ok": not (n_bad or n_warn), "summary": summary, "ran_at": eval_date().isoformat()}
 
 

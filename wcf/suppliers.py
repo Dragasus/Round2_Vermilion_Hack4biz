@@ -1,6 +1,7 @@
 """Facts for a supplier negotiation: how strong is the customer's position with the supplier of the
 bill that causes the shortage? Figures come from accounts_payable; the level is a simple rule."""
 from .evaluate import _critical_bill
+from .fmt import count
 
 
 def negotiation(repo, case, needed_by):
@@ -22,7 +23,7 @@ def negotiation(repo, case, needed_by):
     if share >= 0.3:
         pros.append("one of the main suppliers, so both sides need each other")
     if len(overdue):
-        cons.append(f"{len(overdue)} invoice(s) already overdue with this supplier")
+        cons.append(f"{count(len(overdue), 'invoice')} already overdue with this supplier")
     else:
         pros.append("no overdue invoices with this supplier")
     ratio = float(bill.con_lai_vnd) / average if average else None

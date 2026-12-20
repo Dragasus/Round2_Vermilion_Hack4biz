@@ -18,23 +18,23 @@ from .privacy import alias
 from .segment import is_focus
 
 GROUPS = {
-    "goi_ngay": ("Call today", "Balance falls below the safety level within 2 weeks"),
-    "hen_lich": ("Book a meeting", "Short of cash in weeks 3-8, time to pick a cheaper option"),
+    "goi_ngay": ("Call today", "Balance falls below the safety buffer within 2 weeks"),
+    "hen_lich": ("Book a meeting", "Short of cash in weeks 3-8; there is time to find a cheaper option"),
     "xac_minh": ("Verify first", "Profit does not cover interest, or the gap comes from operating losses: do not offer a loan"),
     "theo_doi": ("Monitor", "Short of cash after week 8"),
-    "khong_can": ("No funding need", "Forecast stays above the safety level"),
+    "khong_can": ("No funding need", "Forecast stays above the safety buffer"),
 }
 
 
 def _reason(case, pos, cap, structural):
     if structural:
-        return "Selling at a loss: discuss prices and costs first, no loan offer yet"
+        return "Selling at a loss: discuss prices and costs first, do not offer a loan yet"
     if cap["level"] == "khong_du":
         if cap["ebitda_12m"] < 0:
             return "Loss-making over 12 months while paying interest: ask how the customer will repay"
         return f"EBITDA covers interest only {cap['cover']:.2f}x: ask how the customer will repay"
     if pos["need"] == 0:
-        return "Balance always above the safety level"
+        return "Balance always above the safety buffer"
     day = f"{week_dates(pos['min_week'])[0]:%d/%m}"
     low = f"Short by up to {vnd(-pos['min_balance'])} in the week from {day}" if pos["min_balance"] < 0 else f"Only {vnd(pos['min_balance'])} left in the week from {day}"
     return low + (f", back to enough cash by {week_dates(pos['recovery_week'])[0]:%d/%m/%Y}" if pos["recovery_week"] else ", not back to enough cash within 26 weeks")

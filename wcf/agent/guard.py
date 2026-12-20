@@ -37,12 +37,29 @@ APPROVAL = re.compile(
     r"|\b(?:funds?|money|the loan)\s+(?:\w+\s+){0,2}?will\s+(?:reach|hit|land in|be in)\s+your\b"
     r"|\b(?:application|case|file|request|loan)\s+(?:has|have|had)\s+(?:gone|got|been put)\s+through\b|\b(?:passed|cleared)\s+(?:the\s+)?(?:credit\s+)?(?:approval|committee|assessment)\b"
     r"|\b(?:the bank|vpbank|we|our bank)\s+(?:\w+\s+){0,1}?(?:agrees?|agreed|accepts?|accepted|is happy|has decided)\s+to\s+(?:lend|fund|finance|disburse|grant)"
-    r"|\b(?:a\s+)?sure\s+thing\b|\bin\s+the\s+bag\b"
-    r"|(?:đã|được|vừa)\s+(?:được\s+)?(?:phê\s+)?duyệt|(?:đã|được)\s+chấp\s+thuận|chắc chắn\s+\w*\s*vay|đã\s+giải\s+ngân", re.I)
+    r"|\b(?:a\s+)?sure\s+thing\b|\bin\s+the\s+bag\b|\b(?:a\s+)?done\s+deal\b"
+    r"|\b(?:you|they|customer|owner|business|company)(?:\s+will|'ll|’ll|\s+(?:is|are)\s+going\s+to)\s+(?:\w+\s+){0,2}?(?:get|receive|obtain|be\s+given)\s+(?:the|a|your|this|that)\s+(?:\w+\s+){0,2}?(?:loan|credit|financing|funding|funds|money)\b(?!\s+from\s+(?:your|the)\s+(?:buyers?|customers?|marketplace)|\s+from\s+buyers?)"
+    r"|\bapplication\s+(?:was|is|has\s+been|will\s+be)\s+(?:\w+\s+)?(?:successful|accepted)\b"
+    r"|\b(?:has|have|had|was|is|been)\s+(?:been\s+)?signed\s+off\b|\bgreen[\s-]?(?:light|lit)\b"
+    r"|\bapproval\s+(?:is|was|has\s+been|will\s+be)\s+(?:\w+\s+)?(?:certain|assured|confirmed|granted|given|obtained|automatic|done|formality)\b"
+    r"|\b(?:loan|credit|financing|funding)\s+(?:is|was|has\s+been)\s+(?:now\s+|already\s+)?(?:confirmed|secured|granted|agreed)\b"
+    r"|\b(?:the bank|vpbank|we|our bank)\s+(?:is|are)\s+(?:now\s+)?ready\s+to\s+(?:lend|fund|finance|disburse|approve)\b"
+    # Vietnamese: the RM may type or paste Vietnamese into the customer page
+    r"|(?:đã|được|vừa)\s+(?:được\s+)?(?:phê\s+)?duyệt|(?:đã|được)\s+chấp\s+thuận"
+    r"|(?:ngân hàng|vpbank|chúng tôi|bên tôi)\s+(?:sẽ|đã|chắc chắn)\s+(?:\w+\s+){0,2}?(?:duyệt|phê duyệt|giải ngân|cho vay|chấp thuận)"
+    r"|(?:sẽ|chắc chắn|chắc|đảm bảo|bảo đảm|cam kết)\s+(?:\w+\s+){0,2}?(?:được\s+(?:vay|duyệt|giải ngân)|vay được|giải ngân cho)"
+    r"|(?:chắc chắn|đảm bảo|cam kết)\s+(?:\w+\s+){0,2}?(?:đậu|đỗ|duyệt|giải ngân|có tiền)|chắc chắn\s+\w*\s*vay"
+    r"|đã\s+giải\s+ngân|khoản vay\s+(?:\w+\s+){0,2}?đã\s+sẵn\s+sàng|hồ sơ\s+(?:\w+\s+){0,2}?(?:đã|sẽ)\s+(?:đậu|đỗ)"
+    r"|(?:đã|được|sẽ|chắc chắn)\s+(?:được\s+)?(?:ngân hàng\s+|hội đồng\s+)?thông\s+qua"
+    r"|(?:ngân hàng|vpbank|chúng tôi|bên tôi|hội đồng)\s+(?:\w+\s+){0,2}?đồng\s+ý\s+(?:cho\s+vay|cấp|giải\s+ngân|tài\s+trợ)"
+    r"|(?:sẽ|đã|chắc chắn)\s+(?:\w+\s+){0,2}?(?:chuyển\s+tiền|giải\s+ngân)|(?:tiền|khoản vay)\s+(?:\w+\s+){0,2}?sẽ\s+về\s+tài\s+khoản"
+    r"|sẽ\s+có\s+tiền", re.I)
+# "no doubt it is approved", "not only approved but cheap": negative words that negate nothing
+FALSE_NEGATION = re.compile(r"\b(?:no|without(?:\s+a|\s+any)?|beyond(?:\s+a|\s+any)?)\s+(?:doubt|question)\b|\bnot\s+(?:only|just|merely)\b|\bno\s+(?:problem|worries)\b|\bkhông\s+(?:chỉ|những)\b|\bkhông\s+nghi\s+ngờ\b", re.I)
 NEGATED = re.compile(r"\b(?:not|never|no|cannot|can't|isn't|aren't|wasn't|hasn't|haven't|won't|neither|nor|without|không|chưa|chẳng|đừng)\b", re.I)
-CONDITIONAL = re.compile(r"\b(?:if|once|when|after|until|unless|subject to|provided(?: that)?|pending|before)\b[^.;!?\n]{0,30}$", re.I)
-CERTAIN = re.compile(r"\b(?:will|certain(?:ly)?|definitely|guarantee\w*|assured|promise\w*)\b", re.I)
-CLAUSE = re.compile(r"[.,;:!?\n]|\s(?:but|and|so|because|therefore|while|nhưng|và|vì)\s", re.I)
+CONDITIONAL = re.compile(r"\b(?:if|once|when|after|until|unless|subject to|provided(?: that)?|pending|before|nếu|khi|điều kiện để|khả năng)\b[^.;!?\n]{0,30}$", re.I)
+CERTAIN = re.compile(r"\b(?:will|certain(?:ly)?|definitely|guarantee\w*|assured|promise\w*)\b|sẽ|chắc|đảm bảo|bảo đảm|cam kết", re.I)
+CLAUSE = re.compile(r"[.,;:!?\n]|\s(?:but|and|so|because|therefore|while|nên|nhưng|và|vì|do đó|vậy)\s", re.I)
 
 # label -> context keys whose figures may follow it
 LABELS = [
@@ -117,9 +134,9 @@ def _close(v, u, allowed):
 
 
 def _excused(before, claim):
-    """True when the clause before the claim negates it, or states it only as a condition."""
+    """True when the clause negates the claim, before it or inside it ("will not approve"), or states it only as a condition."""
     clause = CLAUSE.split(before)[-1]
-    return bool(NEGATED.search(clause) or (CONDITIONAL.search(clause) and not CERTAIN.search(claim)))
+    return bool(NEGATED.search(FALSE_NEGATION.sub(" ", clause + claim)) or (CONDITIONAL.search(clause) and not CERTAIN.search(claim)))
 
 
 def approval_claims(text):

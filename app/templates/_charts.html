@@ -19,5 +19,5 @@
 {% endmacro %}
 
 {% macro timeline(rows) %}
-<ol class="tl">{% for m in rows %}<li class="m-{{ m.kind }} {{ 'past' if m.days < 0 }}"><b>{{ m.date|dm }}</b><span>{{ m.label }}</span><small>{% if m.days > 0 %} {{ m.days }} days left{% elif m.days < 0 %}passed {{ -m.days }} days left{% elif m.kind != 'today' %}today{% endif %}</small></li>{% endfor %}</ol>
+<ol class="tl">{% for m in rows %}<li class="m-{{ m.kind }} {{ 'past' if m.days < 0 }}"><b>{{ m.date|dm }}</b><span>{{ m.label }}</span><small>{% if m.days > 0 %} {{ m.days }} days left{% elif m.days < 0 %}{{ -m.days }} days ago{% elif m.kind != 'today' %}today{% endif %}</small></li>{% endfor %}</ol>
 {% endmacro %}

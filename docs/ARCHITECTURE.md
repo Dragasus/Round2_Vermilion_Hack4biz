@@ -182,7 +182,7 @@ flowchart LR
 
 | Stage (Appendix C) | As-Is | To-Be (this MVP) | Who acts |
 |---|---|---|---|
-| 1 Trigger | Gap noticed close to the payment date | Morning radar ranks VPBank customers whose balance will fall below the safety level (26-week view) | Agent |
+| 1 Trigger | Gap noticed close to the payment date | Morning radar ranks VPBank customers whose balance will fall below the safety buffer (26-week view) | Agent |
 | 2 Need sizing | Manual estimate | B(k) forecast, factual deficit vs buffer, timing, duration, bank-method cross-check | Engine |
 | 3 Option search | Scattered, hard to compare | All in-scope products screened on Appendix A + non-credit options, with cost, speed, tenor | Engine |
 | 4 Recommendation | RM proposes products at hand, collateral first | Ranked by documented method, "do not borrow" when appropriate, VPBank alternative, AI brief and questions | Engine + AI, **RM reviews** |

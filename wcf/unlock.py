@@ -65,9 +65,9 @@ def _options(repo, case, products, tm, need):
         ar = ar[[_date(x) is not None and _date(x) > tm["needed_by"] for x in ar.ngay_thu_du_kien]]
         groups = [(n, g) for n, g in ar.groupby("ten_khach_hang")] if len(ar) else []
         for name, g in groups:
-            out.append(("ar", f"{name} signs a confirmation of VND {num(g.con_lai_vnd.sum())} receivables", list(g.invoice_id), "Buyer"))
+            out.append(("ar", f"{name} confirms VND {num(g.con_lai_vnd.sum())} of receivables in writing", list(g.invoice_id), "Buyer"))
         if len(groups) > 1:
-            out.append(("ar", f"All major buyers sign a confirmation of VND {num(ar.con_lai_vnd.sum())} receivables", list(ar.invoice_id), "Buyer"))
+            out.append(("ar", f"All major buyers confirm VND {num(ar.con_lai_vnd.sum())} of receivables in writing", list(ar.invoice_id), "Buyer"))
     if "tsbd" in kinds and case.loai_tsbd not in AGRI:
         out.append(("tsbd", f"Real estate worth at least VND {num(need / P('unlock_advance_rate'))} as collateral (assuming the customer has it)", None, "Customer"))
     if "hddt" in kinds:
@@ -84,11 +84,11 @@ def _judge(opened, plan):
     if safe:
         r = min(safe, key=lambda x: x["cost"])
         if plan is None:
-            return r, "mo_kenh", None, f"Opens a channel covering {pct(r['coverage'], 0)} of the need; no suitable channel exists now."
+            return r, "mo_kenh", None, f"Makes a product available that covers {pct(r['coverage'], 0)} of the need; no suitable product is available now."
         saving = plan["cost"] - r["cost"]
         if saving > 0:
             return r, "dang_lam", saving, f"Cheaper than {plan['code']} for the same need."
-        return r, "khong_re_hon", saving, f"Opens {r['code']} but it costs more than {plan['code']}."
+        return r, "khong_re_hon", saving, f"Makes {r['code']} available, but it costs more than {plan['code']}."
     r = max(opened, key=lambda x: (round(x["coverage"], 2), -x["cost_ratio"]))
     if r["after"]["reshort"]:
         return r, "khong_giai_quyet", None, (f"{r['code']} covers {pct(r['coverage'], 0)} of the need for {r['days_of_use']} days. After repayment the balance goes negative again by "

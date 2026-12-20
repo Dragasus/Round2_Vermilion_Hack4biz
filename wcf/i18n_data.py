@@ -50,14 +50,14 @@ DOCUMENT = {
 PAIN = {
     "Khách hàng trả chậm hơn điều khoản": "Buyers pay later than agreed terms",
     "Đơn hàng lớn phải ứng nguyên liệu trước khi thu tiền": "Large orders need materials paid for before cash comes in",
-    "Chuỗi bán lẻ hoặc siêu thị chiếm dụng vốn": "Retail chains or supermarkets hold on to the money",
+    "Chuỗi bán lẻ hoặc siêu thị chiếm dụng vốn": "Retail chains or supermarkets take a long time to pay",
     "Sàn thương mại điện tử giữ doanh thu nhiều ngày": "The e-commerce marketplace holds sales proceeds for days",
     "Không có dự báo dòng tiền 13 tuần": "No 13-week cash-flow forecast",
     "Hạn mức ngân hàng đã dùng gần hết": "Bank credit line almost fully used",
     "Không đủ tài sản bảo đảm cho khoản vay mới": "Not enough collateral for a new loan",
     "Hồ sơ đề nghị cấp tín dụng chưa đầy đủ": "Credit application file incomplete",
     "Mùa vụ buộc phải gom nguyên liệu trong một lần": "The season forces buying materials all at once",
-    "Chủ doanh nghiệp đang lấy tiền cá nhân đắp tạm": "The owner is plugging gaps with personal money",
+    "Chủ doanh nghiệp đang lấy tiền cá nhân đắp tạm": "The owner is covering gaps with personal money",
     "Phải trả lương đúng hạn dù chưa thu được nợ": "Wages are due before receivables are collected",
     "Nhà cung cấp đe dọa ngừng giao nếu trễ hạn": "Suppliers threaten to stop deliveries if paid late",
     "Có hợp đồng có lãi nhưng không đủ tiền để nhận": "Profitable contracts on offer but not enough cash to take them",
@@ -69,8 +69,8 @@ EXPENSE = {
     "Chi lương và bảo hiểm": "Payroll and insurance", "Thuê mặt bằng": "Rent", "Điện, nước, viễn thông": "Utilities and telecom",
     "Vận hành và bán hàng": "Operations and sales", "Lãi vay hạn mức hiện hữu": "Interest on the existing credit line",
 }
-PROVIDER = {"Ngân hàng đang cấp hạn mức": "Bank providing the existing line", "NhanhVon (tổ chức giả lập)": "NhanhVon (simulated lender)",
-            "VonLinhHoat (tổ chức giả lập)": "VonLinhHoat (simulated lender)"}
+PROVIDER = {"Ngân hàng đang cấp hạn mức": "Current bank", "NhanhVon (tổ chức giả lập)": "NhanhVon, simulated lender",
+            "VonLinhHoat (tổ chức giả lập)": "VonLinhHoat, simulated lender"}
 PRODUCT_NAME = {
     "Giải ngân hạn mức vốn lưu động đang có": "Drawdown of the existing working-capital line",
     "Thấu chi có tài sản bảo đảm": "Secured overdraft", "Thấu chi tín chấp theo dòng tiền": "Unsecured cash-flow overdraft",
@@ -118,7 +118,7 @@ PRODUCT_NOTE = {
     "Tổ chức cho vay giả lập, giải ngân trong ngày, trần 1,5 tỷ, nhận nhóm nợ đến nhóm 3.":
         "Simulated lender: same-day disbursement, cap VND 1.5bn, accepts debt groups up to 3.",
     "Tổ chức giả lập. Ứng hóa đơn tỷ lệ thấp, đắt hơn ngân hàng, nhận nhóm nợ đến nhóm 3.":
-        "Simulated lender. Low advance rate on invoices, dearer than a bank, accepts debt groups up to 3.",
+        "Simulated lender. Low advance rate on invoices, more expensive than a bank, accepts debt groups up to 3.",
     "Chỉ dùng khi ngân hàng giao dịch chính là VPBank và còn hạn mức trống.":
         "Only when VPBank is the main bank and the line has room left.",
     "Cùng cơ chế thấu chi có tài sản. Lãi suất tuyệt đối không có trên website nên để minh họa.":

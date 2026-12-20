@@ -9,7 +9,7 @@ import json
 from collections import Counter
 from functools import lru_cache
 
-from . import audit, insight
+from . import audit, fmt, insight
 from .agent import guard
 from .agent.context import build_context
 from .customer import customer_page, page_text
@@ -127,7 +127,7 @@ def submit(result, case, status, reason="", next_step="", note="", actor=None, a
     if status == "approved":
         block = blockers(result)
         if block and not (ack and note):
-            issues = [f"The case still has {len(block)} data contradiction(s): {'; '.join(block).lower()}. Confirm you verified this with the customer and note what you verified before approving"]
+            issues = [f"The case still has {fmt.count(len(block), 'data contradiction')}: {'; '.join(map(fmt.lc, block))}. Before approving, confirm that you checked with the customer and note what you verified"]
             audit.log("rm_review_blocked", result["sme_id"], {"issues": issues, "blockers": block})
             raise ReviewError(issues)
         final = plan_of(result)

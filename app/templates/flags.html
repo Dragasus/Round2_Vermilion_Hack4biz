@@ -2,16 +2,16 @@
 {% block title %}Flagged cases{% endblock %}
 {% block body %}
 <header class="wb-page"><h1>Flagged cases</h1>
-<p>{{ f.open }} case(s) waiting. A flag closes itself when an RM decides again.{% if f.total %} <a href="{{ url_for('flags_csv') }}">Download CSV</a>{% endif %}</p></header>
+<p>{{ f.open }} cases waiting. A flag closes when an RM makes a new decision on the case.{% if f.total %} <a href="{{ url_for('flags_csv') }}">Download CSV</a>{% endif %}</p></header>
 <section class="pn fbk" id="feedback"><header><h2>RM feedback by week</h2>
-  <span class="meta">Counted from each decision’s selections; notes are not read. <a href="{{ url_for('feedback_csv', mau=mau) }}">Download CSV</a></span></header>
-  {% if fb.synthetic %}<p class="fbk-mau"><b>Includes {{ fb.synthetic }} sample decision(s) (synthetic data)</b> for illustration until there are enough real decisions. <a href="{{ url_for('flags_page', mau='0') }}#feedback">Real decisions only</a></p>
+  <span class="meta">Counted from the reasons RMs select; free-text notes are not used. <a href="{{ url_for('feedback_csv', mau=mau) }}">Download CSV</a></span></header>
+  {% if fb.synthetic %}<p class="fbk-mau"><b>Includes {{ fb.synthetic }} sample decisions (synthetic data)</b>, for illustration until there are enough real ones. <a href="{{ url_for('flags_page', mau='0') }}#feedback">Real decisions only</a></p>
   {% elif seed_file and mau == '0' %}<p class="fbk-mau">Showing real decisions. <a href="{{ url_for('flags_page') }}#feedback">Include sample data</a></p>{% endif %}
   {% if fb.total %}
   <div class="fbk-tiles">
     <div><span class="n">{{ fb.total }}</span><b>decisions</b></div>
     <div class="ok"><span class="n">{{ (fb.kept_share * 100)|round|int }}%</span><b>kept the recommendation</b><small>{{ fb.kept }} cases</small></div>
-    <div class="adj"><span class="n">{{ fb.adjusted }}</span><b>approved with adjustment</b></div>
+    <div class="adj"><span class="n">{{ fb.adjusted }}</span><b>approved with changes</b></div>
     <div class="flg"><span class="n">{{ fb.flagged }}</span><b>flagged</b></div>
   </div>
   <div class="scroll"><table class="dt cards-sm fbk-weeks"><thead><tr><th>Week</th><th class="r">Decisions</th><th>Kept recommendation</th><th class="r">Adjusted</th><th class="r">Flagged</th><th>Top adjustment reason</th><th>Top flag reason</th></tr></thead><tbody>
@@ -25,9 +25,9 @@
   <div class="fbk-cols">
     <div><h3>Why RMs adjust</h3>{% if fb.adjust_reasons %}<ul class="fbk-list">{% for x in fb.adjust_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
     <div><h3>Why RMs flag</h3>{% if fb.flag_reasons %}<ul class="fbk-list">{% for x in fb.flag_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
-    <div><h3>Recommendations changed most often</h3>{% if fb.most_changed %}<ul class="fbk-list">{% for x in fb.most_changed %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul><p class="muted">A rule that keeps being adjusted or flagged needs review by the policy owner. The system does not change rules by itself.</p>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+    <div><h3>Recommendations changed most often</h3>{% if fb.most_changed %}<ul class="fbk-list">{% for x in fb.most_changed %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul><p class="muted">If RMs keep adjusting or flagging the same recommendation, the policy owner should review the rule behind it. The system never changes its own rules.</p>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
   </div>
-  {% else %}<p class="muted">No decisions yet. Each time an RM approves or flags, a row is added here.</p>{% endif %}
+  {% else %}<p class="muted">No decisions yet. Every approval or flag will be counted here.</p>{% endif %}
 </section>
 {% if f.summary %}<div class="radar">{% for s in f.summary %}<a class="rg g-goi_ngay {{ 'on' if reason==s.code }}" href="{{ url_for('flags_page', reason=none if reason==s.code else s.code) }}"><span class="n">{{ s.count }}</span><b>{{ s.label }}</b></a>{% endfor %}</div>{% endif %}
 <form class="search" method="get">

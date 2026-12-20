@@ -2,8 +2,8 @@
 {% block title %}Log{% if log_case %}, {{ alias(log_case) }}{% endif %}{% endblock %}
 {% block body %}
 {% if r is defined %}{% include "_casehead.html" %}
-{% else %}<header class="wb-page"><h1>Log{% if log_case %} case {{ alias(log_case) }}{% endif %}</h1>
-  <p>Who did what, and when. Names, tax codes, account numbers and phone numbers are replaced by codes; RMs click "Show real details" to see them, and that view is logged too.{% if log_case %} <a href="{{ url_for('case_page', sme_id=log_case) }}">Back to case</a>{% endif %}</p></header>{% endif %}
+{% else %}<header class="wb-page"><h1>Log{% if log_case %} for {{ alias(log_case) }}{% endif %}</h1>
+  <p>Who did what, and when. Names, tax codes, account numbers and phone numbers are replaced by codes. To see them, click “Show real details”; each viewing is logged too.{% if log_case %} <a href="{{ url_for('case_page', sme_id=log_case) }}">Back to case</a>{% endif %}</p></header>{% endif %}
 <section class="pn">
   <header><h2>{{ 'Events for this case' if log_case else 'All events' }} <span class="cnt2">{{ rows|length }}</span></h2>{% if r is defined %}<span class="meta">Who did what, and when. Identifying details are masked</span>{% endif %}</header>
   <div class="scroll"><table class="dt">

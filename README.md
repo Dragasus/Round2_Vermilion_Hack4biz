@@ -19,7 +19,7 @@ pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
 cp .env.example .env                                     # offline by default, no key needed; set WCF_VAULT_KEY and WCF_SECRET_KEY (see below)
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 218 tests in about 40 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
+pytest                                                   # 239 tests in about 40 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
 pytest -m slow                                           # plus 1 check over all 1,350 cases (about 1 minute)
 ```
 
@@ -73,11 +73,11 @@ A path through the app that shows every requirement in about eight minutes. Open
 | Portfolio assistant | Answers without opening a case: summary, who to call first, which industries and weeks run short, or one customer code ("How much does SME1234 need?", with a link to the case). It reads only the figures already on the page, by customer code. |
 | Consent | The RM records CIC and data-use consent (assumed given in the sandbox, logged with time and RM). Every screen and API that reads one case returns HTTP 409 before it. |
 | Case: Overview | The answer in one sentence, four tiles (factual deficit, week it starts, need including the buffer, days of financing), the 26-week chart (do nothing / after the loan, buffer line, shaded deficit, big payment and repayment markers), the scenario simulator, next actions and one AI assessment. Temporary vs structural tests, gap drivers (P01-P16), health ratios, weekly flows and formulas open on demand. The data-quality gate (D01-D17) runs first: cash reconciled, receivables de-duplicated, overdue invoices not counted as collected. |
-| Case: Financing options | One row per alternative: every eligible product, the closest VPBank product, the best non-credit action and "do nothing", each with coverage, total cost and the last filing date for the money to arrive on the payment day. A row opens its conditions, amount, cost split into interest and fee, collateral, missing documents and risk. Under it: the cheaper dated plan, the VPBank alternative, why #1 beats #2, blocked products with their condition, and the value of one more document. |
+| Case: Financing options | One row per alternative: every eligible product, the closest VPBank product, the best non-credit action and "do nothing", each with coverage, total cost and the last submission date for the money to arrive on the payment day. A row opens its conditions, amount, cost split into interest and fee, collateral, missing documents and risk. Under it: the cheaper dated plan, the VPBank alternative, why #1 beats #2, blocked products with their condition, and the value of one more document. |
 | Case: Profile & data | What is missing or conflicting first, then key figures, identity, business and finances, credit and obligations, buyers, suppliers, accounts, documents (customer supplies vs bank already has) and data sources. |
 | Case: Advice & review | The memo the RM reads, edits and approves: recommendation, cost, timing, named repayment source marked confirmed or not, alternative, risks, net benefit, evidence chain, documents. Edits need a reason and must pass the guard. A data contradiction blocks approval until the RM confirms how it was verified. A plan different from the engine's proposal needs a reason. Flag = a reason and a next step from two lists (`config/review_options.json`). |
-| Scenario and constraints | Sliders (buyers pay later, revenue falls, buffer) recompute without saving; "Apply" saves them (logged, withdraws any approval). Customer words ("no collateral, money within 9 days"; Vietnamese is understood too) become constraints the engine applies, shown before / after. |
-| Assistant (case) | A drawer on the right, or chips next to charts ("Ask AI: why short?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "From earlier RM decisions". Each answer shows model, prompt hash, guard status, masked values, and is labelled a draft. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
+| Scenario and constraints | Sliders (buyers pay later, revenue falls, buffer) recalculate without saving; "Apply" saves them (logged, withdraws any approval). Customer words ("no collateral, money within 9 days"; Vietnamese is understood too) become constraints the engine applies, shown before / after. |
+| Assistant (case) | A drawer on the right, or chips next to charts ("Ask AI: why the shortfall?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "From earlier RM decisions". Each answer shows model, prompt hash, guard status, masked values, and is labelled a draft. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
 | Customer page (`/khach/<random token>`) | The plain-language page the RM approved (will I run short, why, what to do, what it costs, what to prepare and when), with set questions answered from that page only. HTTP 403 until approved; changing the numbers withdraws the approval. |
 | Flagged (`/flags`) | The weekly feedback table, then every flag ever set with reason, next step, note and status; filters and CSV exports (`/flags.csv`, `/feedback.csv`). |
 | Security | Signed RM cookie that expires, optional access code at `/login` with lock-out, form tokens bound to the cookie, actor always taken from the session, customer link `/khach/<random token>` renewed at each approval, request size capped, `Content-Security-Policy` and anti-framing headers. |
@@ -157,7 +157,7 @@ The rules never change themselves: a reason that keeps coming back is a prompt f
 
 ## Testing
 
-218 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
+239 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
 
 | Situation | Case | Result | Why it is right |
 |---|---|---|---|
@@ -180,7 +180,7 @@ Also covered by tests:
 - Security (`tests/test_security.py`): a hand-written RM cookie is refused; the API needs a signed-in RM (401) and a JSON body (415); the actor always comes from the session, never from the request body; forms need the page's token (400); the customer link is a random token that changes with each approval; `/reveal` maps back only the customer's own values and needs consent; security headers are set.
 - Banking views (`tests/test_banking.py`): the rollover stress never changes the reference figures or the ranking; R10 names the assumption; the bank's value is the sum of its parts, shown for the VPBank option only, absent when no loan is advised and never on the customer page.
 - Balance never negative, only below the buffer, and a supplier extension covers it (SME0119, SME0293) → no loan; the best product is named as the fallback.
-- Papers that cannot be ready before the filing deadline raise R11 (SME0031); the recommended plan is always rank 1 in the table.
+- Papers that cannot be ready before the submission deadline raise R11 (SME0031); the recommended plan is always rank 1 in the table.
 - VPBank alternative: the cost difference is worded by its sign, and a partial VPBank amount is stated before the cost (SME0001); a condition that would make VPBank better is always named, including the condition blocking the main VPBank loan (SME0058).
 - "Do not borrow" still sizes the cash hole and its date (SME0007: about 3.08bn before 24/12).
 - Security, second pass: no redirect off the site from `/login`, hidden characters or reworded approval cannot reach the customer, typed phone, ID and account numbers are masked in the log, scenarios accept only real bill ids, request size and login attempts are capped.
@@ -192,7 +192,7 @@ Also covered by tests:
 - Interest rates are illustrative except where `co_so_lai_suat = cong_khai`. The CIC position inside each range is our pricing assumption.
 - Net benefit = financed amount × gross margin / (1 − gross margin) − cost of funds. This assumes financed purchases are sold at the current margin.
 - Product-specific documents (config/documents.json) follow Circular 39/2016/TT-NHNN. The dataset only provides general documents.
-- Last filing date = date needed − disbursement days + the days the customer can bridge alone (Appendix A, condition 9). The app also shows the date that needs no bridging.
+- Last submission date = date needed − disbursement days + the days the customer can bridge alone (Appendix A, condition 9). The app also shows the date that needs no bridging.
 - The focus-segment rules (collection risk, Tết warning, concentration > 40%, cost > 30% of gross profit, +2 points) are a labelled layer. They do not change the Appendix A figures.
 - The lower net-benefit figure counts only the margin visible in the forecast; if none is visible it is minus the cost of funds.
 - Supplier extension = 30 days, and only counts once the supplier agrees in writing. Overdue receivables are shown as upside, not counted, until the customer confirms a date.

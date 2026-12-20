@@ -24,7 +24,7 @@ WITH_DISCLAIMER = ("customer_message", "rm_brief", "credit_memo", "owner_explain
 
 def _user_prompt(task, ctx, question=None):
     """Instruction outside any tag; engine data in <context_json>; the RM's words in <rm_question> (added after masking in _generate)."""
-    body = f"TASK: {task}\nHƯỚNG DẪN:\n{TASKS[task]['instruction']}\n\n{wrap('context_json', json.dumps(ctx, ensure_ascii=False))}"
+    body = f"TASK: {task}\nINSTRUCTIONS:\n{TASKS[task]['instruction']}\n\n{wrap('context_json', json.dumps(ctx, ensure_ascii=False))}"
     if question:
         body += "\n\n" + wrap("rm_question", question)
     return body

@@ -3,6 +3,8 @@ Used when no model key is configured, in tests, and as the fallback when a model
 fails the guardrails twice."""
 import re
 
+from ..fmt import lc
+
 
 def _s(ctx, key, default="–"):
     v = ctx["so_lieu"].get(key)
@@ -15,7 +17,7 @@ def _val(ctx, key):
 
 
 def _low(s):
-    return s[:1].lower() + s[1:] if s else s
+    return lc(s) if s else s
 
 
 def _missing(ctx):
@@ -26,6 +28,16 @@ def _named(o, low=True):
     """Product name with its provider, unless the name already says it."""
     n = _low(o["ten"]) if low else o["ten"]
     return n if o["nha_cung_cap"] in o["ten"] else f"{n} ({o['nha_cung_cap']})"
+
+
+def _a_loan(group):
+    """A product group inside a sentence: 'a working-capital loan', 'an overdraft', 'factoring'."""
+    g = lc(group)
+    if g == "existing credit line":
+        return "a drawdown of your existing credit line"
+    if g in ("factoring", "purchase order financing", "supply chain finance", "export document discounting"):
+        return g
+    return ("an " if g[:1] in "aeiou" else "a ") + g
 
 
 def _plan_name(ctx, p):
@@ -54,7 +66,7 @@ def rm_brief(ctx):
     if d == "khong_can_von":
         L.append(f"1. Situation: the customer has enough cash for the next 26 weeks. The lowest balance is still {_s(ctx, 'min_balance')}, above the safety buffer of {_s(ctx, 'buffer')}.")
     elif t["bat_dau_am_tien"]:
-        L.append(f"1. Situation: the customer runs short from {t['bat_dau_am_tien']}, by at most {_s(ctx, 'factual_deficit')}. With a {_s(ctx, 'buffer')} buffer the need is {_s(ctx, 'need')}.")
+        L.append(f"1. Situation: the customer runs short from {t['bat_dau_am_tien']}, by up to {_s(ctx, 'factual_deficit')}. With a safety buffer of {_s(ctx, 'buffer')}, the need is {_s(ctx, 'need')}.")
     else:
         L.append(f"1. Situation: the customer does not run out of cash, but from {t['duoi_muc_an_toan_tu']} the balance falls below the safety buffer of {_s(ctx, 'buffer')}. {_s(ctx, 'need')} is needed to keep it.")
     if ctx["tuan_chi_lon"]:
@@ -63,7 +75,7 @@ def rm_brief(ctx):
         L.append(f"2. {'Heaviest week' if d == 'khong_can_von' else 'Why'}: the week of {w['khoang']} has payments of {w['chi']}, the most in the period." + (f" Also: {signs}." if signs else ""))
     if p:
         L.append(f"3. Proposal: {_low(_plan_name(ctx, p))}, amount {_s(ctx, 'rec_amount')}, costing about {_s(ctx, 'rec_cost')} for {p['so_ngay_dung_von']}. "
-                 f"File by {_filing(p)} at the latest. Repaid from {_low(p['nguon_tra_no_de_hieu'])}.")
+                 f"Submit by {_filing(p)}. Repaid from {_low(p['nguon_tra_no_de_hieu'])}.")
         k = ctx.get("ke_hoach_lap_lo_hong")
         if k:
             first = k["cac_buoc"][0]
@@ -77,7 +89,7 @@ def rm_brief(ctx):
     if others and p:
         L.append("4. Other options: " + "; ".join(f"{_named(o)} gives {o['so_tien']}, covers {o['ty_le_dap_ung']}, costs {o['chi_phi']}" for o in others) + ".")
     elif others:
-        L.append("4. The customer still qualifies for " + ", ".join(_named(o) for o in others) + ", but should not borrow for the reason in point 3.")
+        L.append("4. The customer still qualifies for " + ", ".join(_named(o) for o in others) + ", but should not borrow, for the reason in point 3.")
     v = _vpbank(ctx)
     if v:
         L.append("   " + v)
@@ -100,7 +112,7 @@ def credit_memo(ctx):
     fin = (f"12-month revenue {_s(ctx, 'revenue_12m')}; gross margin {_s(ctx, 'gross_margin')}, operating costs {_s(ctx, 'opex_ratio')} of revenue; "
            f"12-month EBITDA {_s(ctx, 'ebitda_12m')}")
     if (_val(ctx, "ebitda_12m") or 0) < 0:
-        fin += f", i.e. an operating loss; interest paid {_s(ctx, 'interest_12m')}"
+        fin += f", which is an operating loss; interest paid {_s(ctx, 'interest_12m')}"
     elif _val(ctx, "interest_cover") is not None:
         fin += f", {_s(ctx, 'interest_cover')} the interest paid ({_s(ctx, 'interest_12m')})"
     fin += f". Debt {_s(ctx, 'debt_outstanding')}, unused credit lines {_s(ctx, 'limit_unused')}. CIC group {_s(ctx, 'cic_group')}."
@@ -123,7 +135,7 @@ def credit_memo(ctx):
     L += [f"4. Financials: {fin}", f"5. Estimated cash cycle {_s(ctx, 'ccc_days')} (days of inventory are an assumption; RM to confirm with the customer).",
           f"6. Collateral on file: {_s(ctx, 'collateral_value') if _val(ctx, 'collateral_value') else 'none'}. Confirmed receivables: {_s(ctx, 'ar_confirmed') if _val(ctx, 'ar_confirmed') else 'none'}.",
           "7. Risks and mitigants:"] + risks
-    L.append("8. Documents: " + (f"the customer still lacks {'; '.join(miss)}" if miss else "the customer has every listed document") + f". File by {_filing(p)} at the latest.")
+    L.append("8. Documents: " + (f"the customer still lacks {'; '.join(miss)}" if miss else "the customer has every listed document") + f". Submit by {_filing(p)}.")
     return "\n".join(L)
 
 
@@ -142,7 +154,7 @@ WHY = {
     "D12": ("a transfer not yet received", "not added to the balance"),
     "D13": ("the customer has not mentioned a mandatory payment", "this date may be earlier than when the customer really has to pay"),
     "D15": ("trading before registration, or using a personal account", "the operating-age condition uses the figure in the application"),
-    "D16": ("the customer has not signed the paper copy", "do not file without the signed copy"),
+    "D16": ("the customer has not signed the paper copy", "do not submit without the signed copy"),
     "D17": ("long-term investment debt, or personal debt carried into the household business", "the ability to pay interest is checked separately"),
 }
 
@@ -176,7 +188,7 @@ def negotiation(ctx):
          "Strengths: " + ("; ".join(n["diem_manh"]) or "none found") + ".", "Weaknesses: " + ("; ".join(n["diem_yeu"]) or "none found") + ".", "How to ask:"]
     k = ctx.get("ke_hoach_lap_lo_hong")
     step = next((s for s in k["cac_buoc"] if s["can_xac_nhan"]), None) if k else None
-    L.append(f"- Give a specific payment date: {_low(step['viec'])}." if step else "- Give a specific payment date rather than a general request.")
+    L.append(f"- Propose a specific date: {_low(step['viec'])}." if step else "- Propose a specific payment date.")
     L.append("- In return: pay part upfront, or commit to the next order.")
     if step:
         L.append(f"- Acceptable limit: any concession to the supplier should stay below {k['tiet_kiem']}, the saving compared with borrowing a single product.")
@@ -185,10 +197,22 @@ def negotiation(ctx):
 
 
 # ------------------------------------------------------------------ customer
+def _owner(text):
+    """Actions and documents in the owner's words, the same as on the customer page."""
+    from ..customer import _plain
+    return _low(_plain(text))
+
+
+def _owner_action(a):
+    if a["viec"].startswith("Review existing debt"):
+        return f"talk to your lending bank about your existing loan (the interest is about {a['so_tien']})"
+    return _owner(a["viec"]) + (f" (about {a['so_tien']})" if a["so_tien"] else "")
+
+
 def _shortage(ctx):
     t = ctx["moc_thoi_gian"]
     if t["bat_dau_am_tien"] and t["thap_nhat_vao_tuan_bat_dau"] != t["bat_dau_am_tien"]:
-        return f"from around {t['bat_dau_am_tien']}, your account starts to run short, by up to about {_s(ctx, 'factual_deficit')}"
+        return f"from around {t['bat_dau_am_tien']}, your account will start to run short, by up to about {_s(ctx, 'factual_deficit')}"
     if t["bat_dau_am_tien"]:
         return f"from around {t['bat_dau_am_tien']}, your account may be short by about {_s(ctx, 'factual_deficit')}"
     return f"from around {t['duoi_muc_an_toan_tu']}, your account balance will run low, below the recommended reserve of {_s(ctx, 'buffer')}"
@@ -209,11 +233,11 @@ def customer_message(ctx):
     d, p = ctx["quyet_dinh"], ctx.get("phuong_an_de_xuat")
     L = ["Dear customer,", ""]
     if d == "khong_can_von":
-        L.append(f"Our forecast for the next 26 weeks shows your account always holding at least {_s(ctx, 'min_balance')}. There is no need to borrow more for now.")
+        L.append(f"Our forecast for the next 26 weeks shows that your account will always hold at least {_s(ctx, 'min_balance')}. There is no need to borrow more for now.")
     else:
         L.append(f"Our cash flow forecast for the next 26 weeks shows that {_shortage(ctx)}.")
     if p:
-        L.append(f"The most suitable option now is {p['nhom'].lower()} of about {_s(ctx, 'rec_amount')}{', including a safety margin' if not _val(ctx, 'uncovered') else ''}. The estimated cost is {_s(ctx, 'rec_cost')} over {p['so_ngay_dung_von']}. "
+        L.append(f"The most suitable option now is {_a_loan(p['nhom'])} of about {_s(ctx, 'rec_amount')}{', including a safety margin' if not _val(ctx, 'uncovered') else ''}. The estimated cost is {_s(ctx, 'rec_cost')} over {p['so_ngay_dung_von']}. "
                  f"The loan would be repaid from {p['nguon_tra_no_de_hieu']}.")
         if _val(ctx, "uncovered"):
             L.append(f"This does not cover everything: about {_s(ctx, 'uncovered')} still needs to come from your own funds or more time from your supplier.")
@@ -224,12 +248,12 @@ def customer_message(ctx):
         L.append(NOT_LENDING_PLAIN[d])
         acts = [a for a in ctx["viec_nen_lam"] if a["loai"] == "lam_ngay"][:3]
         if acts:
-            L.append("Do these first: " + "; ".join(_low(a["viec"]) + (f" (about {a['so_tien']})" if a["so_tien"] else "") for a in acts) + ".")
+            L.append("Do these first: " + "; ".join(_owner_action(a) for a in acts) + ".")
     miss = _missing(ctx)
     if p and miss:
-        L.append("Documents to prepare: " + "; ".join(miss[:5]) + (f". Please submit the application by {p['nen_nop_truoc']}" if p["han_nop_ho_so"] else "") + ".")
+        L.append("Documents to prepare: " + "; ".join(_owner(m) for m in miss[:5]) + (f". Please submit the application by {p['nen_nop_truoc']}" if p["han_nop_ho_so"] else "") + ".")
         if any(g["ngan_hang_tu_lay"] for g in ctx["giay_to"]):
-            L.append("The bank will look up the remaining documents itself once you agree.")
+            L.append("With your consent, the bank will get the remaining documents itself.")
     L += ["", "Your relationship manager will contact you to discuss the details."]
     return "\n".join(L)
 
@@ -238,18 +262,18 @@ def owner_explain(ctx):
     """At most five short sentences and exactly one action, no jargon."""
     d, p = ctx["quyet_dinh"], ctx.get("phuong_an_de_xuat")
     if d == "khong_can_von":
-        return f"Your account has enough money for the next 26 weeks. At its lowest it still holds {_s(ctx, 'min_balance')}. What to do: no need to borrow, just tell us about any large new payment."
+        return f"Your account has enough money for the next 26 weeks. At its lowest it still holds {_s(ctx, 'min_balance')}. What to do: there is no need to borrow; just tell us about any large new payment."
     S = [_shortage(ctx)[:1].upper() + _shortage(ctx)[1:] + "."]
     if p:
         S.append(f"This is because payments go out before sales money comes in. You could borrow about {_s(ctx, 'rec_amount')} for {p['so_ngay_dung_von']}, costing about {_s(ctx, 'rec_cost')}.")
         S.append(f"The loan would be repaid from {p['nguon_tra_no_de_hieu']}.")
         miss = _missing(ctx)
-        todo = f"prepare {_low(miss[0]).split(' / ')[0].replace('to check CIC', 'for the bank to view your credit history')}" if miss else "call your relationship manager to complete the application"
+        todo = f"prepare your {_owner(miss[0])}" if miss else "call your relationship manager to complete the application"
         S.append(f"What to do: {todo}" + (f" by {p['nen_nop_truoc']}." if p["han_nop_ho_so"] else "."))
     else:
         S.append(NOT_LENDING_PLAIN.get(d, "Borrowing more is not advised for now."))
         a = _first_action(ctx)
-        S.append("What to do: " + (_low(a["viec"]) + (f", about {a['so_tien']}" if a["so_tien"] else "") if a else "meet your relationship manager to review the plan together") + ".")
+        S.append("What to do: " + (_owner_action(a) if a else "meet your relationship manager to review the plan together") + ".")
     return " ".join(S)
 
 
@@ -272,7 +296,7 @@ def _vpbank(ctx):
 
 
 def _filing(p):
-    return (p["han_nop_ho_so"] or "–") + (f" ({p['ghi_chu_han_nop']})" if p.get("ghi_chu_han_nop") else "")
+    return (p["han_nop_ho_so"] or "–") + " at the latest" + (f" ({p['ghi_chu_han_nop']})" if p.get("ghi_chu_han_nop") else "")
 
 
 def _find_product(ctx, q):
@@ -300,11 +324,11 @@ def qa(ctx, question):
                 + (f" The proposed plan is {p['ma']}." if p else " This case does not recommend borrowing yet."))
     if "vpbank" in q:
         return _vpbank(ctx) or ("The proposed plan is already a VPBank product." if p and p["la_vpbank"] else "This case does not recommend borrowing yet, so there is no VPBank comparison.")
-    if has("hạn chót", "muộn nhất", "khi nào nộp", "bao giờ nộp", "kịp", "deadline", "when to file", "latest", "file by", "in time"):
+    if has("hạn chót", "muộn nhất", "khi nào nộp", "bao giờ nộp", "kịp", "deadline", "when to file", "when to submit", "submit by", "latest", "file by", "in time"):
         if not p:
-            return "No loan is recommended, so there is no filing deadline."
+            return "No loan is recommended, so there is no submission deadline."
         t = ctx.get("moc_doi_san_pham")
-        return (f"The {p['ma']} application must be filed by {_filing(p)} at the latest. Start preparing documents from {p['han_chuan_bi_giay_to']}."
+        return (f"The {p['ma']} application must be submitted by {_filing(p)}. Start preparing documents from {p['han_chuan_bi_giay_to']}."
                 + (f" After {t['sau_ngay']} switch to {t['chuyen_sang']}, which costs {t['dat_them']} more." if t else ""))
     if has("trễ", "chậm", "không trả", "late", "delay") and p:
         return "If money arrives " + "; ".join(p["khi_tien_ve_tre"]) + "." if p["khi_tien_ve_tre"] else f"Repayment source: {p['nguon_tra_no']}."
@@ -326,8 +350,8 @@ def qa(ctx, question):
         return f"{head}. {why[:1].upper()}{why[1:]}"
     if has("bao nhiêu", "thiếu", "nhu cầu", "how much", "short", "need", "gap"):
         return f"Actual shortfall {_s(ctx, 'factual_deficit')}, need incl. safety buffer {_s(ctx, 'need')}."
-    return ("In template mode I can answer questions about the shortfall, why a product was chosen or excluded, VPBank, the filing deadline, documents, the repayment source, "
-            "late payment, suppliers and risks. Free-form questions need the language model to be switched on.")
+    return ("In template mode I can answer questions about the shortfall, why a product was chosen or excluded, VPBank, the submission deadline, documents, the repayment source, "
+            "late payment, suppliers and risks. For other questions, the AI model has to be switched on.")
 
 
 TEMPLATES = {"rm_brief": rm_brief, "customer_message": customer_message, "data_review": data_review, "credit_memo": credit_memo,

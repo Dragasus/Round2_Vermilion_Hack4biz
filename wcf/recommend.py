@@ -26,7 +26,7 @@ Decision rules:
 """
 from .capacity import is_structural_loss
 from .evaluate import score
-from .fmt import num, pct
+from .fmt import count, lc, num, pct
 from .forecast import simulate_financing, week_dates, week_of
 from .params import P
 from .prefs import blocked_by
@@ -60,7 +60,7 @@ def rank(products, tm, prefs=None, focus=False):
             r["rankable"], r["gate"] = False, f"Amount below the minimum of VND {num(P('min_ticket_vnd'))}"
             continue
         if r.get("loss_order"):
-            r["rankable"], r["gate"] = False, f"Loss-making contract: fulfilment costs exceed the contract value by VND {num(-r['order_margin'])} - not financed"
+            r["rankable"], r["gate"] = False, f"Loss-making contract: fulfilment costs exceed the contract value by VND {num(-r['order_margin'])}, so it is not financed"
             continue
         if r["tenor_ratio"] > P("tenor_exclude_ratio"):
             r["rankable"], r["gate"] = False, "Days of use exceed 1.5x the maximum tenor"
@@ -136,7 +136,7 @@ def vpbank_alternative(case, ranked, products, top):
                "speed_diff_days": v["disb_days"] - top["disb_days"], "coverage_diff": v["coverage"] - top["coverage"]}
         what = []
         if v["coverage"] < top["coverage"]:
-            what.append(f"VPBank lends {pct(top['coverage'], 0)} of the need like the top option: it now covers only {pct(v['coverage'], 1)} "
+            what.append(f"VPBank lends {pct(top['coverage'], 0)} of the need as the top option does: it now covers only {pct(v['coverage'], 1)} "
                         f"(VND {num(v['amount'])}), so it needs more collateral or a higher limit")
         if v["amount"] and v["days_of_use"]:
             be = (top["cost"] / v["amount"] - v["fee"]) * 365 / v["days_of_use"]
@@ -154,7 +154,7 @@ def vpbank_alternative(case, ranked, products, top):
             if blocked:
                 b = max(blocked, key=lambda r: r["blocking_condition"])
                 out["main_blocked"] = {"code": b["code"], "name": b["name"], "why": f"Condition {b['blocking_condition']} (Appendix A): {b['reason']}"}
-                what.append(f"{b['name'][0].lower() + b['name'][1:]} becomes eligible (now blocked by condition {b['blocking_condition']} of Appendix A: {b['reason']})")
+                what.append(f"{lc(b['name'])} becomes eligible (now blocked by condition {b['blocking_condition']} of Appendix A: {b['reason']})")
         if not what:
             what.append("no realistic condition: the top option is cheaper and no slower")
         out["what_would_make_it_better"] = what
@@ -172,7 +172,7 @@ def vpbank_alternative(case, ranked, products, top):
 
 def conditional_advice(unlocks):
     """'Eligible for P-X if document/condition Y is provided' (case 6.2), from the re-run in unlock.py."""
-    return [{"product": u["product"], "name": u["product_name"], "condition": u["title"][0].lower() + u["title"][1:],
+    return [{"product": u["product"], "name": u["product_name"], "condition": lc(u["title"]),
              "potential": u["amount"], "verdict": u["verdict"], "note": u["note"]} for u in unlocks[:4]]
 
 
@@ -205,8 +205,8 @@ def _risk_flags(analysis, plan=None, cost=0.0, gross_profit=0.0):
         if not plan["on_time"]:
             add("R08", "high", f"Disbursement takes {plan['disb_days']} days, too late for the date the money is needed.")
         elif plan.get("deadline_status") == "gap":
-            add("R11", "high", f"Documents are still missing and need about {plan['prep_days']} days to prepare, but only {max(0, plan['days_left'])} days remain before the filing deadline: "
-                              "hard to make. Collect the documents today, or use a no-loan option (supplier credit) meanwhile.")
+            add("R11", "high", f"Documents are still missing and need about {plan['prep_days']} days to prepare, but the submission deadline is only {count(max(0, plan['days_left']), 'day')} away. "
+                              "Collect the documents today, or use a no-loan option (supplier credit) meanwhile.")
     if cap["level"] == "canh_bao":
         add("R04", "high", f"12-month EBITDA is only {_times(cap['cover'])}x the interest paid: thin capacity to repay.")
     if gross_profit and cost / gross_profit > P("cost_to_gross_profit_warn"):
@@ -217,7 +217,7 @@ def _risk_flags(analysis, plan=None, cost=0.0, gross_profit=0.0):
         add("R01", "medium", f"{rcv['top_customer']} holds {pct(rcv['top_share'], 0)} of open receivables, above the {pct(P('concentration_warn'), 0)} threshold: "
                                  "if this buyer pays late, cash runs short at once.")
     if tet:
-        add("R06", "info", f"The money is needed {tet['days_before']} days before Tet ({tet['tet']:%d/%m/%Y}): goods are bought first, sold and paid for later." + (" File earlier than the deadline." if plan else ""))
+        add("R06", "info", f"The money is needed {tet['days_before']} days before Tet ({tet['tet']:%d/%m/%Y}): goods are bought first, sold and paid for later." + (" Submit well ahead of the deadline." if plan else ""))
     return out
 
 
@@ -236,21 +236,21 @@ def _actions(case, pos, rec, ranked, ncs, analysis, tb):
         share = monthly / float(case.chi_phi_van_hanh_thang_vnd) if case.chi_phi_van_hanh_thang_vnd else 0.0
         start = P("turnaround_start_week")
         extra = monthly * 12 / 52 * (P("horizon_weeks") - start + 1)
-        tb.add("gap_close_month", "Monthly improvement needed to break even operationally", monthly,
+        tb.add("gap_close_month", "Monthly improvement needed for operations to break even", monthly,
                formula="(operating costs/revenue - gross margin) × 12-month revenue / 12", inputs=["opex_ratio", "gross_margin", "revenue_12m"])
         tb.add("gap_close_share", "Improvement as a share of monthly operating costs", share, unit="%", formula="improvement / monthly operating costs", inputs=["gap_close_month", "opex_month"])
         tb.add("gap_close_w26", "Extra week-26 balance if the improvement starts in time", extra, formula=f"improvement × 12/52 × weeks from week {start} to week 26", inputs=["gap_close_month"])
-        add("lam_ngay", "Raise prices or cut costs to break even operationally", monthly,
+        add("lam_ngay", "Raise prices or cut costs until operations break even", monthly,
             f"Gross margin {pct(case.loi_nhuan_gop_pct)} is below operating costs of {pct(case.chi_phi_van_hanh_tren_doanh_thu)}. The improvement needed equals {pct(share, 0)} of operating costs. "
             f"Starting from week {start}, the week-26 balance is better by VND {num(extra)}", "per month")
     if d == "can_xac_minh_kha_nang_tra_no":
         cap = analysis["capacity"]
         target = max(0.0, P("interest_cover_warn") * cap["interest_12m"] - cap["ebitda_12m"]) / 12
-        tb.add("interest_month", "Average interest per month", cap["interest_12m"] / 12, formula="interest 12 months / 12", inputs=["interest_12m"])
-        tb.add("ebitda_month", "Average EBITDA per month", cap["ebitda_12m"] / 12, formula="EBITDA 12 months / 12", inputs=["ebitda_12m"])
-        tb.add("cover_target_month", "Extra EBITDA per month to reach 1.2x interest", target, formula="(1.2 × interest 12 months - EBITDA 12 months) / 12", inputs=["interest_12m", "ebitda_12m"])
+        tb.add("interest_month", "Average interest per month", cap["interest_12m"] / 12, formula="12-month interest / 12", inputs=["interest_12m"])
+        tb.add("ebitda_month", "Average EBITDA per month", cap["ebitda_12m"] / 12, formula="12-month EBITDA / 12", inputs=["ebitda_12m"])
+        tb.add("cover_target_month", "Extra EBITDA per month to reach 1.2x interest", target, formula="(1.2 × 12-month interest - 12-month EBITDA) / 12", inputs=["interest_12m", "ebitda_12m"])
         add("lam_ngay", "Review existing debt with the lending bank", cap["interest_12m"] / 12,
-            f"This is average interest, while average EBITDA is VND {num(cap['ebitda_12m'] / 12)} a month: renegotiate the tenor or cut debt before borrowing more", "per month")
+            f"This is average interest, while average EBITDA is VND {num(cap['ebitda_12m'] / 12)} a month. Renegotiate the tenor or cut debt before borrowing more", "per month")
     if sup:
         add("lam_ngay", sup["name"], sup["amount"], sup["detail"] + ". Needs the supplier's agreement")
     if col:
@@ -258,21 +258,21 @@ def _actions(case, pos, rec, ranked, ncs, analysis, tb):
     if d in ("khong_nen_vay_thieu_hut_co_cau", "can_xac_minh_kha_nang_tra_no", "khong_nen_vay_ngan_han"):
         full = [r["cost"] for r in ranked if r["coverage"] >= P("coverage_full")]
         if full:
-            rng = f"VND {num(min(full))}" if len(full) == 1 else f"VND {num(min(full))} to {num(max(full))} depending on the product"
+            rng = f"VND {num(min(full))}" if len(full) == 1 else f"VND {num(min(full))} to VND {num(max(full))}, depending on the product"
             add("tranh_duoc", "Borrowing cost avoided", min(full), f"Estimated {rng}")
         if float(case.gia_tri_tsbd_vnd) > 0:
             add("tranh_duoc", "Assets kept free of security", float(case.gia_tri_tsbd_vnd), "Kept for a funding need with a clear repayment source")
     if d == "khong_nen_vay_thieu_hut_co_cau":
         add("dieu_kien", "Reconsider borrowing", None, "When gross margin exceeds the operating cost ratio for at least 3 months in a row, or the owner puts in more capital")
     if d == "can_xac_minh_kha_nang_tra_no":
-        add("dieu_kien", "Reconsider borrowing when EBITDA rises by", target, "So EBITDA reaches 1.2x interest, or when the customer proves income not in the data", "per month")
+        add("dieu_kien", "Reconsider borrowing once EBITDA is higher", target, "This much more EBITDA would bring it to 1.2x interest. Also reconsider if the customer can prove income that is not in the data", "per month")
     if d == "khong_nen_vay_ngan_han":
         add("dieu_kien", "Reconsider borrowing", None, "When the customer has a sales contract or a specific income source that covers the loan")
     if d == "khong_vay_dung_dem_ncc":
         full = [r for r in ranked if r["coverage"] >= P("coverage_full")]
         if full:
-            add("tranh_duoc", "Borrowing cost avoided", full[0]["cost"], f"Cost of {full[0]['name']} if borrowed only to keep the safety buffer")
-            add("dieu_kien", "Fallback loan if the supplier says no", full[0]["amount"], f"{full[0]['name']}: file before {full[0]['submit_by']:%d/%m/%Y}" if full[0].get("submit_by") else full[0]["name"])
+            add("tranh_duoc", "Borrowing cost avoided", full[0]["cost"], f"Cost of {lc(full[0]['name'])} if borrowed only to keep the safety buffer")
+            add("dieu_kien", "Fallback loan if the supplier says no", full[0]["amount"], f"{full[0]['name']}: submit before {full[0]['submit_by']:%d/%m/%Y}" if full[0].get("submit_by") else full[0]["name"])
     if pos["factual_deficit"] > 0 and pos["first_negative_week"]:
         # not borrowing does not make the cash hole go away: size what the owner must find, and by when
         s, _ = week_dates(pos["first_negative_week"])
@@ -327,7 +327,7 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None):
         lo = loss_orders[0]
         rec["decision"] = "khong_nen_vay_hop_dong_lo"
         cost_basis = float(case.chi_phi_don_hang_vnd)
-        rec["reasons"].append(f"The shortfall comes from fulfilling a contract (need VND {num(need)} does not exceed fulfilment cost VND {num(cost_basis)}): "
+        rec["reasons"].append(f"The shortfall comes from fulfilling a contract (the need of VND {num(need)} is within the fulfilment cost of VND {num(cost_basis)}): "
                               "any loan here would finance a loss-making contract.")
         rec["reasons"].append(f"To break even, the contract price must rise by at least VND {num(-lo['order_margin'])} plus financing cost; if that cannot be negotiated, consider changing the delivery scope.")
         tb.add("order_loss", "Loss on the signed contract", -lo["order_margin"], source="sales_orders: gia_tri_hop_dong_vnd - chi_phi_thuc_hien_vnd",
@@ -347,7 +347,7 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None):
         # the balance never goes negative: the need is only the safety buffer, and moving supplier bills already
         # keeps it. A loan here would pay interest to hold a cushion; it stays the fallback if the supplier says no.
         rec["decision"] = "khong_vay_dung_dem_ncc"
-        rec["reasons"].append("The forecast balance never turns negative in 26 weeks, it only dips below the safety buffer; supplier credit is enough to keep the buffer at no interest cost.")
+        rec["reasons"].append("The forecast balance never turns negative in 26 weeks but does dip below the safety buffer; supplier credit is enough to keep the buffer at no interest cost.")
         if full:
             rec["reasons"].append(f"If the supplier says no, {top['code']} is the fallback: VND {num(top['amount'])}, estimated cost VND {num(top['cost'])}.")
     elif full:

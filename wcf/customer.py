@@ -21,9 +21,22 @@ def _dm(x):
     return (fmt.d(x) if "-" in x else x)[:5]
 
 
+# actions and documents as the owner would say them
+OWNER_WORDS = {
+    "Line up funds to cover the negative balance before": "Find money to cover the shortfall before",
+    "Collect overdue receivables": "Collect overdue invoices from your buyers",
+    "Authorisation to check CIC": "Authorisation for the bank to view your credit history",
+    "Drawdown request with proof of use (supplier invoice or contract)": "Request to draw on your credit line, with a supplier invoice or contract",
+    "Buyer's confirmation of the receivable / consent to assignment": "Buyer's confirmation of the amount it owes you, or its consent to transfer that debt to the bank",
+    "Anchor buyer's confirmation of supply chain programme membership": "Buyer's confirmation that you are in its supply chain programme",
+}
+
+
 def _plain(s):
     """Bank wording -> the owner's wording."""
-    s = re.sub(r"Negotiate (\d+) more days with the supplier", r"Ask the supplier for \1 more days to pay", s).replace(" to break even operationally", " to stop making a loss")
+    for bank, owner in OWNER_WORDS.items():
+        s = s.replace(bank, owner)
+    s = re.sub(r"Negotiate (\d+) more days with the supplier", r"Ask the supplier for \1 more days to pay", s).replace(" until operations break even", " to stop making a loss")
     return re.sub(r"(\d\d/\d\d)-(\d\d/\d\d/\d{4})", r"\1 to \2", s.replace(" / ", " or "))
 
 
@@ -62,19 +75,19 @@ def _opening(ctx, page):
     t, deficit = ctx["moc_thoi_gian"], _val(ctx, "factual_deficit")
     start, low = t["bat_dau_am_tien"] or t["duoi_muc_an_toan_tu"], t["thap_nhat_vao_tuan_bat_dau"]
     when = "From this week" if page["chart"]["first"] == 1 else f"From {_dm(start)}"
-    back = f" Around {t['hoi_phuc_tu']} there is enough money again." if t["hoi_phuc_tu"] else " Within the next 26 weeks, the account does not get back to enough money."
+    back = f" The account should have enough money again around {t['hoi_phuc_tu']}." if t["hoi_phuc_tu"] else " The account does not recover within the next 26 weeks."
     if deficit:
         page["headline"] = f"{when}, your account may run short of money"
-        page["situation"] = f"At most about {_s(ctx, 'factual_deficit')} short, in the week from {_dm(low)}." + back
+        page["situation"] = f"The shortfall could reach about {_s(ctx, 'factual_deficit')} in the week from {_dm(low)}." + back
     else:
         page["headline"] = f"{when}, your account will run low"
-        page["situation"] = f"At its lowest only about {_s(ctx, 'min_balance')} is left, in the week from {_dm(low)}." + back
+        page["situation"] = f"It could drop to about {_s(ctx, 'min_balance')} in the week from {_dm(low)}." + back
 
 
 def _why(ctx):
     t, big = ctx["moc_thoi_gian"], ctx["khoan_chi_lon_nhat"]
     s = (f"Between now and {_dm(t['thap_nhat_den_het'])}, you have to pay about {_s(ctx, 'outflow_to_min')}. "
-         f"The money you have plus what comes in is about {_s(ctx, 'funds_to_min')}.")
+         f"The money you have, plus what is due to come in, is about {_s(ctx, 'funds_to_min')}.")
     return s + (f" The largest payment is {big['so_tien']} to {_low(big['tra_cho'])}, due {_dm(big['han'])}." if big else "")
 
 
@@ -87,7 +100,7 @@ def _compare(ctx, d):
     if d == "can_xac_minh_kha_nang_tra_no" and _val(ctx, "interest_month"):
         e = _val(ctx, "ebitda_month")
         return {"title": "Average per month", "rows": [
-            {"label": "Profit before interest" if e >= 0 else "Loss, before interest", "value": max(0, e), "text": _s(ctx, "ebitda_month"), "kind": "now"},
+            {"label": "Profit before interest" if e >= 0 else "Loss before interest", "value": max(0, e), "text": _s(ctx, "ebitda_month"), "kind": "now"},
             {"label": "Interest to pay", "value": _val(ctx, "interest_month"), "text": _s(ctx, "interest_month"), "kind": "gap"}]}
     return None
 
@@ -100,11 +113,11 @@ def _insights(ctx, page, need):
         return [{"label": "Lowest balance", "value": _s(ctx, "min_balance"), "sub": f"Week from {_dm(t['thap_nhat_vao_tuan_bat_dau'])}", "kind": "ok"},
                 {"label": "Weeks short of money", "value": "0 of 26 weeks", "sub": "", "kind": "ok"}], ""
     start, deficit = t["bat_dau_am_tien"] or t["duoi_muc_an_toan_tu"], _val(ctx, "factual_deficit")
-    rows = [{"label": "Starts running short" if deficit else "Starts running low", "value": "This week" if c["first"] == 1 else f"Week from {_dm(start)}", "sub": "", "kind": "gap"},
-            {"label": "Most short" if deficit else "Lowest balance", "value": _s(ctx, "factual_deficit" if deficit else "min_balance"),
+    rows = [{"label": "Shortfall starts" if deficit else "Running low from", "value": "This week" if c["first"] == 1 else f"Week from {_dm(start)}", "sub": "", "kind": "gap"},
+            {"label": "Largest shortfall" if deficit else "Lowest balance", "value": _s(ctx, "factual_deficit" if deficit else "min_balance"),
              "sub": f"Week from {_dm(t['thap_nhat_vao_tuan_bat_dau'])}", "kind": "gap"},
             {"label": "Weeks short of money", "value": f"{neg} of 26 weeks", "sub": "", "kind": "gap" if neg else ""},
-            {"label": "Enough money again", "value": t["hoi_phuc_tu"] or "Not within 26 weeks", "sub": "", "kind": "ok" if t["hoi_phuc_tu"] else "gap"}]
+            {"label": "Enough money again from", "value": t["hoi_phuc_tu"] or "Not within 26 weeks", "sub": "", "kind": "ok" if t["hoi_phuc_tu"] else "gap"}]
     after, note = c.get("after"), ""
     if after:
         left = sum(v < 0 for v in after)
@@ -138,7 +151,7 @@ def customer_page(result, ctx=None):
         return page
     page["advice"] = f"A short-term loan of about {_s(ctx, 'rec_amount')}"
     if _val(ctx, "uncovered"):
-        page["advice_sub"] = f"About {_s(ctx, 'uncovered')} is still missing: cover it with your own money or by asking your supplier for more time."
+        page["advice_sub"] = f"About {_s(ctx, 'uncovered')} is still not covered. You could use your own money or ask your supplier for more time."
     elif _val(ctx, "factual_deficit") and _val(ctx, "buffer_part") and _val(ctx, "rec_amount") == need:
         page["advice_sub"] = f"Of this, {_s(ctx, 'factual_deficit')} covers the shortfall and {_s(ctx, 'buffer_part')} is a safety margin."
     cost = _s(ctx, "rec_cost") if _val(ctx, "rec_cost") else p["chi_phi"]
@@ -147,7 +160,7 @@ def customer_page(result, ctx=None):
                      {"label": "Indicative interest rate", "value": f"{p['lai_suat_nam']} a year"},
                      {"label": "How long you use the money", "value": p["so_ngay_dung_von"]},
                      {"label": "Estimated total cost", "value": f"About {cost} for the whole loan, interest and fees included"},
-                     {"label": "Time to receive the money", "value": f"About {p['giai_ngan']} after a complete application"},
+                     {"label": "Time to receive the money", "value": f"About {p['giai_ngan']} after you submit a complete application"},
                      {"label": "Repaid from", "value": _cap(_plain(p["nguon_tra_no_de_hieu"]))}]
     page["costs"] = [{**c, "text": fmt.vnd(c["value"]) if c["value"] >= 1 else "No interest or fees"} for c in story.costs(result)]
     page["milestones"] = story.milestones(result)
@@ -174,7 +187,7 @@ def page_text(page):
     parts += [f"{f['label']}: {f['value']}." for f in page["facts"]]
     if page["compare"]:
         parts += [f"{r['label']}: {r['text']}." for r in page["compare"]["rows"]]
-    parts += [f"{c['label']}: {c['text'].lower()}." for c in page["costs"]] + [page["cheaper"]]
+    parts += [f"{c['label']}: {fmt.lc(c['text'])}." for c in page["costs"]] + [page["cheaper"]]
     parts += [f"{m['label']}: {fmt.d(m['date'])}." for m in page["milestones"] if m["kind"] != "today"]
     parts += [s(t) for t in page["todo"]] + page["notes"] + [page.get("rm_note") or ""]
     return "\n".join(x for x in parts if x) + "\n\n" + page["disclaimer"]
@@ -186,8 +199,8 @@ def guide_items(page):
         return x if not x or x.endswith(".") else x + "."
     dates = [f"{m['label']}: {fmt.d(m['date'])}." for m in page["milestones"] if m["kind"] != "today"]
     rows = [("Will my account run short of money?", "c-top", [s(page["headline"]), page["situation"]]),
-            ("Why will it run short?", "c-gap", [page["why"]] if page["gap"] else []),
+            ("Why might it run short?", "c-gap", [page["why"]] if page["gap"] else []),
             ("What should I do?", "c-advice", [s(page["advice"]), page["advice_sub"], page["reason"], page.get("rm_note") or ""] + [f"{f['label']}: {f['value']}." for f in page["facts"]]),
-            ("How much does it cost?", "c-costs", [f"{c['label']}: {c['text'].lower()}." for c in page["costs"]] + ([page["cheaper"]] if page["costs"] else [])),
+            ("How much does it cost?", "c-costs", [f"{c['label']}: {fmt.lc(c['text'])}." for c in page["costs"]] + ([page["cheaper"]] if page["costs"] else [])),
             ("What do I need to do, and when?", "c-todo", dates + [s(t) for t in page["todo"]])]
     return [{"q": q, "at": at, "lines": [x for x in lines if x]} for q, at, lines in rows if any(lines)]

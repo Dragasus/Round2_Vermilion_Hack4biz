@@ -24,7 +24,7 @@
     </header>
     <div class="bbody">
       {% if case %}
-      <p class="bsay">Hello. I read the figures the system computed for {{ who }}, then explain them or draft text. Any sentence with a wrong figure or implying loan approval is blocked. The decision stays yours.</p>
+      <p class="bsay">Hello. I can explain the figures for {{ who }} and draft text for you. Any answer with a wrong figure, or that implies a loan is approved, is blocked. The decision is yours.</p>
       {% if similar %}<div class="bsimilar" role="note"><p class="bs-h">From earlier RM decisions</p><p>{{ similar.text }}</p><p class="muted">{{ similar.note }} <a href="{{ url_for('flags_page') }}#feedback">View by week</a></p></div>{% endif %}
       <div class="aibtns">
         <button type="button" data-tasks="rm_brief">Case summary</button>
@@ -35,12 +35,12 @@
       </div>
       <div id="aiout" data-case="{{ case }}" aria-live="polite"></div>
       {% else %}
-      <p class="bsay">Hello. I answer questions about the whole portfolio right here: who to call first, which industries are short of funds, or a specific customer code. To see products and drafts for one customer, open that customer’s case.</p>
+      <p class="bsay">Hello. Ask me about the whole portfolio: who to call first, which industries are short of cash, or one customer by code. For products and drafts, open that customer’s case.</p>
       <div class="aibtns">
         <button type="button" data-pq="Summarise the portfolio status">Portfolio summary</button>
         <button type="button" data-pq="Which customers should I call first today?">Who to call first today</button>
-        <button type="button" data-pq="Which industry is shortest of funds?">Industry shortest of funds</button>
-        <button type="button" data-pq="In which week do the most customers start running short?">Week most customers run short</button>
+        <button type="button" data-pq="Which industry has the largest funding need?">Industries with the largest need</button>
+        <button type="button" data-pq="In which week do the most customers start to run short?">When most customers run short</button>
       </div>
       <div id="aiout" data-portfolio="1" aria-live="polite"></div>
       {% endif %}
@@ -62,10 +62,10 @@
     </header>
     <div class="bbody">
       {% if preview %}<p class="muted">Preview: the customer will see exactly this assistant.</p>{% endif %}
-      <p class="bsay">Hello. Pick a question and I will point to the answer on this page. For other questions, please call the relationship manager handling your case.</p>
+      <p class="bsay">Hello. Pick a question and I will show you the answer from this page. For anything else, please call your relationship manager.</p>
       <div class="aibtns">{% for x in qs %}<button type="button" data-a="ga{{ loop.index }}">{{ x.q }}</button>{% endfor %}<button type="button" data-a="ga0">I want to ask something else</button></div>
       {% for x in qs %}<template id="ga{{ loop.index }}"><div class="aibox">{% for t in x.lines %}<p>{{ t }}</p>{% endfor %}<p><a href="#{{ x.at }}" data-go>Show this on the page</a></p></div></template>{% endfor %}
-      <template id="ga0"><div class="aibox"><p>I only repeat what your relationship manager reviewed and approved for you, so I cannot answer new questions. Please call the relationship manager handling your case.</p></div></template>
+      <template id="ga0"><div class="aibox"><p>I can only repeat what your relationship manager has approved, so I cannot answer new questions. Please call your relationship manager.</p></div></template>
       <div id="guideout" aria-live="polite"></div>
     </div>
   </section>

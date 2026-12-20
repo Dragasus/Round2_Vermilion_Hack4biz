@@ -7,6 +7,7 @@ import math
 
 import pytest
 
+from app import view
 from wcf.agent import narrator
 from wcf.agent.context import build_context
 from wcf.data import repo
@@ -30,6 +31,7 @@ def test_every_case_runs_and_stays_consistent():
     bad = []
     for s in repo().cases.sme_id:
         r = run_case(s, extras=False)
+        view.build(r)  # the screens too: they must open for every case
         rec, need = r["recommendation"], r["facts"]["need"]["value"]
         if need and not rec["decision"]:
             bad.append((s, "no decision"))

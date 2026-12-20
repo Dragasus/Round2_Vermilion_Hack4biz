@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from . import eligibility as EL
 from .i18n_data import HOUSEHOLD
 from .forecast import cash_position, simulate_financing, week_dates, week_of
-from .fmt import num
+from .fmt import lc, num
 from .params import P, eval_date, documents
 
 GROUP_LABEL = {
@@ -149,7 +149,7 @@ def repayment_source(repo, case, p, pos, needed_by, amount):
             acc += r.con_lai_vnd
             if acc * adv >= amount - 1:
                 return _repay(r.due, f"Confirmed receivable {r.invoice_id} from {r.ten_khach_hang}, VND {num(r.con_lai_vnd)}, expected {r.due:%d/%m/%Y}",
-                              "receivable", f"payment from {r.ten_khach_hang[:1].lower() + r.ten_khach_hang[1:]}, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
+                              "receivable", f"the payment from {lc(r.ten_khach_hang)}, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
     if src == "don_hang":
         so = repo.rows("sales_orders", case.sme_id)
         so = so[so.la_nguon_tai_tro_don_hang == 1]
@@ -157,7 +157,7 @@ def repayment_source(repo, case, p, pos, needed_by, amount):
             r = so.sort_values("ngay_thu_tien_du_kien").iloc[-1]
             d = _date(r.ngay_thu_tien_du_kien)
             return _repay(d, f"Proceeds of contract {r.order_id} with {r.ten_khach_hang}, VND {num(r.gia_tri_hop_dong_vnd)}, expected {d:%d/%m/%Y}",
-                          "order", f"proceeds of the signed contract with {r.ten_khach_hang[:1].lower() + r.ten_khach_hang[1:]}, expected on {d:%d/%m/%Y}", buyer=r.ten_khach_hang)
+                          "order", f"proceeds of the signed contract with {lc(r.ten_khach_hang)}, expected on {d:%d/%m/%Y}", buyer=r.ten_khach_hang)
     if src == "chung_tu_xuat":
         ex = ar[ar.bo_chung_tu_xuat == 1].sort_values("due")
         if len(ex):
@@ -169,9 +169,9 @@ def repayment_source(repo, case, p, pos, needed_by, amount):
         if len(mk):
             r = mk.iloc[-1]
             return _repay(r.due, f"Marketplace sales pending ({r.ten_khach_hang}), expected {r.due:%d/%m/%Y}", "marketplace",
-                          f"marketplace sales pending, expected on {r.due:%d/%m/%Y}")
+                          f"marketplace sales still to be paid out, expected on {r.due:%d/%m/%Y}")
         d = needed_by + timedelta(days=P("ecom_payout_days"))
-        return _repay(d, f"Marketplace sales pending, assuming payout after {P('ecom_payout_days')} days", "marketplace", f"marketplace sales pending, expected on {d:%d/%m/%Y}")
+        return _repay(d, f"Marketplace sales pending, assuming payout after {P('ecom_payout_days')} days", "marketplace", f"marketplace sales still to be paid out, expected on {d:%d/%m/%Y}")
     if src == "nong_san" and _date(case.ngay_thu_vu_du_kien):
         d = _date(case.ngay_thu_vu_du_kien)
         return _repay(d, f"Harvest sales expected {d:%d/%m/%Y}", "harvest", f"harvest sales, expected on {d:%d/%m/%Y}")
@@ -209,7 +209,7 @@ def general_repayment(repo, case, pos, needed_by=None, amount=0.0):
         r = named.iloc[0]
         return _repay(r.due, f"Receivable {r.invoice_id} from {r.ten_khach_hang}, VND {num(r.con_lai_vnd)}, expected "
                       f"{r.due:%d/%m/%Y} (week {rw}, when the balance is back above the safety buffer)", "receivable",
-                      f"payment from {r.ten_khach_hang[:1].lower() + r.ten_khach_hang[1:]}, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
+                      f"the payment from {lc(r.ten_khach_hang)}, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
     inflows = sorted(x["thu"] for x in pos["weeks"])
     base = inflows[len(inflows) // 2]
     spike = w["thu"] - base
@@ -401,7 +401,7 @@ def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
         opts.append({"code": "NC-COLLECT", "type": "non_credit", "eligible": True,
                      "name": "Collect overdue receivables", "group_label": "Collections",
                      "amount": None, "coverage": None, "pull_forward": amt, "cost": 0.0,
-                     "certainty": "Low to medium: already overdue, waiting for the buyer to confirm a date",
+                     "certainty": "uncertain; already overdue, waiting for the buyer to confirm a date",
                      "docs_note": "Receivable reconciliation and the buyer's payment schedule", "risk": "The buyer may stay late; pressing hard can hurt the sales relationship",
                      "detail": f"{len(overdue)} overdue invoices, VND {num(amt)} in total. It only brings cash in earlier: the forecast already includes open invoices, so it does not reduce the need"})
     nb = tm["needed_by"]
@@ -419,7 +419,7 @@ def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
                 opts.append({"code": "NC-EARLYPAY", "type": "non_credit", "eligible": True,
                              "name": f"Ask {it['khach']} to pay early", "group_label": "Early collection",
                              "amount": relief, "coverage": relief / need, "cost": 0.0,
-                             "certainty": "Low: large buyers rarely pay early without a discount",
+                             "certainty": "unlikely; large buyers rarely pay early without a discount",
                              "docs_note": "Early-payment agreement and the discount rate", "risk": "Usually needs a discount for the buyer; the rate is not in the data",
                              "detail": f"Invoice {it['id']} VND {num(it['con_lai'])}, due {d:%d/%m/%Y}",
                              "remaining_need_after": max(0.0, need - relief), "moves": mv})

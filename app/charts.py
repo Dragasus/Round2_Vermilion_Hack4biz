@@ -91,15 +91,16 @@ def _svg(d, size, toggle, show_buffer, full=False):
     lx, ly = X(i), Y(d["now"][i])
     if d["first"]:
         f = d["first"] - 1
+        cash = "" if size != "wide" else (" of cash" if d["short"] else " on cash")  # phones: both labels share one line
         out.append(f'<g class="v-now"><line x1="{X(f):.1f}" x2="{X(f):.1f}" y1="{pt - 6}" y2="{Y(d["now"][f]):.1f}" class="mark"/>'
-                   + _pill(X(f), 20, f'{"From " + fmt.d(d["starts"][f])[:5]} {"short of cash" if d["short"] else "low on cash"}', w, "t-ink", pl, x1) + "</g>")
+                   + _pill(X(f), 20, f'{"Short" if d["short"] else "Low"}{cash} from {fmt.d(d["starts"][f])[:5]}', w, "t-ink", pl, x1) + "</g>")
         if d["back"]:
             b = d["back"] - 1
             if X(b) - X(f) > (190 if size == "wide" else 165):
                 out.append(f'<g class="v-now"><line x1="{X(b):.1f}" x2="{X(b):.1f}" y1="{pt - 6}" y2="{Y(d["now"][b]):.1f}" class="mark"/>'
-                           + _pill(X(b), 20, f'{fmt.d(d["starts"][b])[:5]} enough cash again', w, "t-ink", pl, x1) + "</g>")
+                           + _pill(X(b), 20, f'Enough{" cash" if size == "wide" else ""} from {fmt.d(d["starts"][b])[:5]}', w, "t-ink", pl, x1) + "</g>")
     low = d["now"][i]
-    word = f"Most short {fmt.vnd(-low)}" if low < 0 else f"Lowest {fmt.vnd(low)}"
+    word = f"Largest shortfall {fmt.vnd(-low)}" if low < 0 else f"Lowest {fmt.vnd(low)}"
     deep = ly - z
     ty = ly + 24 if ly + 34 < y1 else (z + deep * 0.55 + 4 if deep > 46 else ly - 14)
     half, run = len(word) * 7.1 / 2 + 9, next((j for j in range(i, n) if d["now"][j] >= 0), n) - i
@@ -132,7 +133,7 @@ def balance_chart(d, toggle=False, show_buffer=False, full=False):
     full=True: the wide picture is drawn for a full-width column, so its text keeps its size."""
     d = {"buffer": 0, **d}
     short = [v for v in d["now"] if v < 0]
-    d["alt"] = (f"26-week balance forecast: most short {fmt.vnd(-min(d['now']))}, {len(short)} weeks short of cash" if short
+    d["alt"] = (f"26-week balance forecast: largest shortfall {fmt.vnd(-min(d['now']))}, {len(short)} weeks short of cash" if short
                 else f"26-week balance forecast: lowest {fmt.vnd(min(d['now']))}, no week short of cash")
     can = toggle and d.get("after")
     uid = f"v{next(_uid)}"
@@ -170,7 +171,7 @@ def flows_chart(weeks):
 
 
 def starts_chart(by_week, names):
-    """Radar: how many customers drop below their safety level in each week, one bar per week."""
+    """Radar: how many customers drop below their safety buffer in each week, one bar per week."""
     rows = [x for x in by_week if x["count"]][:8]
     m = max((x["count"] for x in rows), default=1)
     out = []

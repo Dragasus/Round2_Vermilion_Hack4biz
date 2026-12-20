@@ -46,11 +46,11 @@
 
   {% if page.milestones %}<section class="c-card c-plan" id="c-todo"><h2>{{ ic('todo') }}What to do, and when</h2>
     <ol class="c-flow">
-      <li class="done"><div class="c-st"><b>See your relationship manager’s advice</b>{% if ms.today %}<time>Today, {{ (ms.today.date|d)[:5] }}</time>{% endif %}</div><p>you are viewing this page.</p></li>
-      {% if page.todo %}<li><div class="c-st"><b>Prepare documents</b>{% if page.todo_by %}<time>Before {{ page.todo_by[:5] }}</time>{% endif %}</div>
-        <ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% if page.bank_does %}<p class="muted">The bank will obtain the other documents itself.</p>{% endif %}</li>{% endif %}
+      <li class="done"><div class="c-st"><b>See your relationship manager’s advice</b>{% if ms.today %}<time>Today, {{ (ms.today.date|d)[:5] }}</time>{% endif %}</div><p>You are reading it now.</p></li>
+      {% if page.todo %}<li><div class="c-st"><b>Complete these tasks</b>{% if page.todo_by %}<time>Before {{ page.todo_by[:5] }}</time>{% endif %}</div>
+        <ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% if page.bank_does %}<p class="muted">The bank will get the other documents itself.</p>{% endif %}</li>{% endif %}
       {% if ms.file %}<li class="key"><div class="c-st"><b>Submit your application to your relationship manager</b><time>{{ ms.file.date|d }}</time></div><p>{{ ' ' ~ ms.file.days ~ ' days left. ' if ms.file.days > 0 else 'The deadline is today. ' }}Submit on time so the bank can assess it before the payment date.</p></li>{% endif %}
-      {% if ms.need %}<li><div class="c-st"><b>Date the money is needed</b><time>{{ ms.need.date|d }}</time></div><p>The date you have to pay. The bank only disburses if the application is assessed and accepted.</p></li>{% endif %}
+      {% if ms.need %}<li><div class="c-st"><b>Date the money is needed</b><time>{{ ms.need.date|d }}</time></div><p>This is the day your payment is due. The bank pays out only if it accepts your application after its assessment.</p></li>{% endif %}
       {% if ms.repay %}<li><div class="c-st"><b>Repayment</b><time>{{ ms.repay.date|d }}</time></div>{% if repay %}<p>{{ repay.value }}.</p>{% endif %}</li>{% endif %}
     </ol>
   </section>
@@ -64,14 +64,14 @@
     <p class="src">Starting from the money in your account on {{ as_of()|d }}, adding expected receipts and subtracting expected payments each week.</p>
   </section>
 
-  {% if page.gap %}<section class="c-card c-why" id="c-gap"><h2>{{ ic('why') }}Why {{ 'short of cash' if page.gap.left < 0 else 'low on cash' }}</h2><p>{{ page.why }}</p>{{ gap_bars(page.gap) }}</section>{% endif %}
+  {% if page.gap %}<section class="c-card c-why" id="c-gap"><h2>{{ ic('why') }}Why you {{ 'may run short' if page.gap.left < 0 else 'will be low on money' }}</h2><p>{{ page.why }}</p>{{ gap_bars(page.gap) }}</section>{% endif %}
 
   {% if page.costs %}<section class="c-card" id="c-costs"><h2>{{ ic('cost') }}How much it costs</h2>
     <p>Total borrowing cost, interest and fees included, for each option.</p>{{ value_bars(page.costs) }}{% if page.cheaper %}<p class="tip">{{ page.cheaper }}</p>{% endif %}</section>{% endif %}
 
   {% if page.notes %}<section class="c-card c-note" id="c-notes"><h2>{{ ic('info') }}What to know before borrowing</h2><ul class="c-list">{% for t in page.notes %}<li>{{ t }}</li>{% endfor %}</ul></section>{% endif %}
 
-  <section class="c-card c-help"><div>{{ face("help", false, "c-help-face") }}<div><h2>Questions?</h2><p>The assistant on this page repeats exactly what your relationship manager reviewed. For other questions, contact the relationship manager handling your case.</p></div></div>
+  <section class="c-card c-help"><div>{{ face("help", false, "c-help-face") }}<div><h2>Questions?</h2><p>The assistant on this page repeats exactly what your relationship manager reviewed. For anything else, please call your relationship manager.</p></div></div>
     <button type="button" class="primary" data-open-ai>Ask the assistant</button></section>
   <footer>{{ page.disclaimer }}</footer>
 </article>

@@ -25,28 +25,28 @@ def answer(r):
     """Headline (the situation) and the line under it (the advice)."""
     pos, rec = r["forecast"], r["recommendation"]
     if not pos["need"]:
-        return {"head": "The customer has enough cash for the next 26 weeks", "sub": f"The lowest balance is still {fmt.vnd(pos['min_balance'])}. No loan offer needed yet.", "tone": "ok"}
+        return {"head": "The customer has enough cash for the next 26 weeks", "sub": f"The lowest balance is still {fmt.vnd(pos['min_balance'])}. There is no need to offer a loan yet.", "tone": "ok"}
     start = _dm(pos["weeks"][(pos["first_negative_week"] or pos["first_below_buffer_week"]) - 1]["start"])
-    head = (f"The customer is {fmt.vnd(pos['factual_deficit'])} short, starting {start}" if pos["factual_deficit"]
-            else f"The customer's balance falls below the safety level from {start}")
+    head = (f"The customer will be short of cash from {start}, by up to {fmt.vnd(pos['factual_deficit'])}" if pos["factual_deficit"]
+            else f"The customer's balance will fall below the safety buffer from {start}")
     if not rec["lending"]:
-        return {"head": head, "sub": {"khong_nen_vay_thieu_hut_co_cau": "Do not lend more: the business is losing money on operations, a loan would only cover losses.",
+        return {"head": head, "sub": {"khong_nen_vay_thieu_hut_co_cau": "Do not lend more: the business is losing money on its operations, so a loan would only cover losses.",
                                       "can_xac_minh_kha_nang_tra_no": "Do not lend more yet: current profit does not cover interest on existing debt.",
                                       "khong_nen_vay_hop_dong_lo": "Do not lend: the contract the customer is about to fulfil loses money.",
                                       "khong_nen_vay_ngan_han": "Do not offer a short-term loan: no repayment source in sight.",
                                       "khong_du_dieu_kien_tin_dung": "The customer is not eligible for any product yet.",
-                                      "chua_can_vay_ngay": "No need to borrow yet: the shortfall is still far off.",
-                                      "khong_vay_dung_dem_ncc": "No need to borrow: more time from the supplier is enough to keep the safety level."}.get(rec["decision"], rec["label"] + "."), "tone": "stop"}
+                                      "chua_can_vay_ngay": "No need to borrow yet: the shortfall is still some way off.",
+                                      "khong_vay_dung_dem_ncc": "No need to borrow: more time from the supplier is enough to keep the safety buffer."}.get(rec["decision"], rec["label"] + "."), "tone": "stop"}
     p = rec["plan"]
     amount = fmt.vnd(rec["combo"]["amount"] if rec["combo"] else p["amount"])
     if p["deadline_status"] == "het_kip":
-        return {"head": head, "sub": f"Borrow {amount}, but it is too late: money needed on {_dm(r['timing']['needed_by'])}, disbursement takes {p['disb_days']} days.", "tone": "warn"}
-    return {"head": head, "sub": f"Borrow {amount}; file the application by {_dm(p['on_time_by'] or p['submit_by'])}.", "tone": "lend"}
+        return {"head": head, "sub": f"Borrow {amount}, but it is already too late: the money is needed on {_dm(r['timing']['needed_by'])} and disbursement takes {p['disb_days']} days.", "tone": "warn"}
+    return {"head": head, "sub": f"Borrow {amount}; submit the application by {_dm(p['on_time_by'] or p['submit_by'])}.", "tone": "lend"}
 
 
 ASK = {
     "R09": "The repayment source is only a forecast. Ask whether the customer already has an order or sales contract for this stock.",
-    "D16": "The customer has not signed the CIC check authorisation. A signed copy is needed before filing.",
+    "D16": "The customer has not signed the CIC check authorisation. A signed copy is needed before submission.",
     "D09": "The customer has a contract that costs more to fulfil than it pays. Ask why they took it.",
 }
 
@@ -60,7 +60,7 @@ def asks(r):
     plan = r["recommendation"]["plan"]
     if r["recommendation"]["lending"] and plan["missing_docs"]:
         docs = [d.replace(" / ", " or ") for d in plan["missing_docs"]]
-        rows.append({"code": "", "level": "medium", "full": "", "text": f"{len(docs)} document(s) still missing: " + "; ".join(x[:1].lower() + x[1:] for x in docs) + "."})
+        rows.append({"code": "", "level": "medium", "full": "", "text": f"{fmt.count(len(docs), 'document')} still missing: " + "; ".join(fmt.lc(x) for x in docs) + "."})
     return sorted(rows, key=lambda x: rank[x["level"]])
 
 
@@ -77,7 +77,7 @@ def health(r):
             ("Covers interest", "Does not cover interest" if cap["cover"] < P("interest_cover_min") else "Barely covers interest"), "12-month EBITDA divided by interest, needs " + f"{warn:g}x or more")
     gm, ox = f["gross_margin"]["value"], f["opex_ratio"]["value"]
     top = max(gm, ox, 0.01) * 1.25
-    add("Gross margin vs operating costs", f"{fmt.pct(gm)} and {fmt.pct(ox)}", gm / top, ox / top, gm > ox, ("Sales make a profit", "Sales make a loss"), "The black mark is operating costs as a share of revenue")
+    add("Gross margin vs operating costs", f"{fmt.pct(gm)} and {fmt.pct(ox)}", gm / top, ox / top, gm > ox, ("Sales are profitable", "Sales are loss-making"), "The black mark is operating costs as a share of revenue")
     fin = an["financing"]
     if fin["han_muc_tong"]:
         add("Bank credit lines used", fmt.pct(fin["utilization"], 0), fin["utilization"], 0.9, fin["utilization"] < 0.9, ("Headroom left", "Lines nearly used up"), "Watch from 90%")
@@ -97,7 +97,7 @@ def why_plan(r):
         f"covers {fmt.pct(p['coverage'], 0)} of the need, costs {fmt.vnd(p['cost'])}, money in {p['disb_days']} days" + (", in time for the payment date." if p["on_time"] else ", later than the payment date."))
     nxt = next((o for o in rec["ranked"] if o["code"] != p["code"]), None)
     if nxt:
-        s += f" Next is {nxt['name'][:1].lower()}{nxt['name'][1:]}{'' if nxt['provider'] in nxt['name'] else ' from ' + nxt['provider']}: covers {fmt.pct(nxt['coverage'], 0)}, costs {fmt.vnd(nxt['cost'])}, money in {nxt['disb_days']} days."
+        s += f" Next is {fmt.lc(nxt['name'])}{'' if nxt['provider'] in nxt['name'] else ' from ' + nxt['provider']}: covers {fmt.pct(nxt['coverage'], 0)}, costs {fmt.vnd(nxt['cost'])}, money in {nxt['disb_days']} days."
     return s
 
 
@@ -143,14 +143,14 @@ def tiles(r):
         return []
     k = pos["first_negative_week"] or pos["first_below_buffer_week"]
     s, e = week_dates(k)
-    out = [{"label": "Actual shortfall", "key": "factual_deficit", "sub": "Excludes the safety buffer" if pos["factual_deficit"] else "Never negative, only below the safety level", "tone": "bad" if pos["factual_deficit"] else "warn"},
-           {"label": "Shortfall starts" if pos["first_negative_week"] else "Below safety level from", "key": "first_negative_week" if pos["first_negative_week"] else "first_below_buffer_week",
+    out = [{"label": "Actual shortfall", "key": "factual_deficit", "sub": "Excludes the safety buffer" if pos["factual_deficit"] else "Never negative, only below the safety buffer", "tone": "bad" if pos["factual_deficit"] else "warn"},
+           {"label": "Shortfall starts" if pos["first_negative_week"] else "Below safety buffer from", "key": "first_negative_week" if pos["first_negative_week"] else "first_below_buffer_week",
             "sub": f"{s:%d/%m} – {e:%d/%m/%Y}", "tone": "bad" if k <= 4 else "warn"},
            {"label": "Need (incl. buffer)", "key": "need", "sub": f"Safety buffer {fmt.vnd(pos['buffer'])}", "tone": ""}]
     if rec["lending"]:
         out.append({"label": "Financing period", "key": "rec_days", "sub": "Until " + fmt.d(rec["plan"]["repayment_date"]) if rec["plan"].get("repayment_date") else "Until the balance recovers", "tone": ""})
     else:
-        out.append({"label": "Time short", "key": "weeks_below_buffer", "sub": "Balance recovers " + (f"in week {pos['recovery_week']}" if pos["recovery_week"] else "not within 26 weeks"),
+        out.append({"label": "Time short", "key": "weeks_below_buffer", "sub": f"Balance recovers in week {pos['recovery_week']}" if pos["recovery_week"] else "No recovery within 26 weeks",
                     "tone": "" if pos["recovery_week"] else "bad"})
     return out
 
@@ -164,10 +164,19 @@ def _cell(text, tone="", tip=""):
     return {"text": text, "tone": tone, "tip": tip}
 
 
+def _blocked_col(o, rec, tag, reason):
+    """A product the customer does not qualify for: the engine sizes and prices only eligible products, so amount, cover and cost stay blank."""
+    blank = _cell("–")
+    return {"key": o["code"], "name": o["name"], "provider": "VPBank" if o["vpbank"] else o["provider"], "tag": tag, "tone": "", "vpbank": o["vpbank"], "cells": {
+        "kind": _cell("Loan"), "amount": blank, "coverage": blank, "cost": blank, "speed": blank,
+        "tenor": _cell(f"Maximum {o['tenor_max']} days"), "collateral": _cell(collateral_req(o["collateral"])),
+        "eligibility": _cell("Not eligible: " + (reason or "conditions not met"), "bad"), "docs": blank, "risk": blank, "score": _cell("Not ranked")}}
+
+
 def _product_col(o, rec, tag, tone=""):
     late = o.get("deadline_status") == "het_kip" or not o.get("on_time", True)
     miss = o.get("missing_docs") or []
-    elig = "Eligible" + (f", {len(miss)} document(s) missing" if miss else "")
+    elig = "Eligible" + (f", {fmt.count(len(miss), 'document')} missing" if miss else "")
     if late:
         elig = "Eligible, but too late for the payment date"
     return {"key": o["code"], "name": o["name"], "provider": "VPBank" if o["vpbank"] else o["provider"], "tag": tag, "tone": tone, "vpbank": o["vpbank"], "cells": {
@@ -175,7 +184,7 @@ def _product_col(o, rec, tag, tone=""):
         "amount": _cell(fmt.vnd(o["amount"])),
         "coverage": _cell(fmt.pct(o["coverage"], 0), "ok" if o["coverage"] >= 0.999 else ("warn" if o["coverage"] >= 0.45 else "bad")),
         "cost": _cell(fmt.vnd(o["cost"]), "", f"{fmt.vnd(o['amount'])} × ({fmt.pct(o['rate'], 2)} × {o['days_of_use']}/365 + fee {fmt.pct(o['fee'], 2)})"),
-        "speed": _cell(f"{o['disb_days']} days", "bad" if late else "ok", f"File by {fmt.d(o.get('on_time_by') or o['submit_by'])}" if o.get("submit_by") else ""),
+        "speed": _cell(f"{o['disb_days']} days", "bad" if late else "ok", f"Submit by {fmt.d(o.get('on_time_by') or o['submit_by'])}" if o.get("submit_by") else ""),
         "tenor": _cell(f"{o['days_of_use']} / {o['tenor_max']} days", "bad" if o["days_of_use"] > o["tenor_max"] else ""),
         "collateral": _cell(collateral_req(o["collateral"])),
         "eligibility": _cell(elig, "bad" if late else ("warn" if miss else "ok")),
@@ -207,10 +216,14 @@ def matrix(r):
         if a["status"] == "eligible" and full:
             cols.append(_product_col(full, rec, "Closest VPBank"))
         elif full:
-            col = _product_col(full, rec, "Closest VPBank, not eligible", "")
             reason = a.get("blocking") or "; ".join(f"Condition {x['condition']}: {x['reason']}" for x in full.get("violations", []))
-            col["cells"]["eligibility"] = _cell("Not eligible: " + (reason or "conditions not met"), "bad")
-            col["cells"]["score"] = _cell("Not ranked")
+            tag = "Closest VPBank, not eligible"
+            if full.get("amount") is None:
+                col = _blocked_col(full, rec, tag, reason)
+            else:  # meets the conditions but cannot be ranked (amount below the minimum, loss-making contract...)
+                col = _product_col(full, rec, tag)
+                col["cells"]["eligibility"] = _cell("Not eligible: " + (reason or "conditions not met"), "bad")
+                col["cells"]["score"] = _cell("Not ranked")
             cols.append(col)
     ncs = [o for o in r["options"]["non_credit"] if o.get("amount")]
     if ncs:
@@ -219,16 +232,16 @@ def matrix(r):
             "kind": _cell(o["group_label"]), "amount": _cell(fmt.vnd(o["amount"])),
             "coverage": _cell(fmt.pct(o["coverage"], 0), "ok" if o["coverage"] >= 0.999 else "warn"),
             "cost": _cell("No interest" if not o["cost"] else fmt.vnd(o["cost"]), "ok"), "speed": _cell("Once the other side agrees"),
-            "tenor": _cell("–"), "collateral": _cell("Not needed"), "eligibility": _cell("Conditional: " + o["certainty"][:1].lower() + o["certainty"][1:], "warn"),
+            "tenor": _cell("–"), "collateral": _cell("Not needed"), "eligibility": _cell("Conditional: " + fmt.lc(o["certainty"]), "warn"),
             "docs": _cell(o.get("docs_note") or "–"), "risk": _cell(o["risk"]), "score": _cell("Not ranked")}})
     big = insight._big_bill(r)
     s, _ = week_dates(pos["first_negative_week"] or pos["first_below_buffer_week"])
     consequence = (f"Short by {fmt.vnd(pos['factual_deficit'])} from {s:%d/%m}" + (f": cannot pay {big['ncc']} {fmt.vnd(big['con_lai'])} due {fmt.d(big['han'])}" if big else "")
-                   if pos["factual_deficit"] else f"Balance below the safety level from {s:%d/%m}, no cushion for unexpected costs")
+                   if pos["factual_deficit"] else f"Balance below the safety buffer from {s:%d/%m}, no cushion for unexpected costs")
     if not rec["lending"]:
         consequence = "No new debt. " + {"co_cau": "Operating losses still need cutting, or the balance keeps falling",
                                                      "tra_no_chua_ro": "Existing debt still needs handling and a repayment source"}.get(insight.nature(r)["kind"], consequence)
-    cols.append({"key": "none", "name": "No loan, do nothing else" if rec["lending"] else "No loan, do the actions under Recommendation", "provider": "",
+    cols.append({"key": "none", "name": "No loan and no other action" if rec["lending"] else "No loan; take the actions under Recommendation", "provider": "",
                  "tag": "Proposed" if not rec["lending"] else "Baseline", "tone": "go" if not rec["lending"] else "", "vpbank": False, "cells": {
                      "kind": _cell("No loan"), "amount": _cell("0"), "coverage": _cell("0%", "bad" if rec["lending"] else ""), "cost": _cell("No interest"),
                      "speed": _cell("–"), "tenor": _cell("–"), "collateral": _cell("Not needed"), "eligibility": _cell("–"), "docs": _cell("Not needed"),
@@ -261,9 +274,9 @@ def ranking_why(r):
         better = alt["what_would_make_it_better"]
     else:
         if b["cost"] > a["cost"] and b["amount"]:
-            better.append(f"the cost of {b['name'][:1].lower()}{b['name'][1:]} fell by another {fmt.vnd(b['cost'] - a['cost'])}")
+            better.append(f"the cost of {fmt.lc(b['name'])} fell by another {fmt.vnd(b['cost'] - a['cost'])}")
         if b["disb_days"] < a["disb_days"]:
-            better.append(f"the application could only be filed after {fmt.d(a.get('on_time_by') or a['submit_by'])}, when the top option can no longer pay out by the payment date")
+            better.append(f"the application could only be submitted after {fmt.d(a.get('on_time_by') or a['submit_by'])}, when the top option can no longer pay out by the payment date")
         if a.get("uses_collateral") and not b.get("uses_collateral"):
             better.append("the customer did not want to pledge assets")
     return {"a": a["name"], "b": b["name"], "sa": _pt(a["score"]), "sb": _pt(b["score"]), "rows": rows, "diff": ", ".join(diff), "better": better,
@@ -280,14 +293,14 @@ def explain_change(base, new, stress):
     if stress.get("revenue_drop"):
         parts.append(f"receipts down {fmt.pct(stress['revenue_drop'], 0)}")
     if "buffer" in stress:
-        parts.append(f"safety level {fmt.vnd(stress['buffer'])}")
+        parts.append(f"safety buffer {fmt.vnd(stress['buffer'])}")
     head = "With " + ", ".join(parts) + ":" if parts else "Base case:"
 
     def wk(p):
         return p["first_negative_week"] or p["first_below_buffer_week"]
     a, b = wk(pb), wk(pn)
     if b and a and b != a:
-        said.append(f"the shortfall starts {abs(a - b)} week(s) {'earlier' if b < a else 'later'} (week {a} to week {b})")
+        said.append(f"the shortfall starts {fmt.count(abs(a - b), 'week')} {'earlier' if b < a else 'later'} (week {a} to week {b})")
     elif b and not a:
         said.append(f"a shortfall appears from week {b}")
     elif a and not b:
@@ -297,9 +310,9 @@ def explain_change(base, new, stress):
     if pn["need"] != pb["need"]:
         said.append(f"the need {'rises' if pn['need'] > pb['need'] else 'falls'} by {fmt.vnd(abs(pn['need'] - pb['need']))} to {fmt.vnd(pn['need'])}")
     if rn["decision"] != rb["decision"]:
-        said.append(f"the recommendation changes from “{rb['label'].lower()}” to “{rn['label'].lower()}”")
+        said.append(f"the recommendation changes from “{fmt.lc(rb['label'])}” to “{fmt.lc(rn['label'])}”")
     elif rn["lending"] and rb["lending"] and rn["plan"]["code"] != rb["plan"]["code"]:
-        said.append(f"the top product changes to {rn['plan']['name'][:1].lower()}{rn['plan']['name'][1:]}")
+        said.append(f"the top product changes to {fmt.lc(rn['plan']['name'])}")
     if rn["lending"] and rb["lending"]:
         dc = rn["plan"]["cost"] - rb["plan"]["cost"]
         if abs(dc) >= 1e6:
@@ -318,7 +331,7 @@ def explain_change(base, new, stress):
     elif rb["lending"]:
         warn.append(f"Under this assumption the recommendation becomes “{rn['label']}”: a short-term loan no longer fits, so do not submit it as in the base case.")
     if not parts:
-        return {"text": "No assumptions yet: move a slider to see how the shortfall, need and recommendation change.", "warn": []}
+        return {"text": "No changes yet: move a slider to see how the shortfall, the need and the recommendation change.", "warn": []}
     text = head + " " + ("; ".join(said) + "." if said else "the result is the same as the base case.")
     return {"text": text[:1].upper() + text[1:], "warn": warn}
 
@@ -328,7 +341,7 @@ def sens_chart(base, new):
     d = story.balance(new)
     same = [w["B"] for w in base["forecast"]["weeks"]] == d["now"]
     return {**d, "after": None, "plan": None if same else [w["B"] for w in base["forecast"]["weeks"]], "events": [],
-            "names": {"now": "With assumptions" if not same else "Base case", "plan": "Base case"}}
+            "names": {"now": "With your changes" if not same else "Base case", "plan": "Base case"}}
 
 
 def sens_rows(base, new):
@@ -341,12 +354,12 @@ def sens_rows(base, new):
                 ("Actual shortfall", fmt.vnd(p["factual_deficit"])), ("Safety buffer", fmt.vnd(p["buffer"])), ("Need (incl. buffer)", fmt.vnd(p["need"])),
                 ("Recommendation", rec["label"]), ("Plan, cost", f"{plan['name']}, {fmt.vnd(plan['cost'])}" if plan else "No loan"),
                 ("Repayment source arrives", fmt.d(plan["repayment_date"]) if plan and plan.get("repayment_date") else "–"),
-                ("Back above safety level", f"Week {p['recovery_week']}" if p["recovery_week"] else "Not within 26 weeks")]
+                ("Back above safety buffer", f"Week {p['recovery_week']}" if p["recovery_week"] else "Not within 26 weeks")]
     a, b = pick(base), pick(new)
     return [{"label": x[0], "base": x[1], "new": y[1], "diff": x[1] != y[1]} for x, y in zip(a, b)]
 
 
-FIT = {"full": "Covers it all", "part": "Covers part", "blocked": "Not eligible", "nc": "Not a loan", "none": "Baseline"}
+FIT = {"full": "Covers all", "part": "Covers part", "blocked": "Not eligible", "nc": "Not a loan", "none": "Baseline"}
 
 
 def when(o):
@@ -358,10 +371,10 @@ def when(o):
         return {"head": "Too late", "sub": f"Needs {o['disb_days']} days to disburse", "tone": "bad"}
     if o.get("on_time_by"):
         late = o["submit_by"] != o["on_time_by"] and o.get("bridge_days")
-        return {"head": f"File by {_dm(o['on_time_by'])}", "tone": "ok",
-                "sub": f"At the latest {_dm(o['submit_by'])} if the customer bridges {o['bridge_days']} days" if late else f"Money in {o['disb_days']} days"}
-    return {"head": f"File by {_dm(o['submit_by'])}", "tone": "warn",
-            "sub": f"Even filing today misses the payment date; the customer bridges {o.get('bridge_days') or 0} days"}
+        return {"head": f"Submit by {_dm(o['on_time_by'])}", "tone": "ok",
+                "sub": f"At the latest {_dm(o['submit_by'])} if the customer can cover {o['bridge_days']} days itself" if late else f"Money in {o['disb_days']} days"}
+    return {"head": f"Submit by {_dm(o['submit_by'])}", "tone": "warn",
+            "sub": f"Even if submitted today, the money arrives after the payment date; the customer must cover {fmt.count(o.get('bridge_days') or 0, 'day')} itself"}
 
 
 def financing_rows(r):
@@ -388,7 +401,7 @@ def financing_rows(r):
             fit = "blocked" if not o.get("rankable") else ("full" if o["coverage"] >= 0.999 else "part")
         else:
             fit = "full" if o["coverage"] >= 0.999 else "part"
-        out.append({**c, "opt": o, "fit": fit, "fit_label": FIT[fit], "when": when(o) if o and rec["lending"] else None})
+        out.append({**c, "opt": o if o and o.get("amount") is not None else None, "fit": fit, "fit_label": FIT[fit], "when": when(o) if o and rec["lending"] else None})
     return out
 
 
@@ -454,9 +467,9 @@ def stage(state, options):
     c, rv, dr = state.get("consent") or {}, state.get("review"), state.get("draft")
     ok = bool(rv and rv["status"] == "approved")
     steps = [{"name": "Consent to CIC check and data use", "done": bool(c), "note": f"{c.get('by')}, {fmt.d(c['ts'])}" if c else "Not yet"},
-             {"name": "AI analysis, forecast, evaluation", "done": True, "note": "The engine recomputes every time the case opens"},
+             {"name": "AI analysis, forecast, evaluation", "done": True, "note": "The engine recalculates every time the case opens"},
              {"name": "Draft recommendation", "done": True,
-              "note": (f"RM edited {len(dr.get('edits') or {})} section(s) at {dr['ts'][11:16]} {fmt.d(dr['ts'])}" + (", figures changed since" if dr.get("changed") else ""))
+              "note": (f"RM edited {fmt.count(len(dr.get('edits') or {}), 'section')} at {dr['ts'][11:16]} {fmt.d(dr['ts'])}" + (", figures changed since" if dr.get("changed") else ""))
               if dr and dr.get("edits") else "Written by the system, with data sources, reasons and risks"},
              {"name": "RM review and decision", "done": bool(rv), "bad": bool(rv and rv["status"] == "flagged"),
               "note": (f"{rv['by']}, {fmt.d(rv['ts'])}" if ok else (options["reason"].get(rv["reason"], rv["reason"]) if rv else "Waiting: edit, recalculate, approve or flag"))},
@@ -470,7 +483,7 @@ def stage(state, options):
         return {"code": "approved", "label": "Approved", "steps": steps, "at": 5, "next": "Send the customer page link to the customer."}
     if rv:
         return {"code": "flagged", "label": "Flagged", "steps": steps, "at": 4,
-                "next": options["step"].get(rv["next_step"], rv["next_step"]) + "." + (" Figures changed after flagging; review again." if rv.get("changed") else "")}
+                "next": options["step"].get(rv["next_step"], rv["next_step"]) + "." + (" The figures have changed since it was flagged; please review again." if rv.get("changed") else "")}
     return {"code": "draft" if dr and dr.get("edits") else "open", "label": "RM editing draft" if dr and dr.get("edits") else "Awaiting RM review", "steps": steps, "at": 4,
             "next": "Verify the open points, edit the content if needed, then approve or flag."}
 

@@ -70,7 +70,7 @@ CSP = ("default-src 'self'; script-src 'self' 'sha256-" + base64.b64encode(hashl
 DEMO = [
     {"id": "SME0009", "title": "Short of cash, many options", "scope": "Market", "note": "Consumer goods distributor stocking up before Tet"},
     {"id": "SME1091", "title": "Advice within VPBank", "scope": "VPBank", "note": "Large customer with heavy existing debt"},
-    {"id": "SME0007", "title": "Should not borrow", "scope": "Market", "note": "Profit does not cover operating costs"},
+    {"id": "SME0007", "title": "Borrowing not advised", "scope": "Market", "note": "Profit does not cover operating costs"},
     {"id": "SME1319", "title": "Household business (team's pick)", "scope": "VPBank", "note": "Pharma distributor household, no financial statements"},
 ]
 RADAR_LIMIT = 10
@@ -135,7 +135,7 @@ def _nb(s):
 
 @app.template_filter("lcap")
 def _lcap(s):
-    return s[:1].lower() + s[1:]
+    return fmt.lc(s)
 
 
 @app.template_filter("cap")
@@ -327,7 +327,7 @@ def _login_wait(who):
     return int(left) + 1 if left > 0 else 0
 
 
-ONE = re.compile(r"(?<![\d.,])\b1 (day|week|month|point|customer|task|case|document|decision|section|item|invoice|sentence)s\b")
+ONE = re.compile(r"(?<![\d.,])\b1 ((?:data|overdue|open|other|real|sample|ineligible) )?(day|week|month|point|customer|task|case|document|decision|section|item|invoice|sentence|question|buyer|supplier|product|action|check|contradiction)s\b")
 
 
 @app.after_request
@@ -335,7 +335,7 @@ def _singular(resp):
     """English plurals on rendered pages: '1 days' -> '1 day'. Engine text is written for counts above one."""
     if resp.mimetype == "text/html" and not resp.direct_passthrough:
         body = resp.get_data(as_text=True)
-        fixed = ONE.sub(r"1 \1", body)
+        fixed = ONE.sub(lambda m: f"1 {m.group(1) or ''}{m.group(2)}", body)
         if fixed != body:
             resp.set_data(fixed)
     return resp
@@ -365,9 +365,9 @@ def stale(sme_id, ver):
     if now == seen:
         return None
     if not last:
-        return "The case changed after you opened the page. The page has reloaded the new figures: review them, then decide."
+        return "The case changed after you opened the page. The page now shows the new figures: review them, then decide."
     return (f"{identity.display(last['by'])} updated the case at {last['ts'][11:16]} on {fmt.d(last['ts'])} ({last['what']}) "
-            "after you opened the page. The page has reloaded the new figures: review them, then decide.")
+            "after you opened the page. The page now shows the new figures: review them, then decide.")
 
 
 @app.context_processor
@@ -439,7 +439,7 @@ def _history(sme_id):
 def render_case(sme_id, error=None, draft=None, status=200, notice=None, edit_error=None, edit_draft=None):
     res = result_for(sme_id)
     pos, rec, gp = res["forecast"], res["recommendation"], res["gap_plan"]
-    names = {o["code"]: f"{o['name'][:1].lower()}{o['name'][1:]}" + ("" if o["provider"] in o["name"] else f" ({o['provider']})") for o in res["options"]["products"]}
+    names = {o["code"]: f"{fmt.lc(o['name'])}" + ("" if o["provider"] in o["name"] else f" ({o['provider']})") for o in res["options"]["products"]}
     after = [w["B"] for w in rec["after"]["weeks"]] if rec["after"] else None
     plan = gp["after"] if gp and gp["worth_it"] else None
     st = audit.get_state(sme_id)
@@ -610,7 +610,7 @@ def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, a
     for sid in ids:
         msg = stale(sid, (seen or {}).get(sid))
         if msg:
-            skipped.append({"sme_id": sid, "why": msg.replace("The page has reloaded the new figures: review them, then decide.", "Open the case, review it and decide on it separately.")})
+            skipped.append({"sme_id": sid, "why": msg.replace("The page now shows the new figures: review them, then decide.", "Open the case, review it and decide on it separately.")})
             continue
         consent = audit.has_consent(sid)
         try:
@@ -801,29 +801,29 @@ def audit_row(x):
         if d.get("rate_limited"):
             s += ". Model not called: " + ("RM" if d["rate_limited"] == "rm" else "system") + " per-minute limit reached"
         if d.get("masked"):
-            s += f". Masked {len(d['masked'])} item(s) before sending"
+            s += f". {fmt.count(len(d['masked']), 'item')} masked before sending"
     elif ev == "rm_review":
         o = rm_review.options()
         s = REVIEW_NAMES.get(d.get("status"), "")
         s += f": {o['reason'].get(d['reason'])}. Next: {o['step'].get(d['next_step'])}" if d.get("reason") else ""
         s += (f". Note: {d['note']}" if d.get("note") else "")
         if d.get("edits"):
-            s += f". Approved with {len(d['edits'].get('edits') or {})} RM-edited section(s) (reason: {d['edits'].get('reason')})"
+            s += f". Approved with {fmt.count(len(d['edits'].get('edits') or {}), 'section')} edited by the RM (reason: {d['edits'].get('reason')})"
         if d.get("blockers_confirmed"):
-            s += f". RM confirmed verifying {len(d['blockers_confirmed'])} data contradiction(s): {'; '.join(d['blockers_confirmed']).lower()}"
+            s += f". RM confirmed verifying {fmt.count(len(d['blockers_confirmed']), 'data contradiction')}: {'; '.join(map(fmt.lc, d['blockers_confirmed']))}"
     elif ev == "rm_draft_saved":
         names = rm_review.EDITABLE
         s = "Edited " + ", ".join(names.get(k, k).lower() for k in d.get("fields") or []) + (f". Reason: {d['reason']}" if d.get("reason") else "")
     elif ev == "consent_recorded":
         s = f"CIC check: {'yes' if d.get('cic') else 'no'}; financial data use: {'yes' if d.get('data_sharing') else 'no'}"
     elif ev == "pii_revealed":
-        s = f"Viewed {d.get('count', 0)} real detail(s): {', '.join(d.get('tokens') or [])}"
+        s = f"Viewed {fmt.count(d.get('count', 0), 'real detail')}: {', '.join(d.get('tokens') or [])}"
     elif ev == "bulk_review":
         s = f"{REVIEW_NAMES.get(d.get('status'), d.get('status'))}: {d.get('selected')} selected, {d.get('done')} done, {d.get('skipped')} skipped"
     elif ev == "rm_first_visit":
         s = f"Code {d.get('rm')} issued to a new browser"
     elif ev == "rm_review_conflict":
-        s = "RM decided on a stale page; someone else had updated the case: not overwritten"
+        s = "Decision made on an outdated page after someone else had updated the case; nothing was overwritten"
     elif ev == "rm_review_blocked":
         s = "; ".join(d.get("issues") or [])
     elif ev == "scenario_set":
@@ -833,7 +833,7 @@ def audit_row(x):
         if stv:
             parts.append("Scenario: " + ", ".join(x for x in (f"buyers pay {stv['delay_days']} days late" if stv.get("delay_days") else "",
                                                               f"receipts down {fmt.pct(stv['revenue_drop'], 0)}" if stv.get("revenue_drop") else "",
-                                                              f"safety level {fmt.vnd(stv['buffer'])}" if "buffer" in stv else "") if x))
+                                                              f"safety buffer {fmt.vnd(stv['buffer'])}" if "buffer" in stv else "") if x))
         s = "; ".join(parts) or "No assumptions left"
     else:
         s = d.get("text") or d.get("reason") or ""

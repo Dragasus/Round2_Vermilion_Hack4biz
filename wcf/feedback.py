@@ -20,6 +20,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
+from .fmt import count, lc
 from . import audit
 from .data import repo
 from .params import ROOT
@@ -118,29 +119,29 @@ def similar(result, include_seed=None):
     # live decisions count only under the rules in force now; sample data is generated for the demo and always shown as such
     pool = [d for d in rows(include_seed) if d["sme_id"] != sid and d.get("engine") and (d["synthetic"] or d.get("rules") == now)]
     same = [d for d in pool if d["nganh"] == ind and d["engine"].get("decision") == plan["decision"]]
-    basis = "in " + ind + " with the same proposal (" + plan["label"].lower() + ")"
+    basis = "in " + ind + " with the same proposal (" + lc(plan["label"]) + ")"
     if len(same) < MIN_SIMILAR:  # widen to the same proposal in any industry
         same = [d for d in pool if d["engine"].get("decision") == plan["decision"]]
-        basis = "with the same proposal (" + plan["label"].lower() + ", all industries)"
+        basis = "with the same proposal (" + lc(plan["label"]) + ", all industries)"
     if len(same) < MIN_SIMILAR:
         return None
     k = Counter(d["kind"] for d in same)
     adjust = Counter(d["adjust_reason"] for d in same if d["kind"] == "adjusted" and d.get("adjust_reason"))
     flag = Counter(d["flag_reason"] for d in same if d["kind"] == "flagged" and d.get("flag_reason"))
-    parts = [f"kept {k['kept']}"]
+    parts = [f"kept the proposal in {k['kept']}"]
     if k["adjusted"]:
         r = adjust.most_common(1)[0] if adjust else None
-        parts.append(f"adjusted {k['adjusted']}" + (f" (most often: {o['adjust'].get(r[0], r[0]).split(' (')[0].lower()}, {r[1]})" if r else ""))
+        parts.append(f"adjusted it in {k['adjusted']}" + (f" (most often: {lc(o['adjust'].get(r[0], r[0]).split(' (')[0])}, {r[1]})" if r else ""))
     if k["flagged"]:
         r = flag.most_common(1)[0] if flag else None
-        parts.append(f"flagged {k['flagged']}" + (f" (most often: {o['reason'].get(r[0], r[0]).lower()}, {r[1]})" if r else ""))
+        parts.append(f"flagged {k['flagged']}" + (f" (most often: {lc(o['reason'].get(r[0], r[0]))}, {r[1]})" if r else ""))
     synthetic = sum(d["synthetic"] for d in same)
     return {"basis": basis, "count": len(same), "kept": k["kept"], "adjusted": k["adjusted"], "flagged": k["flagged"],
             "top_adjust": adjust.most_common(1)[0][0] if adjust else None, "top_flag": flag.most_common(1)[0][0] if flag else None,
             "synthetic": synthetic,
             "text": f"Of {len(same)} cases {basis}, RMs " + ", ".join(parts) + ".",
-            "note": "For reference only: it does not change the recommendation; every case still needs the RM's own review."
-                    + (f" Includes {synthetic} sample decision(s) (synthetic data)." if synthetic else "")}
+            "note": "For reference only. It does not change the recommendation, and every case still needs your own review."
+                    + (f" Includes {count(synthetic, 'sample decision')} (synthetic data)." if synthetic else "")}
 
 
 def weeks_back(n, end=None):

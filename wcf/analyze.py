@@ -20,7 +20,7 @@ from .trace import TraceBook
 PAIN = {
     "P01": "Buyers pay later than agreed terms",
     "P02": "Large orders need materials paid for before cash comes in",
-    "P03": "Retail chains or supermarkets hold on to the money",
+    "P03": "Retail chains or supermarkets take a long time to pay",
     "P04": "The e-commerce marketplace holds sales proceeds for days",
     "P06": "Bank credit line almost fully used",
     "P07": "Not enough collateral for a new loan",
@@ -206,7 +206,7 @@ def analyze(repo, case, tb: TraceBook, position, needed_by=None):
         tb.add("interest_12m", "Interest paid, 12 months", interest, source=int_src)
     if cap["cover"] is not None:
         tb.add("interest_cover", "EBITDA / interest (12 months)", round(cap["cover"], 2), unit="x",
-               formula="EBITDA 12 months / interest 12 months; excludes principal, so not a DSCR", inputs=["ebitda_12m", "interest_12m"])
+               formula="12-month EBITDA / 12-month interest; excludes principal, so not a DSCR", inputs=["ebitda_12m", "interest_12m"])
     if cap["debt_to_revenue"]:
         tb.add("debt_to_revenue", "Debt / revenue, 12 months", round(cap["debt_to_revenue"], 2), unit="x", formula="existing debt / revenue, 12 months", inputs=["debt_outstanding", "revenue_12m"])
 
@@ -304,8 +304,8 @@ def analyze(repo, case, tb: TraceBook, position, needed_by=None):
     if float(case.han_muc_chua_dung_vnd) > float(case.han_muc_tong_vnd) and float(case.han_muc_tong_vnd) > 0:
         flag("D06", "high", "Unused limit is larger than the total limit", ["limit_unused", "limit_total"])
     if abs(float(confirmed.con_lai_vnd.sum()) - float(case.cong_no_xac_nhan_vnd)) > 1_000_000:
-        flag("D07", "medium", f"The file records VND {num(float(case.cong_no_xac_nhan_vnd))} of confirmed receivables, but confirmed invoices add up to VND {num(float(confirmed.con_lai_vnd.sum()))}. "
-             "The system uses the file figure to size the advance", ["ar_confirmed", "ar_confirmed_invoices"])
+        flag("D07", "medium", f"The application lists VND {num(float(case.cong_no_xac_nhan_vnd))} of confirmed receivables, but confirmed invoices add up to VND {num(float(confirmed.con_lai_vnd.sum()))}. "
+             "The system uses the figure in the application to size the advance", ["ar_confirmed", "ar_confirmed_invoices"])
     if len(so):
         oc = float(so[so.la_nguon_tai_tro_don_hang == 1].chi_phi_thuc_hien_vnd.sum())
         tb.add("orders_cost", "Cost of signed orders (by order)", oc, source="sales_orders.chi_phi_thuc_hien_vnd")
@@ -334,7 +334,7 @@ def analyze(repo, case, tb: TraceBook, position, needed_by=None):
         first_tx = _d(tx.ngay.min())
         span = (eval_date() - first_tx).days / 30.4
         if span > int(case.so_thang_hoat_dong) + 1.5:
-            flag("D15", "high", f"The file says {int(case.so_thang_hoat_dong)} months in operation, but statements show transactions from {first_tx:%d/%m/%Y} (about {span:.0f} months): "
+            flag("D15", "high", f"The application says the business has operated for {int(case.so_thang_hoat_dong)} months, but statements show transactions from {first_tx:%d/%m/%Y} (about {span:.0f} months): "
                  "ask when the business started and who holds the account", [])
     if cap["debt_to_revenue"] and cap["debt_to_revenue"] > P("debt_to_revenue_warn"):
         flag("D17", "high", f"Debt equals {cap['debt_to_revenue']:.2f}x 12-month revenue: ask about the purpose and repayment schedule of existing debt", ["debt_to_revenue"])
