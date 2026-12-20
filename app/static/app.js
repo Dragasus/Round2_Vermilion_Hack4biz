@@ -27,6 +27,14 @@
     if (!r.ok) throw new Error(j.error || r.status);
     return j;
   }
+  const aiText = (text) => {
+    const d = el("div", "aitext");
+    String(text || "").split(/\*\*([^\n*]+)\*\*/g).forEach((part, i) => {
+      if (i % 2) d.append(el("strong", "", part));
+      else if (part) d.append(part.replace(/\*\*/g, ""));
+    });
+    return d;
+  };
   function card(j) {
     const box = el("div", "aibox");
     const head = el("div", "aih");
@@ -44,7 +52,7 @@
       head.append(p);
     }
     if (j.rate_limit) head.append(el("p", "airate", j.rate_limit.message));
-    box.append(head, el("div", "aitext", j.text));
+    box.append(head, aiText(j.text));
     if (j.cases && j.cases.length) {  // a customer code in the question: offer its case page
       const go = el("p", "aigo");
       j.cases.forEach((c) => { const a = el("a", "", "Open case " + c.alias); a.href = "/case/" + encodeURIComponent(c.code); go.append(a); });
