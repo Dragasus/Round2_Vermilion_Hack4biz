@@ -36,7 +36,7 @@ def mask_text(text, case=None):
     s = TAX.sub(lambda m: mask_tax(m.group(0)), s)
     s = ACCOUNT.sub(lambda m: mask_account(m.group(0)), s)
     s = EMAIL.sub("[email]", s)
-    s = PHONE.sub("[điện thoại]", s)
+    s = PHONE.sub("[phone]", s)
     return s
 
 
@@ -44,9 +44,9 @@ def leaks(text, case):
     """Return identifying strings that should not appear in model output or logs."""
     found = []
     if case is not None and str(case.ten_doanh_nghiep) in str(text):
-        found.append("tên doanh nghiệp")
+        found.append("company name")
     if TAX.search(str(text)):
-        found.append("mã số thuế")
+        found.append("tax code")
     if ACCOUNT.search(str(text)):
-        found.append("số tài khoản")
+        found.append("account number")
     return found

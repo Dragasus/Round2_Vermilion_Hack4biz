@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Trợ lý vốn lưu động{% endblock %} | VERMILION</title>
+<title>{% block title %}Working Capital Assistant{% endblock %} | VERMILION</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Cpath d='M40 5C33 17 13 33 13 50c0 15 12 26 27 26s27-11 27-26C67 33 47 17 40 5z' fill='%2300b74f'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="{{ url_for('static', filename='fonts.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -15,29 +15,29 @@
    The assistant opens from the mascot in the corner (its panel shows the AI mode). #}
 <header class="top"><div class="strip hbar"><div class="wrap">
     {{ brand() }}
-    <nav class="menu" aria-label="Trang chính">
-      <a href="{{ url_for('index') }}"{% if request.endpoint=='index' %} aria-current="page"{% endif %}>Danh mục khách</a>
-      <a href="{{ url_for('flags_page') }}"{% if request.endpoint=='flags_page' %} aria-current="page"{% endif %}>Gắn cờ{% if open_flags %} <span class="cnt">{{ open_flags }}</span>{% endif %}</a>
-      <a href="{{ url_for('audit_page') }}"{% if request.endpoint=='audit_page' and not request.args.get('case') %} aria-current="page"{% endif %}>Nhật ký</a>
+    <nav class="menu" aria-label="Home">
+      <a href="{{ url_for('index') }}"{% if request.endpoint=='index' %} aria-current="page"{% endif %}>Portfolio</a>
+      <a href="{{ url_for('flags_page') }}"{% if request.endpoint=='flags_page' %} aria-current="page"{% endif %}>Flagged{% if open_flags %} <span class="cnt">{{ open_flags }}</span>{% endif %}</a>
+      <a href="{{ url_for('audit_page') }}"{% if request.endpoint=='audit_page' and not request.args.get('case') %} aria-current="page"{% endif %}>Log</a>
     </nav>
     <div class="tools">
-      <nav class="aud" aria-label="Chọn bản xem">
+      <nav class="aud" aria-label="Choose view">
         {% if sme_id is defined and tab is defined %}
-        <a href="{{ url_for('case_page', sme_id=sme_id) }}"{% if tab in ('rm', 'profile', 'audit') %} aria-current="page"{% endif %}>Bản cho RM</a>
-        <a href="{{ url_for('customer_preview', sme_id=sme_id) }}"{% if tab=='customer' %} aria-current="page"{% endif %}>Bản cho khách hàng</a>
+        <a href="{{ url_for('case_page', sme_id=sme_id) }}"{% if tab in ('rm', 'profile', 'audit') %} aria-current="page"{% endif %}>RM view</a>
+        <a href="{{ url_for('customer_preview', sme_id=sme_id) }}"{% if tab=='customer' %} aria-current="page"{% endif %}>Customer view</a>
         {% else %}
-        <a href="{{ url_for('index') }}" aria-current="true">Bản cho RM</a>
-        <span class="off" title="Mở hồ sơ một khách để xem bản cho khách hàng">Bản cho khách hàng</span>
+        <a href="{{ url_for('index') }}" aria-current="true">RM view</a>
+        <span class="off" title="Open a customer’s case to see the customer view">Customer view</span>
         {% endif %}
       </nav>
-      {% if current_rm %}<span class="rmpill" title="Mã tự cấp cho trình duyệt này theo thứ tự truy cập (chế độ demo). Bản thật lấy tên từ SSO của ngân hàng."><span class="rmdot"></span>{{ rm_name(current_rm) }}</span>{% endif %}
-      <details class="find"><summary aria-label="Tìm khách"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
-      <form method="get" action="{{ url_for('index') }}#search" role="search"><input name="q" aria-label="Mã hồ sơ hoặc ngành" placeholder="Mã hồ sơ, ví dụ SME0123"><button class="primary">Tìm</button></form>
+      {% if current_rm %}<span class="rmpill" title="Code issued automatically to this browser in order of first visit (demo mode). The real system takes the name from the bank’s SSO."><span class="rmdot"></span>{{ rm_name(current_rm) }}</span>{% endif %}
+      <details class="find"><summary aria-label="Find customer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
+      <form method="get" action="{{ url_for('index') }}#search" role="search"><input name="q" aria-label="Case code or industry" placeholder="Case code, e.g. SME0123"><button class="primary">Search</button></form>
       </details>
     </div>
 </div></div></header>{% endblock %}
-<main>{% block crumb %}{% if tab is defined and sme_id is defined %}<nav class="crumb" aria-label="Vị trí"><a href="{{ url_for('index') }}">Danh mục khách</a><span aria-hidden="true">/</span>{% if tab in ('customer', 'profile', 'audit') %}<a href="{{ url_for('case_page', sme_id=sme_id) }}">{{ alias(sme_id) }}</a><span aria-hidden="true">/</span><span aria-current="page">{{ {'profile': 'Hồ sơ khách hàng', 'audit': 'Nhật ký'}.get(tab, 'Bản cho khách hàng') }}</span>{% else %}<span aria-current="page">{{ alias(sme_id) }}</span>{% endif %}</nav>{% endif %}{% endblock %}{% block body %}{% endblock %}</main>
-<footer class="foot">{% block foot %}Công cụ hỗ trợ RM, không phải quyết định cấp tín dụng. Dữ liệu giả lập HACK4BIZ.{% endblock %}</footer>
+<main>{% block crumb %}{% if tab is defined and sme_id is defined %}<nav class="crumb" aria-label="You are here"><a href="{{ url_for('index') }}">Portfolio</a><span aria-hidden="true">/</span>{% if tab in ('customer', 'profile', 'audit') %}<a href="{{ url_for('case_page', sme_id=sme_id) }}">{{ alias(sme_id) }}</a><span aria-hidden="true">/</span><span aria-current="page">{{ {'profile': 'Customer profile', 'audit': 'Log'}.get(tab, 'Customer view') }}</span>{% else %}<span aria-current="page">{{ alias(sme_id) }}</span>{% endif %}</nav>{% endif %}{% endblock %}{% block body %}{% endblock %}</main>
+<footer class="foot">{% block foot %}An RM support tool, not a credit decision. HACK4BIZ synthetic data.{% endblock %}</footer>
 {% block buddy %}{{ buddy() }}{% endblock %}
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

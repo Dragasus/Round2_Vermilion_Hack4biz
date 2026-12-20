@@ -60,7 +60,7 @@ def test_household_business_alternative_data(res):
     assert rec["decision"] == "can_xac_minh_kha_nang_tra_no" and not rec["lending"]
     assert rec["bank_would_consider"] and rec["actions"]
     household = next(o for o in r["options"]["products"] if o["code"] == "P-VPB-HKD")
-    assert not any("Báo cáo tài chính" in d for d in household["missing_docs"])  # households have no financial statements
+    assert not any("financial statements" in d.lower() for d in household["missing_docs"])  # households have no financial statements
 
 
 def test_loss_making_contract_is_not_financed(res):

@@ -18,17 +18,17 @@ def negotiation(repo, case, needed_by):
     overdue = mine[mine.trang_thai == "qua_han"]
     pros, cons = [], []
     if len(mine) >= 10:
-        pros.append(f"mua đều đặn, {len(mine)} hóa đơn trong sổ")
+        pros.append(f"regular buyer, {len(mine)} invoices on record")
     if share >= 0.3:
-        pros.append("là một trong các nhà cung cấp chính nên hai bên đều cần nhau")
+        pros.append("one of the main suppliers, so both sides need each other")
     if len(overdue):
-        cons.append(f"đang quá hạn {len(overdue)} hóa đơn với chính nhà cung cấp này")
+        cons.append(f"{len(overdue)} invoice(s) already overdue with this supplier")
     else:
-        pros.append("không có hóa đơn quá hạn với nhà cung cấp này")
+        pros.append("no overdue invoices with this supplier")
     ratio = float(bill.con_lai_vnd) / average if average else None
     if ratio and ratio >= 2:
-        cons.append("hóa đơn này lớn hơn nhiều lần mức bình thường, nhà cung cấp cũng chịu áp lực vốn")
-    level = "thấp" if len(overdue) else ("trung bình" if cons else "khá")
+        cons.append("this invoice is several times the usual size, so the supplier is under cash pressure too")
+    level = "low" if len(overdue) else ("medium" if cons else "fair")
     return {"bill_id": bill.bill_id, "supplier": bill.ten_nha_cung_cap, "amount": float(bill.con_lai_vnd), "due": bill.due,
             "bills": int(len(mine)), "purchases": total, "share": share, "average_bill": average, "ratio_to_average": ratio,
             "overdue_count": int(len(overdue)), "overdue_amount": float(overdue.con_lai_vnd.sum()), "pros": pros, "cons": cons, "level": level}

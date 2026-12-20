@@ -19,37 +19,37 @@ from .unlock import price_documents
 
 def _register_forecast(tb, pos, tm, stress=None):
     if stress and "buffer" in stress:
-        tb.add("buffer", "Mức an toàn (RM đặt trong kịch bản)", pos["buffer"], source="Giả định của RM khi thử kịch bản")
+        tb.add("buffer", "Safety buffer (set by the RM in the scenario)", pos["buffer"], source="RM assumption in the scenario")
     else:
-        tb.add("buffer", "Mức an toàn", pos["buffer"], formula="max(14/30 × chi phí vận hành tháng; 30.000.000), làm tròn nghìn", inputs=["opex_month"])
-    tb.add("opening_balance", "Số dư đầu kỳ B(0)", pos["opening_balance"], source="working_capital_cases.tien_kha_dung_vnd")
-    tb.add("min_balance", f"Số dư thấp nhất (tuần {pos['min_week']})", pos["min_balance"],
+        tb.add("buffer", "Safety buffer", pos["buffer"], formula="max(14/30 × monthly operating costs; 30,000,000), rounded to the thousand", inputs=["opex_month"])
+    tb.add("opening_balance", "Opening balance B(0)", pos["opening_balance"], source="working_capital_cases.tien_kha_dung_vnd")
+    tb.add("min_balance", f"Lowest balance (week {pos['min_week']})", pos["min_balance"],
            formula="min B(k), B(k) = B(k-1) + thu_ky_vong_vnd - chi_ky_vong_vnd", source="weekly_cashflow_forecast")
-    tb.add("min_week", "Tuần có số dư thấp nhất", pos["min_week"], unit="tuần")
+    tb.add("min_week", "Week of the lowest balance", pos["min_week"], unit="week")
     gap = money_gap(pos)
-    until = f"từ nay đến hết tuần {pos['min_week']}"
-    tb.add("inflow_to_min", f"Tiền thu về {until}", gap["in"], formula="Σ thu_ky_vong_vnd", source="weekly_cashflow_forecast")
-    tb.add("outflow_to_min", f"Tiền phải trả {until}", gap["out"], formula="Σ chi_ky_vong_vnd", source="weekly_cashflow_forecast")
-    tb.add("funds_to_min", f"Tiền đang có và tiền thu về {until}", gap["funds"], formula="số dư đầu kỳ + tiền thu về", inputs=["opening_balance", "inflow_to_min"])
-    tb.add("factual_deficit", "Thiếu hụt thực tế", pos["factual_deficit"], formula="max(0; -số dư thấp nhất)", inputs=["min_balance"])
-    tb.add("need", "Nhu cầu vốn (gồm mức an toàn)", pos["need"], formula="làm tròn lên triệu của max(0; mức an toàn - số dư thấp nhất)", inputs=["buffer", "min_balance"])
-    tb.add("need_13w", "Nhu cầu trong 13 tuần", pos["need_13w"], formula="như trên, chỉ xét tuần 1-13")
-    tb.add("buffer_part", "Phần đệm an toàn trong nhu cầu", max(0, pos["need"] - pos["factual_deficit"]) if pos["need"] else 0,
-           formula="nhu cầu - thiếu hụt thực tế", inputs=["need", "factual_deficit"])
+    until = f"from now to the end of week {pos['min_week']}"
+    tb.add("inflow_to_min", f"Receipts {until}", gap["in"], formula="Σ thu_ky_vong_vnd", source="weekly_cashflow_forecast")
+    tb.add("outflow_to_min", f"Payments {until}", gap["out"], formula="Σ chi_ky_vong_vnd", source="weekly_cashflow_forecast")
+    tb.add("funds_to_min", f"Cash on hand plus receipts {until}", gap["funds"], formula="opening balance + receipts", inputs=["opening_balance", "inflow_to_min"])
+    tb.add("factual_deficit", "Actual shortfall", pos["factual_deficit"], formula="max(0; -lowest balance)", inputs=["min_balance"])
+    tb.add("need", "Funding need (incl. safety buffer)", pos["need"], formula="max(0; safety buffer - lowest balance), rounded up to the million", inputs=["buffer", "min_balance"])
+    tb.add("need_13w", "Need within 13 weeks", pos["need_13w"], formula="as above, weeks 1-13 only")
+    tb.add("buffer_part", "Safety buffer part of the need", max(0, pos["need"] - pos["factual_deficit"]) if pos["need"] else 0,
+           formula="need - actual shortfall", inputs=["need", "factual_deficit"])
     if pos["first_negative_week"]:
         s, e = week_dates(pos["first_negative_week"])
-        tb.add("first_negative_week", f"Tuần bắt đầu âm tiền ({s:%d/%m}-{e:%d/%m/%Y})", pos["first_negative_week"], unit="tuần")
+        tb.add("first_negative_week", f"Week the balance turns negative ({s:%d/%m}-{e:%d/%m/%Y})", pos["first_negative_week"], unit="week")
     if pos["first_below_buffer_week"]:
-        tb.add("first_below_buffer_week", "Tuần đầu tiên dưới mức an toàn", pos["first_below_buffer_week"], unit="tuần")
+        tb.add("first_below_buffer_week", "First week below the safety buffer", pos["first_below_buffer_week"], unit="week")
     if pos["recovery_week"]:
         s, e = week_dates(pos["recovery_week"])
-        tb.add("recovery_week", f"Tuần số dư trở lại trên mức an toàn ({s:%d/%m}-{e:%d/%m/%Y})", pos["recovery_week"], unit="tuần")
-    tb.add("weeks_below_buffer", "Số tuần dưới mức an toàn", pos["weeks_below_buffer"], unit="số tuần")
-    tb.add("closing_balance", "Số dư cuối tuần 26", pos["closing_balance"])
+        tb.add("recovery_week", f"Week the balance is back above the safety buffer ({s:%d/%m}-{e:%d/%m/%Y})", pos["recovery_week"], unit="week")
+    tb.add("weeks_below_buffer", "Weeks below the safety buffer", pos["weeks_below_buffer"], unit="weeks")
+    tb.add("closing_balance", "Closing balance, week 26", pos["closing_balance"])
     if tm["needed_by"]:
-        tb.add("needed_by", "Ngày cần tiền", tm["needed_by"], unit="date", source=tm["needed_by_basis"])
-        tb.add("days_available", "Số ngày còn lại (gồm ngày tự xoay)", tm["days_available"], unit="ngày",
-               formula=f"ngày cần tiền - {tm['as_of']:%d/%m/%Y} + số ngày tự xoay", source="working_capital_cases.so_ngay_co_the_tu_xoay")
+        tb.add("needed_by", "Date the money is needed", tm["needed_by"], unit="date", source=tm["needed_by_basis"])
+        tb.add("days_available", "Days left (incl. days the customer can bridge)", tm["days_available"], unit="days",
+               formula=f"date needed - {tm['as_of']:%d/%m/%Y} + days the customer can bridge", source="working_capital_cases.so_ngay_co_the_tu_xoay")
 
 
 def _jsonable(x):
@@ -77,10 +77,10 @@ def parse_as_of(value):
 
 
 def _register_plan(tb, g):
-    tb.add("gap_cost", "Tổng chi phí kế hoạch lấp lỗ hổng", g["total_cost"], formula="Σ số tiền × (lãi × ngày / 365 + phí) của từng phần")
-    tb.add("gap_saving", "Tiết kiệm so với vay một sản phẩm", g["saving"], formula="chi phí phương án đề xuất - chi phí kế hoạch", inputs=["rec_cost", "gap_cost"])
-    tb.add("gap_financed", "Số tiền vay trong kế hoạch", g["financed"], formula="nhu cầu tính lại sau khi dời hạn trả nhà cung cấp")
-    tb.add("gap_min_after", "Số dư thấp nhất sau kế hoạch", g["min_after"], formula="min B(k) sau khi dời hạn trả, rút vốn và trả nợ")
+    tb.add("gap_cost", "Total cost of the gap plan", g["total_cost"], formula="Σ amount × (rate × days / 365 + fee) for each part")
+    tb.add("gap_saving", "Saving against a single loan", g["saving"], formula="cost of the proposed option - cost of the plan", inputs=["rec_cost", "gap_cost"])
+    tb.add("gap_financed", "Amount borrowed in the plan", g["financed"], formula="need recomputed after moving supplier due dates")
+    tb.add("gap_min_after", "Lowest balance after the plan", g["min_after"], formula="min B(k) after moving due dates, drawing and repaying")
 
 
 def run_case(sme_id, scenario=None, repo=None, extras=True):
@@ -118,7 +118,7 @@ def run_case(sme_id, scenario=None, repo=None, extras=True):
         rec["conditional"] = conditional_advice(unlocks)
         for i, u in enumerate(unlocks):
             if u["value"]:
-                tb.add(f"doc_value_{i}", "Giá trị giấy tờ: " + u["title"], u["value"], formula=f"chi phí {plan['code']} - chi phí {u['product']} khi chạy lại với giấy tờ này")
+                tb.add(f"doc_value_{i}", "Value of a document: " + u["title"], u["value"], formula=f"cost of {plan['code']} - cost of {u['product']} when rerun with this document")
     if extras and rec["lending"]:
         gap_plan = build_plan(repo, case, fc, base_pos, scenario, as_of, prefs, analysis,
                               {"code": plan["code"], "name": plan["name"], "cost": rec["combo"]["cost"] if rec["combo"] else plan["cost"],

@@ -11,8 +11,8 @@ def _bridge_note(o):
     if not o.get("submit_by") or not o.get("bridge_days"):
         return None
     if o["on_time_by"]:
-        return f"đã tính {o['bridge_days']} ngày khách tự xoay được; muốn có tiền đúng ngày chi thì nộp trước {fmt.d(o['on_time_by'])}"
-    return f"đã tính {o['bridge_days']} ngày khách tự xoay được; không còn kịp có tiền đúng ngày chi"
+        return f"includes {o['bridge_days']} days the customer can bridge alone; to have the money on the payment date, file by {fmt.d(o['on_time_by'])}"
+    return f"includes {o['bridge_days']} days the customer can bridge alone; too late to have the money on the payment date"
 
 
 def _f(facts, key):
@@ -24,14 +24,16 @@ def _f(facts, key):
         disp = fmt.vnd(v)
     elif u == "%":
         disp = fmt.pct(v, 2 if "rate" in key else 1)
-    elif u == "số tuần":
-        disp = f"{v} tuần"
+    elif u == "weeks":
+        disp = f"{v} weeks"
     elif u == "date":
         disp = fmt.d(v)
-    elif u == "lần":
-        disp = f"{v:.2f} lần".replace(".", ",")
-    elif u in ("ngày", "tuần", "tháng"):
-        disp = f"{v} {u}" if u != "tuần" else f"tuần {v}"
+    elif u == "x":
+        disp = f"{v:.2f}x"
+    elif u in ("days", "months"):
+        disp = f"{v} {u}"
+    elif u == "week":
+        disp = f"week {v}"
     else:
         disp = str(v)
     return {"value": v, "hien_thi": disp, "nhan": f["label"]}
@@ -39,17 +41,17 @@ def _f(facts, key):
 
 def _opt(o):
     if o.get("type") == "non_credit":
-        return {"ma": o["code"], "ten": o["name"], "so_tien_giam_nhu_cau": fmt.vnd(o["amount"]) if o.get("amount") else ("không giảm nhu cầu, chỉ thu tiền sớm hơn" if o.get("pull_forward") else "chưa xác định"),
+        return {"ma": o["code"], "ten": o["name"], "so_tien_giam_nhu_cau": fmt.vnd(o["amount"]) if o.get("amount") else ("does not reduce the need, only brings cash in earlier" if o.get("pull_forward") else "not determined"),
                 "chi_phi": "0", "muc_do_chac_chan": o["certainty"], "chi_tiet": o.get("detail")}
     return {"ma": o["code"], "ten": o["name"], "nha_cung_cap": o["provider"], "nhom": o["group_label"],
             "so_tien": fmt.vnd(o["amount"]), "ty_le_dap_ung": fmt.pct(o["coverage"], 0), "lai_suat_nam": fmt.pct(o["rate"], 2),
-            "so_ngay_dung_von": f"{o['days_of_use']} ngày", "chi_phi": fmt.vnd(o["cost"]), "giai_ngan": f"{o['disb_days']} ngày",
-            "kip_ngay_chi": "có" if o["on_time"] else "không", "diem": str(o.get("score")).replace(".", ","), "hang": o.get("rank"),
+            "so_ngay_dung_von": f"{o['days_of_use']} days", "chi_phi": fmt.vnd(o["cost"]), "giai_ngan": f"{o['disb_days']} days",
+            "kip_ngay_chi": "yes" if o["on_time"] else "no", "diem": str(o.get("score")), "hang": o.get("rank"),
             "nguon_tra_no": o.get("repayment_source"), "nguon_tra_no_de_hieu": o.get("repayment_plain"), "loai_nguon_tra_no": o.get("repayment_kind"),
             "han_nop_ho_so": fmt.d(o["submit_by"]) if o.get("submit_by") else None, "han_chuan_bi_giay_to": fmt.d(o["start_by"]) if o.get("start_by") else None,
             "nen_nop_truoc": fmt.d(o.get("on_time_by") or o["submit_by"]) if o.get("submit_by") else None,
             "ghi_chu_han_nop": _bridge_note(o),
-            "giay_to_con_thieu": o.get("missing_docs"), "khi_tien_ve_tre": [f"trễ {x['weeks']} tuần: chi phí {fmt.vnd(x['cost'])}" for x in o.get("stress") or []],
+            "giay_to_con_thieu": o.get("missing_docs"), "khi_tien_ve_tre": [f"{x['weeks']} week(s) late: cost {fmt.vnd(x['cost'])}" for x in o.get("stress") or []],
             "rui_ro": o.get("risk"), "la_vpbank": o["vpbank"]}
 
 
@@ -88,14 +90,14 @@ def build_context(result, case_meta=None):
     day = lambda w: f"{week_dates(w)[0]:%d/%m/%Y}" if w else None
     combo = rec.get("combo")
     assumptions = [
-        "Mức an toàn = 14 ngày chi phí vận hành, tối thiểu 30 triệu.",
-        "Lãi suất sản phẩm là minh họa (trừ khi ghi công khai), nội suy theo nhóm CIC.",
-        "Dự báo tuần đã gồm các hóa đơn đang mở; không cộng lại lần nữa.",
+        "Safety level = 14 days of operating costs, at least VND 30m.",
+        "Product rates are illustrative (unless marked public), interpolated by CIC group.",
+        "The weekly forecast already includes open invoices; do not add them again.",
     ]
     if plan.get("repayment_kind") in ("forecast", "extrapolated"):
-        assumptions.append("Nguồn trả nợ dựa trên dự báo, chưa gắn với hóa đơn cụ thể.")
+        assumptions.append("The repayment source is based on the forecast, not tied to specific invoices.")
     return {
-        "ho_so": result["case_alias"], "pham_vi": "chỉ sản phẩm VPBank" if result["scope"] == "chi_vpbank" else "toàn thị trường (tư vấn trung lập)",
+        "ho_so": result["case_alias"], "pham_vi": "VPBank products only" if result["scope"] == "chi_vpbank" else "whole market (neutral advice)",
         "loai_hinh": an["profile"]["loai_hinh"], "nganh": an["profile"]["nganh"], "thoi_gian_hoat_dong": an["profile"]["tuoi"],
         "quyet_dinh": rec["decision"], "quyet_dinh_mo_ta": rec["label"], "ly_do_quyet_dinh": rec["reasons"],
         "so_lieu": so_lieu, "tuan_chi_lon": big_weeks,

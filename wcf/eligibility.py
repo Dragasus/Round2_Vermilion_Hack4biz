@@ -4,7 +4,7 @@ Validated 684/684 against practice_set/practice_t1_eligibility.csv (tests/test_p
 HARD = {"bat_dong_san", "may_moc", "so_tiet_kiem"}
 INVENTORY = {"hang_ton"}
 AGRI = {"dat_nong_nghiep", "kho_nong_san"}
-HOUSEHOLD = "Hộ kinh doanh"
+from .i18n_data import HOUSEHOLD  # noqa: E402  (legal form of a household business, in English)
 
 
 def in_scope(case, p):
@@ -46,46 +46,46 @@ def violations(case, p):
     hkd = case.loai_hinh == HOUSEHOLD
     t = case.loai_tsbd
     if not in_scope(case, p):
-        yield 1, "Ngoài phạm vi tư vấn của hồ sơ"
+        yield 1, "Outside the advisory scope of this file"
     if p.doi_tuong == "doanh_nghiep" and hkd:
-        yield 1, "Sản phẩm chỉ dành cho doanh nghiệp"
+        yield 1, "Product is for companies only"
     if p.doi_tuong == "ho_kinh_doanh" and not hkd:
-        yield 1, "Sản phẩm chỉ dành cho hộ kinh doanh"
+        yield 1, "Product is for household businesses only"
     if case.no_qua_han == 1:
-        yield 2, "Đang có nợ quá hạn, kênh này không nhận hồ sơ mới"
+        yield 2, "Overdue debt: this channel takes no new applications"
     if case.nhom_no_cic > p.cic_toi_da:
-        yield 2, f"Nhóm nợ CIC {case.nhom_no_cic} vượt trần {p.cic_toi_da}"
+        yield 2, f"CIC debt group {case.nhom_no_cic} above the limit of {p.cic_toi_da}"
     if case.so_thang_hoat_dong < p.so_thang_hoat_dong_toi_thieu or case.so_nam_hoat_dong < p.so_nam_hoat_dong_toi_thieu:
-        yield 3, "Chưa đủ thời gian hoạt động"
+        yield 3, "Not long enough in business"
     if case.doanh_thu_12_thang_vnd < p.doanh_thu_toi_thieu_vnd:
-        yield 4, "Doanh thu 12 tháng dưới mức tối thiểu"
+        yield 4, "12-month revenue below the minimum"
     if p.nganh_ap_dung != "all" and case.ma_nganh not in str(p.nganh_ap_dung).split("|"):
-        yield 5, "Sản phẩm không áp dụng cho ngành này"
+        yield 5, "Product does not cover this industry"
     if p.ma_san_pham == "P-VPB-OD-HDDT" and case.co_hoa_don_dien_tu == 0:
-        yield 6, "Chưa dùng hóa đơn điện tử"
+        yield 6, "Not using e-invoices"
     if p.ma_san_pham == "P-VPB-LIMIT" and case.ngan_hang_chinh != "VPBank":
-        yield 6, "Hạn mức hiện hữu không thuộc VPBank"
+        yield 6, "Existing line is not with VPBank"
     if p.yeu_cau_chuong_trinh_scf == 1 and case.co_chuong_trinh_chuoi == 0:
-        yield 7, "Người mua chưa mở chương trình tài trợ chuỗi"
+        yield 7, "Buyer has no supply chain finance programme"
     if p.yeu_cau_tsbd == "cung" and t not in HARD:
-        yield 8, "Thiếu tài sản bảo đảm cứng"
+        yield 8, "No hard collateral"
     if p.yeu_cau_tsbd == "hang_ton" and t not in HARD | INVENTORY:
-        yield 8, "Không có hàng tồn hoặc tài sản mà sản phẩm nhận"
+        yield 8, "No inventory or assets this product accepts"
     if p.yeu_cau_tsbd == "dat_nong_nghiep" and t not in AGRI:
-        yield 8, "Không có tài sản nông nghiệp"
+        yield 8, "No agricultural assets"
     if not source_available(case, p):
         if p.nguon_tai_san in ("tin_chap", "tin_chap_co_dieu_kien"):
-            yield 9, "Doanh thu sàn đang bị giữ nên dùng kênh ứng doanh thu sàn, không dùng tín chấp chung"
+            yield 9, "Marketplace sales are held, so use a marketplace advance, not general unsecured credit"
         else:
-            yield 9, "Không có nguồn tài trợ phù hợp với sản phẩm"
+            yield 9, "No funding source that fits this product"
     if p.ma_san_pham == "P-VPB-REV":
         secured = t in HARD | INVENTORY
         strong = case.nhom_no_cic == 1 and case.doanh_thu_12_thang_vnd >= 20e9
         if not (secured or strong):
-            yield 10, "Vay tuần hoàn cần TSBĐ/hàng tồn, hoặc CIC nhóm 1 và doanh thu 12 tháng từ 20 tỷ"
+            yield 10, "A revolving loan needs collateral or inventory, or CIC group 1 and 12-month revenue from VND 20bn"
 
 
 def check(case, p):
     """Return (eligible, condition_no, reason_vi) for the first failed condition; 0 when eligible."""
-    cond, reason = next(violations(case, p), (0, "Đạt điều kiện hồ sơ"))
+    cond, reason = next(violations(case, p), (0, "Meets the file conditions"))
     return cond == 0, cond, reason

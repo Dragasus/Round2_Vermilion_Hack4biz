@@ -8,7 +8,7 @@ Flow (meeting 2 with the bank: detect -> mask -> map back):
      - by known names: the same names when they show up inside free text (an RM note, a question, the customer's words),
        also written without Vietnamese accents or in another case.
   2. Replace each value with a token: DN-SME1091 for the company (the code the whole app already uses),
-     [KH_01] for a buyer, [NCC_01] for a supplier, [MST_01], [STK_01], [SĐT_01], [EMAIL_01], [CCCD_01].
+     [KH_01] for a buyer, [NCC_01] for a supplier, [MST_01], [STK_01], [PHONE_01], [EMAIL_01], [CCCD_01].
      The same value always gets the same token within one customer.
   3. The language model, the logs and the CSV exports only ever see tokens.
   4. Map back only for a signed-in RM, after the answer has passed the guard, and only the customer's own values
@@ -41,7 +41,7 @@ CCCD = re.compile(r"(?<![\d.,])0\d{2}(?:[\s.-]?\d{3}){3}(?!\d|[.,]\d)")  # citiz
 TAX = re.compile(r"\bSYN\d{3,}\b|(?<![\d.,])\d{10}-\d{3}(?!\d|[.,]\d)")  # sandbox tax codes, and branch tax codes
 ACCOUNT = re.compile(r"(?<![\d.,])880\d{6}(?!\d|[.,]\d)")      # sandbox account numbers
 ACCOUNT_ANY = re.compile(r"(?<![\d.,+])(?:0\d{8,15}|\d{11,16})(?!\d|[.,]\d)")  # typed text: other bank accounts (9-16 digits from 0, or 11+); an amount typed without dots up to 99 billion is kept
-TOKEN = re.compile(r"\[(?:KH|NCC|MST|STK|SĐT|EMAIL|CCCD)_\d{2,}\]|\bDN-SME\d{4}\b")
+TOKEN = re.compile(r"\[(?:KH|NCC|MST|STK|PHONE|SĐT|EMAIL|CCCD)_\d{2,}\]|\bDN-SME\d{4}\b")
 
 _lock = threading.Lock()
 _memory = {}  # used when the cryptography package is missing
@@ -176,7 +176,7 @@ class Masker:
                 s, ps = s2, _plain(s2)
                 self.found.add(token)
         if patterns:
-            for kind, rx in (("EMAIL", EMAIL), ("CCCD", CCCD), ("STK", ACCOUNT), ("MST", TAX), ("SĐT", PHONE), ("STK", ACCOUNT_ANY)):
+            for kind, rx in (("EMAIL", EMAIL), ("CCCD", CCCD), ("STK", ACCOUNT), ("MST", TAX), ("PHONE", PHONE), ("STK", ACCOUNT_ANY)):
                 def sub(m, kind=kind):
                     t = self._token_for(kind, m.group(0))
                     self.found.add(t)

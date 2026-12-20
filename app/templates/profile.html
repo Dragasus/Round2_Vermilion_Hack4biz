@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{# Tab "Hồ sơ & dữ liệu": what is missing or conflicting first, then the key figures, who the customer is, the business,
+{# Tab "Profile & data": what is missing or conflicting first, then the key figures, who the customer is, the business,
    credit and counterparties, then documents and sources. Every figure is the engine's own; hover one to see its source. #}
 {% block bodyclass %} class="wb cw-page"{% endblock %}
-{% block title %}Hồ sơ khách hàng, {{ r.case_alias }}{% endblock %}
+{% block title %}Customer profile, {{ r.case_alias }}{% endblock %}
 {% block body %}
 {% set an = r.analysis %}{% set pr = an.profile %}{% set fin = an.financing %}{% set pos = r.forecast %}{% set cx = an.cross_check %}{% set stage = p.stage %}
 {% include "_casehead.html" %}
 {% set hl = {} %}{% for h in v.health %}{% set _ = hl.update({h.label: h}) %}{% endfor %}
-{% set u = hl.get('Hạn mức ngân hàng đã dùng') %}{% set cov = hl.get('Lợi nhuận so với lãi vay') %}{% set gm = hl.get('Lãi gộp so với chi phí vận hành') %}{% set conc = hl.get('Khách nợ nhiều nhất chiếm') %}
+{% set u = hl.get('Bank credit lines used') %}{% set cov = hl.get('Profit vs interest') %}{% set gm = hl.get('Gross margin vs operating costs') %}{% set conc = hl.get('Largest buyer’s share') %}
 {% set file = v.milestones|selectattr('kind','equalto','file')|first %}{% set stg = p.stage %}{% set q = v.insight.quality %}
 {% set exc = q.checks|rejectattr('status','equalto','ok')|list %}{% set okc = q.checks|selectattr('status','equalto','ok')|list %}
 {% set cic_bad = fin.cic >= 3 %}{% set cic_warn = fin.cic == 2 or fin.qua_han %}
@@ -15,161 +15,161 @@
 
 
 <div class="cw">
-  <nav class="subnav" aria-label="Trong trang hồ sơ">
-    <a href="#quality">Cần xác minh</a><a href="#kpi">Chỉ số chính</a><a href="#identity">Định danh</a><a href="#business">Kinh doanh</a>
-    <a href="#credit">Tín dụng</a><a href="#parties">Các bên liên quan</a><a href="#docs">Giấy tờ và nguồn</a>
+  <nav class="subnav" aria-label="On this page">
+    <a href="#quality">To verify</a><a href="#kpi">Key figures</a><a href="#identity">Identity</a><a href="#business">Business</a>
+    <a href="#credit">Credit</a><a href="#parties">Counterparties</a><a href="#docs">Documents and sources</a>
   </nav>
 
   <section class="pn" id="quality" aria-labelledby="h-q">
-    <header><h2 id="h-q">Cần xác minh trước</h2><span class="meta">Kiểm tra dữ liệu chạy trước khi phân tích: {{ okc|length }}/{{ q.checks|length }} đạt</span></header>
-    {% if exc %}<ul class="qlist">{% for c in exc %}<li class="q-{{ c.status }}"><span class="st {{ 'st-bad' if c.status=='bad' else 'st-warn' }}">{{ 'Mâu thuẫn' if c.status=='bad' else 'Cần xác minh' }}</span>
-      <div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Nguồn: {{ c.src }}{% if c.codes %} · Mã kiểm tra {{ c.codes|join(', ') }}{% endif %}</small>
+    <header><h2 id="h-q">Verify first</h2><span class="meta">Data checks run before analysis: {{ okc|length }}/{{ q.checks|length }} passed</span></header>
+    {% if exc %}<ul class="qlist">{% for c in exc %}<li class="q-{{ c.status }}"><span class="st {{ 'st-bad' if c.status=='bad' else 'st-warn' }}">{{ 'Contradiction' if c.status=='bad' else 'To verify' }}</span>
+      <div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Source: {{ c.src }}{% if c.codes %} · Check code {{ c.codes|join(', ') }}{% endif %}</small>
       {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="quiet">{{ c.fix.label }}</button></form>{% endif %}</div></li>{% endfor %}</ul>
-    {% else %}<p class="muted">Dữ liệu khớp giữa các nguồn, không có điểm nào cần xác minh.</p>{% endif %}
-    {% if okc %}<details class="more"><summary>Xem {{ okc|length }} kiểm tra đã đạt</summary><ul class="qlist">{% for c in okc %}<li class="q-ok"><span class="st st-ok">Đạt</span><div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Nguồn: {{ c.src }}</small></div></li>{% endfor %}</ul></details>{% endif %}
-    {% if v.asks %}<h3>Hỏi khách <span class="cnt2">{{ v.asks|length }}</span></h3>
-    <ol class="asks">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='cao' else 'mid' }}">{{ a.text }}</li>{% endfor %}</ol>{% endif %}
+    {% else %}<p class="muted">The data agrees across sources; nothing to verify.</p>{% endif %}
+    {% if okc %}<details class="more"><summary>See {{ okc|length }} checks passed</summary><ul class="qlist">{% for c in okc %}<li class="q-ok"><span class="st st-ok">Passed</span><div><b>{{ c.title }}</b><p>{{ c.text|soft }}</p><small>Source: {{ c.src }}</small></div></li>{% endfor %}</ul></details>{% endif %}
+    {% if v.asks %}<h3>Ask customer <span class="cnt2">{{ v.asks|length }}</span></h3>
+    <ol class="asks">{% for a in v.asks %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}">{{ a.text }}</li>{% endfor %}</ol>{% endif %}
   </section>
 
   <section class="pn" id="kpi" aria-labelledby="h-kpi">
-    <header><h2 id="h-kpi">Chỉ số chính</h2><span class="meta">Rê chuột lên số để xem nguồn</span></header>
+    <header><h2 id="h-kpi">Key figures</h2><span class="meta">Hover over a figure to see its source</span></header>
     <dl class="kgrid">
-      <div><dt>Doanh thu 12 tháng</dt><dd>{{ fig(facts,'revenue_12m') }}</dd><small>Theo báo cáo tháng {{ fig(facts,'revenue_mf_12m') }}</small></div>
-      <div><dt>Biên gộp, chi phí vận hành</dt><dd>{{ fig(facts,'gross_margin') }} <span class="sep">/</span> {{ fig(facts,'opex_ratio') }}</dd>{% if gm %}<small class="st {{ 'st-ok' if gm.ok else 'st-bad' }}">{{ gm.word }}</small>{% endif %}</div>
-      <div><dt>EBITDA so với lãi vay</dt><dd>{% if facts.ebitda_12m.value < 0 %}<span title="EBITDA 12 tháng âm nên tỷ lệ không có ý nghĩa">EBITDA âm</span>{% else %}{{ fig(facts,'interest_cover') }}{% endif %}</dd>{% if cov %}<small class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</small>{% endif %}</div>
-      <div><dt>Dư nợ, tổng hạn mức</dt><dd>{{ fig(facts,'debt_outstanding') }} <span class="sep">/</span> {{ fig(facts,'limit_total') }}</dd>{% if u %}<small class="st {{ 'st-ok' if u.ok else 'st-bad' }}">Đã dùng {{ u.text }}{{ '' if u.ok else ', ngưỡng 90%' }}</small>{% endif %}</div>
-      <div><dt>Nhóm nợ CIC</dt><dd>{{ fig(facts,'cic_group') }}</dd><small class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Có nợ quá hạn' if fin.qua_han else 'Không có nợ quá hạn' }}</small></div>
-      <div><dt>Dự báo 26 tuần</dt>{% if pos.factual_deficit %}<dd>Thiếu {{ fig(facts,'factual_deficit') }}</dd><small class="st st-bad">Từ {{ pos.weeks[pos.first_negative_week - 1].start|d }}</small>
-        {% elif pos.need %}<dd>Dưới mức an toàn</dd><small class="st st-warn">Cần {{ fig(facts,'need') }}</small>{% else %}<dd>Đủ tiền</dd><small class="st st-ok">Không tuần nào thiếu</small>{% endif %}</div>
+      <div><dt>12-month revenue</dt><dd>{{ fig(facts,'revenue_12m') }}</dd><small>From monthly reports {{ fig(facts,'revenue_mf_12m') }}</small></div>
+      <div><dt>Gross margin, operating costs</dt><dd>{{ fig(facts,'gross_margin') }} <span class="sep">/</span> {{ fig(facts,'opex_ratio') }}</dd>{% if gm %}<small class="st {{ 'st-ok' if gm.ok else 'st-bad' }}">{{ gm.word }}</small>{% endif %}</div>
+      <div><dt>EBITDA vs interest</dt><dd>{% if facts.ebitda_12m.value < 0 %}<span title="12-month EBITDA is negative, so the ratio is not meaningful">Negative EBITDA</span>{% else %}{{ fig(facts,'interest_cover') }}{% endif %}</dd>{% if cov %}<small class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</small>{% endif %}</div>
+      <div><dt>Debt, total credit lines</dt><dd>{{ fig(facts,'debt_outstanding') }} <span class="sep">/</span> {{ fig(facts,'limit_total') }}</dd>{% if u %}<small class="st {{ 'st-ok' if u.ok else 'st-bad' }}">Used {{ u.text }}{{ '' if u.ok else ', threshold 90%' }}</small>{% endif %}</div>
+      <div><dt>CIC debt group</dt><dd>{{ fig(facts,'cic_group') }}</dd><small class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Has overdue debt' if fin.qua_han else 'No overdue debt' }}</small></div>
+      <div><dt>26-week forecast</dt>{% if pos.factual_deficit %}<dd>Short {{ fig(facts,'factual_deficit') }}</dd><small class="st st-bad">From {{ pos.weeks[pos.first_negative_week - 1].start|d }}</small>
+        {% elif pos.need %}<dd>Below safety level</dd><small class="st st-warn">Needs {{ fig(facts,'need') }}</small>{% else %}<dd>Enough cash</dd><small class="st st-ok">No week short</small>{% endif %}</div>
     </dl>
   </section>
 
   <section class="pn" id="identity" aria-labelledby="h-id">
-    <header><h2 id="h-id">Định danh và pháp lý</h2><span class="meta">Nguồn: hồ sơ doanh nghiệp, ngày đánh giá {{ case.ngay_danh_gia|d }}</span></header>
+    <header><h2 id="h-id">Identity and legal</h2><span class="meta">Source: company profile, evaluated on {{ case.ngay_danh_gia|d }}</span></header>
     <dl class="kv">
-      <div><dt>Tên doanh nghiệp</dt><dd><span class="na">Ẩn, dùng mã {{ r.case_alias }}</span></dd></div>
-      <div><dt>Mã số thuế (giả lập)</dt><dd class="num">{{ mask_tax(case.ma_so_thue_gia_lap) }}</dd></div>
-      <div><dt>Loại hình</dt><dd>{{ pr.loai_hinh }}{{ ', hộ kinh doanh' if pr.household and 'hộ' not in pr.loai_hinh|lower }}</dd></div>
-      <div><dt>Ngành</dt><dd>{{ pr.nganh }}{% if an.focus_segment %} <span class="tag">Ngành trọng tâm</span>{% endif %}</dd></div>
-      <div><dt>Tỉnh, thành</dt><dd>{{ pr.tinh_thanh }}</dd></div>
-      <div><dt>Năm thành lập</dt><dd><span class="num">{{ case.nam_thanh_lap }}</span>, hoạt động {{ pr.tuoi }}</dd></div>
-      <div><dt>Nhân sự</dt><dd><span class="num">{{ pr.nhan_su }}</span> người</dd></div>
-      <div><dt>Hóa đơn điện tử</dt><dd>{{ 'Có' if pr.e_invoice else 'Không' }}</dd></div>
-      <div><dt>Ngân hàng chính</dt><dd>{{ pr.ngan_hang_chinh }}</dd></div>
-      <div><dt>Phạm vi tư vấn</dt><dd>{{ 'Chỉ sản phẩm VPBank' if r.scope=='chi_vpbank' else 'Sản phẩm mọi ngân hàng' }}</dd></div>
+      <div><dt>Company name</dt><dd><span class="na">Hidden, code used {{ r.case_alias }}</span></dd></div>
+      <div><dt>Tax code (synthetic)</dt><dd class="num">{{ mask_tax(case.ma_so_thue_gia_lap) }}</dd></div>
+      <div><dt>Legal form</dt><dd>{{ pr.loai_hinh }}{{ ', household business' if pr.household and 'household' not in pr.loai_hinh|lower }}</dd></div>
+      <div><dt>Industry</dt><dd>{{ pr.nganh }}{% if an.focus_segment %} <span class="tag">Focus industry</span>{% endif %}</dd></div>
+      <div><dt>Province</dt><dd>{{ pr.tinh_thanh }}</dd></div>
+      <div><dt>Founded</dt><dd><span class="num">{{ case.nam_thanh_lap }}</span>, operating for {{ pr.tuoi }}</dd></div>
+      <div><dt>Staff</dt><dd><span class="num">{{ pr.nhan_su }}</span> people</dd></div>
+      <div><dt>E-invoicing</dt><dd>{{ 'Yes' if pr.e_invoice else 'No' }}</dd></div>
+      <div><dt>Main bank</dt><dd>{{ pr.ngan_hang_chinh }}</dd></div>
+      <div><dt>Advice scope</dt><dd>{{ 'VPBank products only' if r.scope=='chi_vpbank' else 'Products from all banks' }}</dd></div>
     </dl>
   </section>
 
   <section class="pn" id="business" aria-labelledby="h-biz">
-    <header><h2 id="h-biz">Hoạt động kinh doanh và tài chính</h2><span class="meta">Số tiền: triệu đồng. Rê chuột lên số để xem nguồn</span></header>
+    <header><h2 id="h-biz">Business and financials</h2><span class="meta">Amounts: VND m. Hover over a figure to see its source</span></header>
     <table class="dt">
-      <thead><tr><th>Chỉ tiêu</th><th class="n">Giá trị</th><th>Nguồn</th></tr></thead>
+      <thead><tr><th>Item</th><th class="n">Value</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Doanh thu 12 tháng, theo hồ sơ</td><td class="n">{{ fig(facts,'revenue_12m',tr=true) }}</td><td class="src2">Hồ sơ vay</td></tr>
-        <tr><td>Doanh thu 12 tháng, theo báo cáo tháng</td><td class="n">{{ fig(facts,'revenue_mf_12m',tr=true) }}</td><td class="src2">Báo cáo tháng</td></tr>
-        <tr><td>Biên lợi nhuận gộp</td><td class="n">{{ fig(facts,'gross_margin') }}</td><td class="src2">Hồ sơ vay</td></tr>
-        <tr><td>Chi phí vận hành trên doanh thu</td><td class="n">{{ fig(facts,'opex_ratio') }}</td><td class="src2">Hồ sơ vay</td></tr>
-        <tr><td>EBITDA 12 tháng</td><td class="n{{ ' neg' if facts.ebitda_12m.value < 0 }}">{{ fig(facts,'ebitda_12m',tr=true) }}</td><td class="src2">Báo cáo tháng</td></tr>
-        <tr><td>Số tháng EBITDA âm</td><td class="n{{ ' neg' if facts.loss_months.value }}">{{ facts.loss_months.value }}/{{ p.months|length }}</td><td class="src2">Báo cáo tháng</td></tr>
-        <tr><td>Tiền khách trả vào tài khoản 12 tháng</td><td class="n">{{ fig(facts,'tx_customer_receipts_12m',tr=true) }}</td><td class="src2">Sao kê</td></tr>
-        <tr><td>Tiền chi kinh doanh 12 tháng</td><td class="n">{{ fig(facts,'tx_outflow_12m',tr=true) }}</td><td class="src2">Sao kê</td></tr>
-        <tr><td>Số ngày thu tiền khách hàng</td><td class="n">{{ cx.dso|round|int }} ngày</td><td class="src2">Sổ phải thu</td></tr>
-        <tr><td>Số ngày trả nhà cung cấp</td><td class="n">{{ cx.dpo|round|int }} ngày</td><td class="src2">Sổ phải trả</td></tr>
-        <tr><td>Số ngày tồn kho</td><td class="n">{{ cx.dio }} ngày</td><td class="src2">{% if cx.assumption %}<span class="tag t-est" title="{{ cx.assumption }}">Giả định</span>{% else %}Hồ sơ{% endif %}</td></tr>
-        <tr><td>Chu kỳ chuyển đổi tiền</td><td class="n">{{ fig(facts,'ccc_days') }}</td><td class="src2"><span class="tag t-est">Ước tính</span></td></tr>
+        <tr><td>12-month revenue, per application</td><td class="n">{{ fig(facts,'revenue_12m',tr=true) }}</td><td class="src2">Loan application</td></tr>
+        <tr><td>12-month revenue, per monthly reports</td><td class="n">{{ fig(facts,'revenue_mf_12m',tr=true) }}</td><td class="src2">Monthly reports</td></tr>
+        <tr><td>Gross margin</td><td class="n">{{ fig(facts,'gross_margin') }}</td><td class="src2">Loan application</td></tr>
+        <tr><td>Operating costs to revenue</td><td class="n">{{ fig(facts,'opex_ratio') }}</td><td class="src2">Loan application</td></tr>
+        <tr><td>12-month EBITDA</td><td class="n{{ ' neg' if facts.ebitda_12m.value < 0 }}">{{ fig(facts,'ebitda_12m',tr=true) }}</td><td class="src2">Monthly reports</td></tr>
+        <tr><td>Months with negative EBITDA</td><td class="n{{ ' neg' if facts.loss_months.value }}">{{ facts.loss_months.value }}/{{ p.months|length }}</td><td class="src2">Monthly reports</td></tr>
+        <tr><td>Customer payments into the account, 12 months</td><td class="n">{{ fig(facts,'tx_customer_receipts_12m',tr=true) }}</td><td class="src2">Statements</td></tr>
+        <tr><td>Business spending, 12 months</td><td class="n">{{ fig(facts,'tx_outflow_12m',tr=true) }}</td><td class="src2">Statements</td></tr>
+        <tr><td>Days sales outstanding</td><td class="n">{{ cx.dso|round|int }} days</td><td class="src2">Receivables ledger</td></tr>
+        <tr><td>Days payables outstanding</td><td class="n">{{ cx.dpo|round|int }} days</td><td class="src2">Payables ledger</td></tr>
+        <tr><td>Days inventory</td><td class="n">{{ cx.dio }} days</td><td class="src2">{% if cx.assumption %}<span class="tag t-est" title="{{ cx.assumption }}">Assumption</span>{% else %}Case{% endif %}</td></tr>
+        <tr><td>Cash conversion cycle</td><td class="n">{{ fig(facts,'ccc_days') }}</td><td class="src2"><span class="tag t-est">Estimate</span></td></tr>
       </tbody>
     </table>
-    {% if p.months %}<details class="more"><summary>Kết quả kinh doanh từng tháng ({{ p.months|length }} tháng)</summary>
+    {% if p.months %}<details class="more"><summary>Monthly results ({{ p.months|length }} months)</summary>
     <div class="scroll"><table class="dt">
-      <thead><tr><th>Tháng</th><th class="n">Doanh thu</th><th class="n">Giá vốn</th><th class="n">Chi phí vận hành</th><th class="n">EBITDA</th><th class="n">Biên gộp</th></tr></thead>
+      <thead><tr><th>Month</th><th class="n">Revenue</th><th class="n">Cost of goods</th><th class="n">Operating costs</th><th class="n">EBITDA</th><th class="n">Gross margin</th></tr></thead>
       <tbody>{% for m in p.months|reverse %}<tr><td class="num">{{ m.thang[5:] }}/{{ m.thang[:4] }}</td><td class="n">{{ m.doanh_thu|tr }}</td><td class="n">{{ m.gia_von|tr }}</td><td class="n">{{ m.chi_phi_vh|tr }}</td>
         <td class="n{{ ' neg' if m.ebitda < 0 }}">{{ m.ebitda|tr }}</td><td class="n">{{ m.margin|pct if m.margin is not none else '—' }}</td></tr>{% endfor %}</tbody>
-      <tfoot><tr><td>Cộng 12 tháng</td><td class="n">{{ p.months|sum(attribute='doanh_thu')|tr }}</td><td class="n">{{ p.months|sum(attribute='gia_von')|tr }}</td><td class="n">{{ p.months|sum(attribute='chi_phi_vh')|tr }}</td><td class="n">{{ p.months|sum(attribute='ebitda')|tr }}</td><td></td></tr></tfoot>
+      <tfoot><tr><td>12-month total</td><td class="n">{{ p.months|sum(attribute='doanh_thu')|tr }}</td><td class="n">{{ p.months|sum(attribute='gia_von')|tr }}</td><td class="n">{{ p.months|sum(attribute='chi_phi_vh')|tr }}</td><td class="n">{{ p.months|sum(attribute='ebitda')|tr }}</td><td></td></tr></tfoot>
     </table></div></details>{% endif %}
   </section>
 
   <section class="pn" id="credit" aria-labelledby="h-cr">
-    <header><h2 id="h-cr">Quan hệ tín dụng và nghĩa vụ nợ</h2><span class="meta">Nguồn: hồ sơ vay, CIC mô phỏng, sao kê. Số tiền: triệu đồng</span></header>
+    <header><h2 id="h-cr">Credit relationships and debt obligations</h2><span class="meta">Source: loan application, simulated CIC, statements. Amounts: VND m</span></header>
     <div class="cols">
       <table class="dt">
-        <thead><tr><th>Chỉ tiêu</th><th class="n">Giá trị</th><th>Đánh giá</th></tr></thead>
+        <thead><tr><th>Item</th><th class="n">Value</th><th>Assessment</th></tr></thead>
         <tbody>
-          <tr><td>Dư nợ hiện hữu</td><td class="n">{{ fig(facts,'debt_outstanding',tr=true) }}</td><td></td></tr>
-          <tr><td>Tổng hạn mức</td><td class="n">{{ fig(facts,'limit_total',tr=true) }}</td><td></td></tr>
-          <tr><td>Hạn mức chưa dùng</td><td class="n">{{ fig(facts,'limit_unused',tr=true) }}</td><td></td></tr>
-          <tr><td>Tỷ lệ sử dụng hạn mức</td><td class="n">{{ fig(facts,'limit_utilization') }}</td><td>{% if u %}<span class="st {{ 'st-ok' if u.ok else 'st-bad' }}">{{ u.word }}</span>{% endif %}</td></tr>
-          <tr><td>Lãi suất hạn mức hiện hữu</td><td class="n">{{ fig(facts,'limit_rate') }}</td><td></td></tr>
-          <tr><td>Lãi vay đã trả 12 tháng</td><td class="n">{{ fig(facts,'interest_12m',tr=true) }}</td><td></td></tr>
-          <tr><td>EBITDA so với lãi vay</td><td class="n">{{ fig(facts,'interest_cover') }}</td><td>{% if cov %}<span class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</span>{% endif %}</td></tr>
-          <tr><td>Dư nợ trên doanh thu 12 tháng</td><td class="n">{{ fig(facts,'debt_to_revenue') }}</td><td></td></tr>
+          <tr><td>Existing debt</td><td class="n">{{ fig(facts,'debt_outstanding',tr=true) }}</td><td></td></tr>
+          <tr><td>Total credit lines</td><td class="n">{{ fig(facts,'limit_total',tr=true) }}</td><td></td></tr>
+          <tr><td>Unused credit lines</td><td class="n">{{ fig(facts,'limit_unused',tr=true) }}</td><td></td></tr>
+          <tr><td>Credit line utilisation</td><td class="n">{{ fig(facts,'limit_utilization') }}</td><td>{% if u %}<span class="st {{ 'st-ok' if u.ok else 'st-bad' }}">{{ u.word }}</span>{% endif %}</td></tr>
+          <tr><td>Rate on existing lines</td><td class="n">{{ fig(facts,'limit_rate') }}</td><td></td></tr>
+          <tr><td>Interest paid, 12 months</td><td class="n">{{ fig(facts,'interest_12m',tr=true) }}</td><td></td></tr>
+          <tr><td>EBITDA vs interest</td><td class="n">{{ fig(facts,'interest_cover') }}</td><td>{% if cov %}<span class="st {{ 'st-ok' if cov.ok else 'st-bad' }}">{{ cov.word }}</span>{% endif %}</td></tr>
+          <tr><td>Debt to 12-month revenue</td><td class="n">{{ fig(facts,'debt_to_revenue') }}</td><td></td></tr>
           {% set ds = r.analysis.debt_service %}{% if ds %}
-          <tr><td>Gốc đến hạn trong 26 tuần nếu không được giải ngân lại <small class="muted">(giả định trả đều {{ ds.term_months }} tháng)</small></td><td class="n">{{ fig(facts,'debt_principal_26w',tr=true) }}</td><td><span class="st st-warn">Cần lịch trả gốc</span></td></tr>
-          <tr><td>Số dư thấp nhất khi phải trả gốc{% if ds.after_loan %} <small class="muted">(sau khoản vay đề xuất)</small>{% endif %}</td><td class="n{{ ' neg' if ds.min_after < 0 }}">{{ fig(facts,'debt_stress_min',tr=true) }}</td><td>{% if ds.first_negative_week %}<span class="st st-bad">Âm từ tuần {{ ds.first_negative_week }}</span>{% else %}<span class="st st-ok">Không âm</span>{% endif %}</td></tr>
-          {% if ds.dscr is not none %}<tr><td>EBITDA so với lãi + gốc 12 tháng (giả định)</td><td class="n">{{ fig(facts,'dscr_assumed') }}</td><td><span class="st {{ 'st-ok' if ds.dscr >= 1.2 else 'st-bad' }}">{{ 'Đủ' if ds.dscr >= 1.2 else 'Không đủ nếu phải trả gốc' }}</span></td></tr>{% endif %}
+          <tr><td>Principal due within 26 weeks if not rolled over <small class="muted">(assumed repaid evenly over {{ ds.term_months }} months)</small></td><td class="n">{{ fig(facts,'debt_principal_26w',tr=true) }}</td><td><span class="st st-warn">Repayment schedule needed</span></td></tr>
+          <tr><td>Lowest balance if principal must be repaid{% if ds.after_loan %} <small class="muted">(after the proposed loan)</small>{% endif %}</td><td class="n{{ ' neg' if ds.min_after < 0 }}">{{ fig(facts,'debt_stress_min',tr=true) }}</td><td>{% if ds.first_negative_week %}<span class="st st-bad">Negative from week {{ ds.first_negative_week }}</span>{% else %}<span class="st st-ok">Never negative</span>{% endif %}</td></tr>
+          {% if ds.dscr is not none %}<tr><td>EBITDA vs interest + principal, 12 months (assumed)</td><td class="n">{{ fig(facts,'dscr_assumed') }}</td><td><span class="st {{ 'st-ok' if ds.dscr >= 1.2 else 'st-bad' }}">{{ 'Complete' if ds.dscr >= 1.2 else 'Not enough if principal must be repaid' }}</span></td></tr>{% endif %}
           {% endif %}
         </tbody>
       </table>
       <table class="dt">
-        <thead><tr><th>Lịch sử và bảo đảm</th><th class="n">Giá trị</th><th>Đánh giá</th></tr></thead>
+        <thead><tr><th>History and collateral</th><th class="n">Value</th><th>Assessment</th></tr></thead>
         <tbody>
-          <tr><td>Nhóm nợ CIC</td><td class="n">{{ fig(facts,'cic_group') }}</td><td><span class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Nợ xấu' if cic_bad else ('Cần chú ý' if cic_warn else 'Đủ tiêu chuẩn') }}</span></td></tr>
-          <tr><td>Nợ quá hạn hiện tại</td><td class="n">{{ 'Có' if fin.qua_han else 'Không' }}</td><td></td></tr>
-          <tr><td>Tài sản bảo đảm hiện có</td><td class="n">{{ case.loai_tsbd|vi }}</td><td></td></tr>
-          <tr><td>Giá trị tài sản bảo đảm</td><td class="n">{% if case.loai_tsbd == 'khong' %}<span class="na" title="Khách không có tài sản bảo đảm">—</span>{% else %}{{ fig(facts,'collateral_value',tr=true) }}{% endif %}</td><td></td></tr>
-          <tr><td>Phải trả nhà cung cấp đang mở</td><td class="n">{{ fig(facts,'ap_open',tr=true) }}</td><td></td></tr>
-          <tr><td>Trong đó đến hạn trong 13 tuần</td><td class="n">{{ fig(facts,'ap_due_13w',tr=true) }}</td><td></td></tr>
-          <tr><td>Phải trả quá hạn</td><td class="n{{ ' neg' if facts.ap_overdue.value }}">{{ fig(facts,'ap_overdue',tr=true) }}</td><td>{% if facts.ap_overdue.value %}<span class="st st-bad">Có quá hạn</span>{% endif %}</td></tr>
+          <tr><td>CIC debt group</td><td class="n">{{ fig(facts,'cic_group') }}</td><td><span class="st {{ 'st-bad' if cic_bad else ('st-warn' if cic_warn else 'st-ok') }}">{{ 'Bad debt' if cic_bad else ('Watch' if cic_warn else 'Standard') }}</span></td></tr>
+          <tr><td>Current overdue debt</td><td class="n">{{ 'Yes' if fin.qua_han else 'No' }}</td><td></td></tr>
+          <tr><td>Existing collateral</td><td class="n">{{ case.loai_tsbd|vi }}</td><td></td></tr>
+          <tr><td>Collateral value</td><td class="n">{% if case.loai_tsbd == 'khong' %}<span class="na" title="The customer has no collateral">—</span>{% else %}{{ fig(facts,'collateral_value',tr=true) }}{% endif %}</td><td></td></tr>
+          <tr><td>Open supplier payables</td><td class="n">{{ fig(facts,'ap_open',tr=true) }}</td><td></td></tr>
+          <tr><td>Of which due within 13 weeks</td><td class="n">{{ fig(facts,'ap_due_13w',tr=true) }}</td><td></td></tr>
+          <tr><td>Overdue payables</td><td class="n{{ ' neg' if facts.ap_overdue.value }}">{{ fig(facts,'ap_overdue',tr=true) }}</td><td>{% if facts.ap_overdue.value %}<span class="st st-bad">Some overdue</span>{% endif %}</td></tr>
         </tbody>
       </table>
     </div>
-    {% if p.recurring %}<h3>Chi phí cố định hằng tháng</h3>
+    {% if p.recurring %}<h3>Fixed monthly costs</h3>
     <table class="dt">
-      <thead><tr><th>Khoản chi</th><th class="n">Ngày trong tháng</th><th class="n">Lần tới</th><th class="n">Số tiền</th></tr></thead>
+      <thead><tr><th>Expense</th><th class="n">Day of month</th><th class="n">Next</th><th class="n">Amount</th></tr></thead>
       <tbody>{% for x in p.recurring %}<tr><td>{{ x.ten }}</td><td class="n">{{ x.ngay }}</td><td class="n">{{ x.lan_toi|d }}</td><td class="n">{{ x.so_tien|tr }}</td></tr>{% endfor %}</tbody>
-      <tfoot><tr><td>Cộng mỗi tháng</td><td></td><td></td><td class="n">{{ fig(facts,'recurring_month',tr=true) }}</td></tr></tfoot>
+      <tfoot><tr><td>Monthly total</td><td></td><td></td><td class="n">{{ fig(facts,'recurring_month',tr=true) }}</td></tr></tfoot>
     </table>{% endif %}
   </section>
 
   <section class="pn" id="parties" aria-labelledby="h-pt">
-    <header><h2 id="h-pt">Các bên liên quan</h2><span class="meta">Nguồn: sổ phải thu, phải trả, sao kê. Số tiền: triệu đồng</span></header>
-    <h3>Người mua đang nợ tiền khách <span class="cnt2">{{ p.parties.buyer_count }}</span></h3>
+    <header><h2 id="h-pt">Counterparties</h2><span class="meta">Source: receivables and payables ledgers, statements. Amounts: VND m</span></header>
+    <h3>Buyers who owe the customer <span class="cnt2">{{ p.parties.buyer_count }}</span></h3>
     {% if p.parties.buyers %}<div class="scroll"><table class="dt">
-      <thead><tr><th>Người mua</th><th>Loại</th><th class="n">Hóa đơn</th><th class="n">Còn phải thu</th><th class="n">Quá hạn</th><th class="n">Đã xác nhận</th><th class="n">Tỷ trọng</th><th class="n">Thu sớm nhất</th></tr></thead>
+      <thead><tr><th>Buyer</th><th>Type</th><th class="n">Invoice</th><th class="n">Outstanding</th><th class="n">Overdue</th><th class="n">Confirmed</th><th class="n">Share</th><th class="n">Earliest receipt</th></tr></thead>
       <tbody>{% for b in p.parties.buyers %}<tr{% if b.rest %} class="rest"{% endif %}><td>{{ b.name }}</td><td>{{ b.kind }}</td><td class="n">{{ b.n }}</td><td class="n">{{ b.open|tr }}</td>
         <td class="n{{ ' neg' if b.late }}">{{ b.late|tr }}</td><td class="n">{{ b.confirmed|tr }}</td>
-        <td class="n">{% if not b.rest and conc and b.share > conc.limit / 100 %}<span class="st st-bad" title="Vượt ngưỡng {{ conc.limit|int }}% tổng phải thu">{{ b.share|pct(0) }}</span>{% else %}{{ b.share|pct(0) }}{% endif %}</td><td class="n">{{ b.next|d }}</td></tr>{% endfor %}</tbody>
-      <tfoot><tr><td>Cộng</td><td></td><td class="n">{{ p.parties.buyers|sum(attribute='n') }}</td><td class="n">{{ fig(facts,'ar_open',tr=true) }}</td><td class="n">{{ fig(facts,'ar_overdue',tr=true) }}</td><td class="n">{{ p.parties.buyers|sum(attribute='confirmed')|tr }}</td><td class="n">100%</td><td></td></tr></tfoot>
-    </table></div>{% else %}<p class="empty">Không có khoản phải thu nào đang mở.</p>{% endif %}
+        <td class="n">{% if not b.rest and conc and b.share > conc.limit / 100 %}<span class="st st-bad" title="Above threshold {{ conc.limit|int }}% of total receivables">{{ b.share|pct(0) }}</span>{% else %}{{ b.share|pct(0) }}{% endif %}</td><td class="n">{{ b.next|d }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td>Total</td><td></td><td class="n">{{ p.parties.buyers|sum(attribute='n') }}</td><td class="n">{{ fig(facts,'ar_open',tr=true) }}</td><td class="n">{{ fig(facts,'ar_overdue',tr=true) }}</td><td class="n">{{ p.parties.buyers|sum(attribute='confirmed')|tr }}</td><td class="n">100%</td><td></td></tr></tfoot>
+    </table></div>{% else %}<p class="empty">No open receivables.</p>{% endif %}
 
-    <h3>Nhà cung cấp khách đang nợ <span class="cnt2">{{ p.parties.supplier_count }}</span></h3>
+    <h3>Suppliers the customer owes <span class="cnt2">{{ p.parties.supplier_count }}</span></h3>
     {% if p.parties.suppliers %}<div class="scroll"><table class="dt">
-      <thead><tr><th>Nhà cung cấp</th><th class="n">Hóa đơn</th><th class="n">Còn phải trả</th><th class="n">Quá hạn</th><th class="n">Hạn sớm nhất</th></tr></thead>
+      <thead><tr><th>Supplier</th><th class="n">Invoice</th><th class="n">Outstanding</th><th class="n">Overdue</th><th class="n">Earliest due date</th></tr></thead>
       <tbody>{% for s in p.parties.suppliers %}<tr{% if s.rest %} class="rest"{% endif %}><td>{{ s.name }}</td><td class="n">{{ s.n }}</td><td class="n">{{ s.open|tr }}</td><td class="n{{ ' neg' if s.late }}">{{ s.late|tr }}</td><td class="n">{{ s.next|d }}</td></tr>{% endfor %}</tbody>
-      <tfoot><tr><td>Cộng</td><td class="n">{{ p.parties.suppliers|sum(attribute='n') }}</td><td class="n">{{ fig(facts,'ap_open',tr=true) }}</td><td class="n">{{ fig(facts,'ap_overdue',tr=true) }}</td><td></td></tr></tfoot>
-    </table></div>{% else %}<p class="empty">Không có khoản phải trả nào đang mở.</p>{% endif %}
+      <tfoot><tr><td>Total</td><td class="n">{{ p.parties.suppliers|sum(attribute='n') }}</td><td class="n">{{ fig(facts,'ap_open',tr=true) }}</td><td class="n">{{ fig(facts,'ap_overdue',tr=true) }}</td><td></td></tr></tfoot>
+    </table></div>{% else %}<p class="empty">No open payables.</p>{% endif %}
 
-    <h3>Tài khoản ngân hàng <span class="cnt2">{{ p.accounts|length }}</span></h3>
+    <h3>Bank accounts <span class="cnt2">{{ p.accounts|length }}</span></h3>
     {% if p.accounts %}<div class="scroll"><table class="dt">
-      <thead><tr><th>Ngân hàng</th><th>Loại tài khoản</th><th>Tiền tệ</th><th class="n">Số dư khả dụng</th><th class="n">Số dư sổ sách</th><th class="n">Đang chờ xử lý</th><th class="n">Ngày sao kê</th></tr></thead>
+      <thead><tr><th>Bank</th><th>Account type</th><th>Currency</th><th class="n">Available balance</th><th class="n">Book balance</th><th class="n">Pending</th><th class="n">Statement date</th></tr></thead>
       <tbody>{% for a in p.accounts %}<tr><td>{{ a.bank }}</td><td>{{ a.kind }}</td><td>{{ a.ccy }}</td><td class="n">{{ a.avail|tr }}</td>
-        <td class="n">{{ a.book|tr }}{% if a.book != a.avail %} <span class="st st-warn" title="Số dư sổ sách khác số dư khả dụng">Lệch</span>{% endif %}</td><td class="n">{{ a.pending|tr }}</td><td class="n">{{ a.date|d }}</td></tr>{% endfor %}</tbody>
-    </table></div>{% else %}<p class="empty">Chưa có sao kê tài khoản nào.</p>{% endif %}
+        <td class="n">{{ a.book|tr }}{% if a.book != a.avail %} <span class="st st-warn" title="Book balance differs from available balance">Difference</span>{% endif %}</td><td class="n">{{ a.pending|tr }}</td><td class="n">{{ a.date|d }}</td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p class="empty">No account statements yet.</p>{% endif %}
   </section>
 
   <section class="pn" id="docs" aria-labelledby="h-docs">
-    <header><h2 id="h-docs">Giấy tờ và nguồn dữ liệu</h2><span class="meta">Tách phần ngân hàng đã có với phần khách phải nộp</span></header>
+    <header><h2 id="h-docs">Documents and data sources</h2><span class="meta">What the bank already has, separated from what the customer must submit</span></header>
     <div class="cols">
-      <div><h3>Giấy tờ{% if p.docs.rows %} <span class="cnt2">{{ p.docs.have }}/{{ p.docs.rows|length }} đã có</span>{% endif %}</h3>
-      {% if not p.docs.rows %}<p class="muted">Chưa đề xuất khoản vay nên chưa lập danh sách giấy tờ.</p>
+      <div><h3>Documents{% if p.docs.rows %} <span class="cnt2">{{ p.docs.have }}/{{ p.docs.rows|length }} on file</span>{% endif %}</h3>
+      {% if not p.docs.rows %}<p class="muted">No loan is proposed, so there is no document list yet.</p>
       {% else %}<ul class="docl">{% for d in p.docs.rows if d.code != 'co_san' %}<li><span>{{ d.name }}</span><span class="st {{ 'st-bad' if d.code=='thieu' else ('st-warn' if d.code=='can_bo_sung' else 'st-na') }}">{{ d.label }}</span></li>{% endfor %}</ul>
-        {% if p.docs.have %}<details class="more"><summary>{{ p.docs.have }} giấy tờ đã có</summary><ul class="docl">{% for d in p.docs.rows if d.code == 'co_san' %}<li><span>{{ d.name }}</span><span class="st st-ok">Đã có</span></li>{% endfor %}</ul></details>{% endif %}{% endif %}</div>
-      <div><h3>Nguồn dữ liệu</h3>
-        <dl class="srcl">{% for s in p.sources.rows %}<div><dt>{{ s.name }}</dt><dd>{% if s.note %}{{ s.note }}{% else %}<span class="na">Chưa có</span>{% endif %}</dd></div>{% endfor %}</dl>
-        <h3>Chưa có trong dữ liệu</h3>
+        {% if p.docs.have %}<details class="more"><summary>{{ p.docs.have }} documents on file</summary><ul class="docl">{% for d in p.docs.rows if d.code == 'co_san' %}<li><span>{{ d.name }}</span><span class="st st-ok">On file</span></li>{% endfor %}</ul></details>{% endif %}{% endif %}</div>
+      <div><h3>Data sources</h3>
+        <dl class="srcl">{% for s in p.sources.rows %}<div><dt>{{ s.name }}</dt><dd>{% if s.note %}{{ s.note }}{% else %}<span class="na">Not yet</span>{% endif %}</dd></div>{% endfor %}</dl>
+        <h3>Not in the data</h3>
         <ul class="miss">{% for m in p.sources.missing %}<li>{{ m }}</li>{% endfor %}</ul></div>
     </div>
   </section>
 </div>
 {% include "_decision.html" %}
 {% endblock %}
-{% block buddy %}{% call buddy(r.sme_id, r.case_alias, similar) %}{% if r.analysis.negotiation %}<button type="button" data-tasks="negotiation">Cách nói với nhà cung cấp</button>{% endif %}{% endcall %}{% endblock %}
+{% block buddy %}{% call buddy(r.sme_id, r.case_alias, similar) %}{% if r.analysis.negotiation %}<button type="button" data-tasks="negotiation">How to talk to the supplier</button>{% endif %}{% endcall %}{% endblock %}

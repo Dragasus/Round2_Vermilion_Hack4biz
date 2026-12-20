@@ -10,7 +10,7 @@
 {% if sparkle %}<path class="spark" d="M63 7q1.5 6.5 8 8-6.5 1.5-8 8-1.5-6.5-8-8 6.5-1.5 8-8z" fill="#00b74f"/>{% endif %}
 </svg>{% endmacro %}
 
-{% macro brand(link=true, title="Trợ lý vốn lưu động") %}{% if link %}<a class="brand" href="{{ url_for('index') }}">{% else %}<span class="brand">{% endif %}{{ face("logo", false) }}<span><b>{{ title }}</b><small>VERMILION</small></span>{% if link %}</a>{% else %}</span>{% endif %}{% endmacro %}
+{% macro brand(link=true, title="Working Capital Assistant") %}{% if link %}<a class="brand" href="{{ url_for('index') }}">{% else %}<span class="brand">{% endif %}{{ face("logo", false) }}<span><b>{{ title }}</b><small>VERMILION</small></span>{% if link %}</a>{% else %}</span>{% endif %}{% endmacro %}
 
 {% macro spark() %}<svg class="sp" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2q1.3 6.7 8 8-6.7 1.3-8 8-1.3-6.7-8-8 6.7-1.3 8-8zM19 13q.6 2.9 3.5 3.5-2.9.6-3.5 3.5-.6-2.9-3.5-3.5 2.9-.6 3.5-3.5z" fill="currentColor"/></svg>{% endmacro %}
 
@@ -18,36 +18,36 @@
 {% macro buddy(case=none, who=none, similar=none) %}
 <div class="buddy" id="buddy">
   <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
-    <header class="bhead" title="Kéo để di chuyển, nhấp đúp để đưa về chỗ cũ">{{ face("panel") }}<div><h2 id="btitle">Trợ lý AI</h2>{% if llm_label %}<p>{{ llm_label }}</p>{% endif %}</div>
-      <button type="button" class="bicon bwide" aria-pressed="false" aria-label="Mở rộng khung trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-      <button type="button" class="bicon bx" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <header class="bhead" title="Drag to move, double-click to reset">{{ face("panel") }}<div><h2 id="btitle">AI assistant</h2>{% if llm_label %}<p>{{ llm_label }}</p>{% endif %}</div>
+      <button type="button" class="bicon bwide" aria-pressed="false" aria-label="Expand assistant panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button type="button" class="bicon bx" aria-label="Close assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </header>
     <div class="bbody">
       {% if case %}
-      <p class="bsay">Chào anh chị. Tôi đọc số liệu hệ thống đã tính cho {{ who }}, rồi giải thích lại hoặc soạn nháp. Câu nào sai số hoặc ngụ ý đã duyệt vay sẽ bị chặn. Quyết định vẫn là của anh chị.</p>
-      {% if similar %}<div class="bsimilar" role="note"><p class="bs-h">Từ quyết định trước của RM</p><p>{{ similar.text }}</p><p class="muted">{{ similar.note }} <a href="{{ url_for('flags_page') }}#feedback">Xem theo tuần</a></p></div>{% endif %}
+      <p class="bsay">Hello. I read the figures the system computed for {{ who }}, then explain them or draft text. Any sentence with a wrong figure or implying loan approval is blocked. The decision stays yours.</p>
+      {% if similar %}<div class="bsimilar" role="note"><p class="bs-h">From earlier RM decisions</p><p>{{ similar.text }}</p><p class="muted">{{ similar.note }} <a href="{{ url_for('flags_page') }}#feedback">View by week</a></p></div>{% endif %}
       <div class="aibtns">
-        <button type="button" data-tasks="rm_brief">Tóm tắt hồ sơ</button>
-        <button type="button" data-tasks="data_review">Cần hỏi khách gì</button>
-        <button type="button" data-tasks="credit_memo,owner_explain">Tờ trình và bản cho chủ</button>
+        <button type="button" data-tasks="rm_brief">Case summary</button>
+        <button type="button" data-tasks="data_review">What to ask the customer</button>
+        <button type="button" data-tasks="credit_memo,owner_explain">Credit memo and owner version</button>
         {% if caller is defined %}{{ caller() }}{% endif %}
-        <button type="button" data-tasks="customer_message">Soạn tin nhắn cho khách</button>
+        <button type="button" data-tasks="customer_message">Draft a customer message</button>
       </div>
       <div id="aiout" data-case="{{ case }}" aria-live="polite"></div>
       {% else %}
-      <p class="bsay">Chào anh chị. Tôi trả lời về cả danh mục khách ngay tại đây: ai cần gọi trước, ngành nào thiếu vốn, hoặc một mã khách cụ thể. Muốn xem sản phẩm và soạn nháp cho một khách, anh chị mở hồ sơ khách đó.</p>
+      <p class="bsay">Hello. I answer questions about the whole portfolio right here: who to call first, which industries are short of funds, or a specific customer code. To see products and drafts for one customer, open that customer’s case.</p>
       <div class="aibtns">
-        <button type="button" data-pq="Tóm tắt tình trạng danh mục">Tóm tắt danh mục</button>
-        <button type="button" data-pq="Hôm nay nên gọi khách nào trước?">Hôm nay gọi ai trước</button>
-        <button type="button" data-pq="Ngành nào thiếu vốn nhiều nhất?">Ngành thiếu vốn nhiều nhất</button>
-        <button type="button" data-pq="Tuần nào nhiều khách bắt đầu thiếu tiền nhất?">Tuần nào nhiều khách thiếu</button>
+        <button type="button" data-pq="Summarise the portfolio status">Portfolio summary</button>
+        <button type="button" data-pq="Which customers should I call first today?">Who to call first today</button>
+        <button type="button" data-pq="Which industry is shortest of funds?">Industry shortest of funds</button>
+        <button type="button" data-pq="In which week do the most customers start running short?">Week most customers run short</button>
       </div>
       <div id="aiout" data-portfolio="1" aria-live="polite"></div>
       {% endif %}
     </div>
-    <div class="qa"><input id="q" maxlength="500" aria-label="Câu hỏi cho trợ lý" placeholder="{{ 'Vì sao không chọn VPBank?' if case else 'Ví dụ: SME1234 cần bao nhiêu?' }}"><button type="button" id="qbtn" class="primary">Hỏi</button></div>
+    <div class="qa"><input id="q" maxlength="500" aria-label="Question for the assistant" placeholder="{{ 'Why not VPBank?' if case else 'E.g. how much does SME1234 need?' }}"><button type="button" id="qbtn" class="primary">Ask</button></div>
   </section>
-  <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Mở trợ lý AI"><span class="btag">{{ spark() }}Hỏi trợ lý AI</span>{{ face("btn") }}</button>
+  <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Open AI assistant"><span class="btag">{{ spark() }}Ask the AI assistant</span>{{ face("btn") }}</button>
 </div>
 {% endmacro %}
 
@@ -57,18 +57,18 @@
 {% set qs = guide_items(page) %}
 <div class="buddy" id="buddy">
   <section class="bpanel" id="bpanel" role="dialog" aria-labelledby="btitle" hidden>
-    <header class="bhead">{{ face("panel") }}<div><h2 id="btitle">Trợ lý</h2><p>Nhắc lại nội dung chuyên viên đã duyệt</p></div>
-      <button type="button" class="bicon bx" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <header class="bhead">{{ face("panel") }}<div><h2 id="btitle">Assistant</h2><p>Repeats what your relationship manager approved</p></div>
+      <button type="button" class="bicon bx" aria-label="Close assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </header>
     <div class="bbody">
-      {% if preview %}<p class="muted">Bản xem trước: khách sẽ thấy đúng trợ lý này.</p>{% endif %}
-      <p class="bsay">Chào Quý khách. Chọn một câu hỏi, tôi chỉ ra phần trả lời trên trang này. Câu hỏi khác, Quý khách gọi chuyên viên ngân hàng phụ trách hồ sơ.</p>
-      <div class="aibtns">{% for x in qs %}<button type="button" data-a="ga{{ loop.index }}">{{ x.q }}</button>{% endfor %}<button type="button" data-a="ga0">Tôi muốn hỏi điều khác</button></div>
-      {% for x in qs %}<template id="ga{{ loop.index }}"><div class="aibox">{% for t in x.lines %}<p>{{ t }}</p>{% endfor %}<p><a href="#{{ x.at }}" data-go>Xem phần này trên trang</a></p></div></template>{% endfor %}
-      <template id="ga0"><div class="aibox"><p>Tôi chỉ nhắc lại những gì chuyên viên đã xem và duyệt cho Quý khách, nên không trả lời câu hỏi mới. Quý khách gọi chuyên viên ngân hàng phụ trách hồ sơ để được giải đáp.</p></div></template>
+      {% if preview %}<p class="muted">Preview: the customer will see exactly this assistant.</p>{% endif %}
+      <p class="bsay">Hello. Pick a question and I will point to the answer on this page. For other questions, please call the relationship manager handling your case.</p>
+      <div class="aibtns">{% for x in qs %}<button type="button" data-a="ga{{ loop.index }}">{{ x.q }}</button>{% endfor %}<button type="button" data-a="ga0">I want to ask something else</button></div>
+      {% for x in qs %}<template id="ga{{ loop.index }}"><div class="aibox">{% for t in x.lines %}<p>{{ t }}</p>{% endfor %}<p><a href="#{{ x.at }}" data-go>Show this on the page</a></p></div></template>{% endfor %}
+      <template id="ga0"><div class="aibox"><p>I only repeat what your relationship manager reviewed and approved for you, so I cannot answer new questions. Please call the relationship manager handling your case.</p></div></template>
       <div id="guideout" aria-live="polite"></div>
     </div>
   </section>
-  <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Mở trợ lý"><span class="btag">{{ spark() }}Hỏi trợ lý</span>{{ face("btn") }}</button>
+  <button type="button" class="bbtn" aria-expanded="false" aria-controls="bpanel" aria-label="Open assistant"><span class="btag">{{ spark() }}Ask the assistant</span>{{ face("btn") }}</button>
 </div>
 {% endmacro %}

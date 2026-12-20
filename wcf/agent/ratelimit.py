@@ -51,6 +51,6 @@ def reset():
 
 
 def message(block):
-    who = "anh chị" if block["scope"] == "rm" else "cả hệ thống"
-    return (f"Đã chạm giới hạn {block['limit']} lần gọi mô hình mỗi phút của {who}, nên câu trả lời này lấy từ mẫu có sẵn. "
-            f"Thử lại sau khoảng {block['retry_after']} giây để có câu trả lời của mô hình.")
+    who = "you" if block["scope"] == "rm" else "the whole system"
+    return (f"The limit of {block['limit']} model calls per minute for {who} was reached, so this answer comes from a template. "
+            f"Try again in about {block['retry_after']} seconds for a model answer.")

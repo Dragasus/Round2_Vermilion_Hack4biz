@@ -1,25 +1,25 @@
-"""Vietnamese wording for codes that come from the dataset. No raw code is ever shown on screen."""
+"""English wording for codes that come from the dataset. No raw code is ever shown on screen."""
 
 LABELS = {
     # collateral held by the customer (working_capital_cases.loai_tsbd)
-    "khong": "Không có", "bat_dong_san": "Bất động sản", "hang_ton": "Hàng tồn kho", "kho_nong_san": "Kho nông sản",
-    "dat_nong_nghiep": "Đất nông nghiệp", "may_moc": "Máy móc",
+    "khong": "No collateral", "bat_dong_san": "Real estate", "hang_ton": "Inventory", "kho_nong_san": "Agricultural warehouse",
+    "dat_nong_nghiep": "Agricultural land", "may_moc": "Machinery",
     # rate basis (financing_products.co_so_lai_suat)
-    "minh_hoa": "Lãi suất minh họa", "cong_khai": "Lãi suất công khai", "theo_han_muc_da_cap": "Lãi suất theo hạn mức đã cấp",
-    "mot_phan_cong_khai": "Lãi suất công khai một phần",
+    "minh_hoa": "Illustrative rate", "cong_khai": "Published rate", "theo_han_muc_da_cap": "Rate of the existing line",
+    "mot_phan_cong_khai": "Partly published rate",
     # document status
-    "co_san": "Đã có", "thieu": "Còn thiếu", "can_bo_sung": "Cần bổ sung",
+    "co_san": "On file", "thieu": "Missing", "can_bo_sung": "To be updated",
     # deadlines
-    "con_kip": "Còn kịp", "gap": "Gấp", "het_kip": "Hết kịp",
+    "con_kip": "In time", "gap": "Urgent", "het_kip": "Too late",
     # bank transaction types
-    "thu_khach_hang": "Khách hàng trả tiền", "chi_nha_cung_cap": "Trả nhà cung cấp", "chi_luong": "Trả lương", "chi_lai_vay": "Trả lãi vay",
-    "chi_mat_bang": "Thuê mặt bằng", "chi_dien_nuoc": "Điện nước", "chi_van_hanh_khac": "Vận hành khác", "phi_ngan_hang": "Phí ngân hàng",
-    "chi_thue": "Nộp thuế", "rut_von_chu": "Chủ rút vốn", "thu_san": "Doanh thu sàn", "gop_von_chu": "Chủ góp vốn",
+    "thu_khach_hang": "Buyer payment", "chi_nha_cung_cap": "Supplier payment", "chi_luong": "Payroll", "chi_lai_vay": "Loan interest",
+    "chi_mat_bang": "Rent", "chi_dien_nuoc": "Utilities", "chi_van_hanh_khac": "Other operating", "phi_ngan_hang": "Bank fees",
+    "chi_thue": "Tax payment", "rut_von_chu": "Owner withdrawal", "thu_san": "Marketplace payout", "gop_von_chu": "Owner contribution",
 }
 
 # what a product asks for (financing_products.yeu_cau_tsbd) - same codes, different meaning
-COLLATERAL_REQ = {"khong": "Không cần", "cung": "Bất động sản hoặc máy móc", "hang_ton": "Hàng tồn hoặc tài sản", "tuy_chon": "Tùy hồ sơ",
-                  "dat_nong_nghiep": "Đất hoặc kho nông sản"}
+COLLATERAL_REQ = {"khong": "Not required", "cung": "Real estate or machinery", "hang_ton": "Inventory or other assets", "tuy_chon": "Depends on the file",
+                  "dat_nong_nghiep": "Land or agricultural warehouse"}
 
 
 def label(code):

@@ -1,11 +1,11 @@
 {# Scenario panel output: base against the RM's assumption. Rendered on the case page and by /api/cases/<id>/sensitivity?format=html. #}
 <div class="sens-res">
-  <p class="sens-say"><span class="ai-badge">Trợ lý giải thích</span> {{ x.text }}</p>
+  <p class="sens-say"><span class="ai-badge">Assistant explains</span> {{ x.text }}</p>
   {% for w in x.warn %}<p class="alert">{{ w }}</p>{% endfor %}
   <div class="split">
     <div>{{ balance_chart(sc, show_buffer=true) }}</div>
-    <div class="scroll"><table class="tbl small sens-tbl"><tr><th></th><th>Cơ sở</th><th>Theo giả định</th></tr>
+    <div class="scroll"><table class="tbl small sens-tbl"><tr><th></th><th>Base</th><th>With assumptions</th></tr>
       {% for row in rows %}<tr class="{{ 'chg' if row.diff }}"><td>{{ row.label }}</td><td>{{ row.base }}</td><td>{{ row.new }}</td></tr>{% endfor %}</table></div>
   </div>
-  <p class="muted">Người mua trả chậm: mọi khoản thu dự kiến dời đúng số ngày, phần dời ra sau tuần 26 coi như chưa thu. Doanh thu giảm: khoản thu giảm theo tỷ lệ, chi giữ nguyên (cách đọc thận trọng). Mức an toàn: thay mức 14 ngày chi phí vận hành.</p>
+  <p class="muted">Buyers pay late: every expected receipt moves by that many days; anything moved past week 26 counts as not collected. Revenue drop: receipts fall by the rate, payments stay the same (a cautious reading). Safety level: replaces the 14-days-of-operating-costs level.</p>
 </div>

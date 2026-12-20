@@ -1,42 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Hồ sơ gắn cờ{% endblock %}
+{% block title %}Flagged cases{% endblock %}
 {% block body %}
-<header class="wb-page"><h1>Hồ sơ đã gắn cờ</h1>
-<p>{{ f.open }} hồ sơ đang chờ xử lý. Cờ tự đóng khi RM quyết định lại.{% if f.total %} <a href="{{ url_for('flags_csv') }}">Tải CSV</a>{% endif %}</p></header>
-<section class="pn fbk" id="feedback"><header><h2>Phản hồi của RM theo tuần</h2>
-  <span class="meta">Đếm từ các ô chọn của mỗi quyết định, không đọc ghi chú. <a href="{{ url_for('feedback_csv', mau=mau) }}">Tải CSV</a></span></header>
-  {% if fb.synthetic %}<p class="fbk-mau"><b>Gồm {{ fb.synthetic }} quyết định mẫu (dữ liệu giả lập)</b> để minh họa khi chưa có đủ quyết định thật. <a href="{{ url_for('flags_page', mau='0') }}#feedback">Chỉ xem quyết định thật</a></p>
-  {% elif seed_file and mau == '0' %}<p class="fbk-mau">Đang xem quyết định thật. <a href="{{ url_for('flags_page') }}#feedback">Xem cả dữ liệu mẫu</a></p>{% endif %}
+<header class="wb-page"><h1>Flagged cases</h1>
+<p>{{ f.open }} case(s) waiting. A flag closes itself when an RM decides again.{% if f.total %} <a href="{{ url_for('flags_csv') }}">Download CSV</a>{% endif %}</p></header>
+<section class="pn fbk" id="feedback"><header><h2>RM feedback by week</h2>
+  <span class="meta">Counted from each decision’s selections; notes are not read. <a href="{{ url_for('feedback_csv', mau=mau) }}">Download CSV</a></span></header>
+  {% if fb.synthetic %}<p class="fbk-mau"><b>Includes {{ fb.synthetic }} sample decision(s) (synthetic data)</b> for illustration until there are enough real decisions. <a href="{{ url_for('flags_page', mau='0') }}#feedback">Real decisions only</a></p>
+  {% elif seed_file and mau == '0' %}<p class="fbk-mau">Showing real decisions. <a href="{{ url_for('flags_page') }}#feedback">Include sample data</a></p>{% endif %}
   {% if fb.total %}
   <div class="fbk-tiles">
-    <div><span class="n">{{ fb.total }}</span><b>quyết định</b></div>
-    <div class="ok"><span class="n">{{ (fb.kept_share * 100)|round|int }}%</span><b>giữ nguyên khuyến nghị</b><small>{{ fb.kept }} hồ sơ</small></div>
-    <div class="adj"><span class="n">{{ fb.adjusted }}</span><b>duyệt có điều chỉnh</b></div>
-    <div class="flg"><span class="n">{{ fb.flagged }}</span><b>gắn cờ</b></div>
+    <div><span class="n">{{ fb.total }}</span><b>decisions</b></div>
+    <div class="ok"><span class="n">{{ (fb.kept_share * 100)|round|int }}%</span><b>kept the recommendation</b><small>{{ fb.kept }} cases</small></div>
+    <div class="adj"><span class="n">{{ fb.adjusted }}</span><b>approved with adjustment</b></div>
+    <div class="flg"><span class="n">{{ fb.flagged }}</span><b>flagged</b></div>
   </div>
-  <div class="scroll"><table class="dt cards-sm fbk-weeks"><thead><tr><th>Tuần</th><th class="r">Quyết định</th><th>Giữ nguyên khuyến nghị</th><th class="r">Điều chỉnh</th><th class="r">Gắn cờ</th><th>Lý do điều chỉnh nhiều nhất</th><th>Lý do gắn cờ nhiều nhất</th></tr></thead><tbody>
-  {% for w in fb.weeks %}<tr><td data-l="Tuần" class="nw">{{ w.start|d }} – {{ w.end|d }}{% if w.synthetic == w.decisions %} <span class="pill mau">mẫu</span>{% elif w.synthetic %} <span class="pill mau">{{ w.synthetic }} mẫu</span>{% endif %}</td>
-    <td data-l="Quyết định" class="r num">{{ w.decisions }}</td>
-    <td data-l="Giữ nguyên"><div class="fbk-bar"><i style="width:{{ (w.kept_share * 100)|round(1) }}%"></i></div><b class="num">{{ (w.kept_share * 100)|round|int }}%</b> <span class="muted">({{ w.kept }})</span></td>
-    <td data-l="Điều chỉnh" class="r num">{{ w.adjusted }}</td><td data-l="Gắn cờ" class="r num">{{ w.flagged }}</td>
-    <td data-l="Điều chỉnh vì">{% if w.top_adjust %}{{ w.top_adjust.label.split(' (')[0] }} <span class="muted">({{ w.top_adjust.count }})</span>{% else %}–{% endif %}</td>
-    <td data-l="Gắn cờ vì">{% if w.top_flag %}{{ w.top_flag.label }} <span class="muted">({{ w.top_flag.count }})</span>{% else %}–{% endif %}</td></tr>{% endfor %}
+  <div class="scroll"><table class="dt cards-sm fbk-weeks"><thead><tr><th>Week</th><th class="r">Decisions</th><th>Kept recommendation</th><th class="r">Adjusted</th><th class="r">Flagged</th><th>Top adjustment reason</th><th>Top flag reason</th></tr></thead><tbody>
+  {% for w in fb.weeks %}<tr><td data-l="Week" class="nw">{{ w.start|d }} – {{ w.end|d }}{% if w.synthetic == w.decisions %} <span class="pill mau">sample</span>{% elif w.synthetic %} <span class="pill mau">{{ w.synthetic }} sample</span>{% endif %}</td>
+    <td data-l="Decisions" class="r num">{{ w.decisions }}</td>
+    <td data-l="Kept"><div class="fbk-bar"><i style="width:{{ (w.kept_share * 100)|round(1) }}%"></i></div><b class="num">{{ (w.kept_share * 100)|round|int }}%</b> <span class="muted">({{ w.kept }})</span></td>
+    <td data-l="Adjusted" class="r num">{{ w.adjusted }}</td><td data-l="Flagged" class="r num">{{ w.flagged }}</td>
+    <td data-l="Adjusted because">{% if w.top_adjust %}{{ w.top_adjust.label.split(' (')[0] }} <span class="muted">({{ w.top_adjust.count }})</span>{% else %}–{% endif %}</td>
+    <td data-l="Flagged because">{% if w.top_flag %}{{ w.top_flag.label }} <span class="muted">({{ w.top_flag.count }})</span>{% else %}–{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
   <div class="fbk-cols">
-    <div><h3>Vì sao RM điều chỉnh</h3>{% if fb.adjust_reasons %}<ul class="fbk-list">{% for x in fb.adjust_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">Chưa có.</p>{% endif %}</div>
-    <div><h3>Vì sao RM gắn cờ</h3>{% if fb.flag_reasons %}<ul class="fbk-list">{% for x in fb.flag_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">Chưa có.</p>{% endif %}</div>
-    <div><h3>Khuyến nghị bị đổi nhiều nhất</h3>{% if fb.most_changed %}<ul class="fbk-list">{% for x in fb.most_changed %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul><p class="muted">Một luật bị điều chỉnh hoặc gắn cờ liên tục là luật cần người phụ trách chính sách xem lại. Hệ thống không tự đổi luật.</p>{% else %}<p class="muted">Chưa có.</p>{% endif %}</div>
+    <div><h3>Why RMs adjust</h3>{% if fb.adjust_reasons %}<ul class="fbk-list">{% for x in fb.adjust_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+    <div><h3>Why RMs flag</h3>{% if fb.flag_reasons %}<ul class="fbk-list">{% for x in fb.flag_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+    <div><h3>Recommendations changed most often</h3>{% if fb.most_changed %}<ul class="fbk-list">{% for x in fb.most_changed %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul><p class="muted">A rule that keeps being adjusted or flagged needs review by the policy owner. The system does not change rules by itself.</p>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
   </div>
-  {% else %}<p class="muted">Chưa có quyết định nào. Mỗi lần RM duyệt hoặc gắn cờ, một dòng được thêm vào đây.</p>{% endif %}
+  {% else %}<p class="muted">No decisions yet. Each time an RM approves or flags, a row is added here.</p>{% endif %}
 </section>
 {% if f.summary %}<div class="radar">{% for s in f.summary %}<a class="rg g-goi_ngay {{ 'on' if reason==s.code }}" href="{{ url_for('flags_page', reason=none if reason==s.code else s.code) }}"><span class="n">{{ s.count }}</span><b>{{ s.label }}</b></a>{% endfor %}</div>{% endif %}
 <form class="search" method="get">
-  <select name="reason" aria-label="Lý do"><option value="">Mọi lý do</option>{% for x in options.reasons %}<option value="{{ x.code }}" {% if reason==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
-  <select name="next_step" aria-label="Bước tiếp theo"><option value="">Mọi bước tiếp theo</option>{% for x in options.next_steps %}<option value="{{ x.code }}" {% if next_step==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
-  <select name="state" aria-label="Trạng thái"><option value="">Mọi trạng thái</option><option value="open" {% if state=='open' %}selected{% endif %}>Đang chờ xử lý</option><option value="closed" {% if state=='closed' %}selected{% endif %}>Đã đóng</option></select>
-  <button>Lọc</button></form>
-<section class="pn"><header><h2>Danh sách <span class="cnt2">{{ f.rows|length }}</span></h2><span class="meta">Bấm mã hồ sơ để mở lại và quyết định</span></header><div class="scroll"><table class="dt cards-sm"><thead><tr><th>Hồ sơ</th><th>Lý do</th><th>Bước tiếp theo</th><th>Ghi chú</th><th>Khuyến nghị lúc gắn cờ</th><th>Trạng thái</th></tr></thead><tbody>
-{% for r in f.rows %}<tr><td data-l="Hồ sơ"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}#review">{{ r.alias }}</a><br><span class="muted">{{ r.ts|ts }}</span></td><td data-l="Lý do">{{ r.reason_label }}</td><td data-l="Tiếp theo">{{ r.next_label }}</td><td data-l="Ghi chú">{{ r.note or '–' }}</td>
-  <td data-l="Khuyến nghị">{{ r.snapshot.label }}{% if r.snapshot.product %}<br><span class="muted">{{ r.snapshot.product }}</span>{% endif %}</td><td data-l="Trạng thái"><span class="pill {{ 'g-goi_ngay' if r.open }}">{{ 'Đang chờ xử lý' if r.open else 'Đã đóng' }}</span></td></tr>
-{% else %}<tr><td colspan="6" class="muted" data-l="Kết quả">Chưa có hồ sơ nào.</td></tr>{% endfor %}</tbody></table></div></section>
+  <select name="reason" aria-label="Reason"><option value="">All reasons</option>{% for x in options.reasons %}<option value="{{ x.code }}" {% if reason==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
+  <select name="next_step" aria-label="Next step"><option value="">All next steps</option>{% for x in options.next_steps %}<option value="{{ x.code }}" {% if next_step==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
+  <select name="state" aria-label="Status"><option value="">All statuses</option><option value="open" {% if state=='open' %}selected{% endif %}>Pending</option><option value="closed" {% if state=='closed' %}selected{% endif %}>Closed</option></select>
+  <button>Filter</button></form>
+<section class="pn"><header><h2>List <span class="cnt2">{{ f.rows|length }}</span></h2><span class="meta">Click a case code to reopen it and decide</span></header><div class="scroll"><table class="dt cards-sm"><thead><tr><th>Case</th><th>Reason</th><th>Next step</th><th>Note</th><th>Recommendation when flagged</th><th>Status</th></tr></thead><tbody>
+{% for r in f.rows %}<tr><td data-l="Case"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}#review">{{ r.alias }}</a><br><span class="muted">{{ r.ts|ts }}</span></td><td data-l="Reason">{{ r.reason_label }}</td><td data-l="Next">{{ r.next_label }}</td><td data-l="Note">{{ r.note or '–' }}</td>
+  <td data-l="Recommendation">{{ r.snapshot.label }}{% if r.snapshot.product %}<br><span class="muted">{{ r.snapshot.product }}</span>{% endif %}</td><td data-l="Status"><span class="pill {{ 'g-goi_ngay' if r.open }}">{{ 'Pending' if r.open else 'Closed' }}</span></td></tr>
+{% else %}<tr><td colspan="6" class="muted" data-l="Outcome">No cases yet.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

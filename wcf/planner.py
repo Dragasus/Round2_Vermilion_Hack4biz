@@ -83,16 +83,16 @@ def _steps(best):
     for b in best["bills"]:
         new = b["due"] + timedelta(days=best["days"])
         steps.append({"date": b["due"], "week": week_of(b["due"]), "kind": "supplier", "needs_confirm": True, "amount": b["con_lai"], "cost": 0.0,
-                      "action": f"Đề nghị {b['ncc']} dời hạn hóa đơn {b['id']} từ {b['due']:%d/%m} sang {new:%d/%m/%Y} ({best['days']} ngày)",
+                      "action": f"Ask {b['ncc']} to move invoice {b['id']} from {b['due']:%d/%m} to {new:%d/%m/%Y} ({best['days']} days)",
                       "source": f"accounts_payable.bill_id = {b['id']}"})
     start = best["tm"]["needed_by"]
     for p in best["parts"]:
         row = p["row"]
         steps.append({"date": start, "week": week_of(start), "kind": "loan", "needs_confirm": False, "amount": p["amount"], "cost": p["cost"], "code": row["code"],
-                      "action": f"Rút vốn: {row['name']}{'' if row['provider'] in row['name'] else ' (' + row['provider'] + ')'}, dùng {p['days']} ngày",
+                      "action": f"Draw: {row['name']}{'' if row['provider'] in row['name'] else ' (' + row['provider'] + ')'}, for {p['days']} days",
                       "source": f"financing_products {row['code']}: {num(p['amount'])} × ({row['rate']:.4f} × {p['days']}/365 + {row['fee']})"})
         steps.append({"date": p["repay"], "week": week_of(p["repay"]), "kind": "repay", "needs_confirm": False, "amount": p["amount"], "cost": None, "code": row["code"],
-                      "action": f"Trả gốc và chi phí {row['code']} từ {row['repayment_plain']}", "source": row["repayment_source"]})
+                      "action": f"Repay principal and costs of {row['code']} from {row['repayment_plain']}", "source": row["repayment_source"]})
     order = {"supplier": 0, "loan": 1, "repay": 2}
     return sorted(steps, key=lambda x: (x["date"], order[x["kind"]]))
 
@@ -108,7 +108,7 @@ def build_plan(repo, case, fc, base_pos, scenario, as_of, prefs, analysis, basel
         for b in bills:
             new = b["due"] + timedelta(days=ext)
             moves.append({"direction": "outflow", "amount": b["con_lai"], "from_week": week_of(b["due"]), "to_week": week_of(new),
-                          "to_date": new.isoformat(), "label": f"Giãn {b['id']} thêm {ext} ngày"})
+                          "to_date": new.isoformat(), "label": f"Extend {b['id']} by {ext} days"})
         pos = cash_position(case, fc, {"moves": user_moves + moves}) if moves else pos0
         tm = timing(case, pos, as_of, base_pos)
         common = {"bills": bills, "days": ext, "pos": pos, "tm": tm}

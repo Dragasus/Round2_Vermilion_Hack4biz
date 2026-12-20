@@ -5,7 +5,7 @@
 {% macro ic(n) %}<span class="c-ic c-ic-{{ n }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{% if n == 'chart' %}<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 6-6"/>{% elif n == 'why' %}<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><path d="M12 17h.01"/>{% elif n == 'advice' %}<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.4.3.6.8.6 1.2v1h6v-1c0-.4.2-.9.6-1.2A6 6 0 0 0 12 3z"/>{% elif n == 'cost' %}<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.4-.9-1.5-1.5-2.8-1.5-1.7 0-2.9.9-2.9 2.1 0 2.8 5.8 1.4 5.8 4.3 0 1.2-1.2 2.1-2.9 2.1-1.4 0-2.5-.6-2.9-1.6M12 6v1.7M12 16.3V18"/>{% elif n == 'todo' %}<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8.5 12l2.2 2.2L15.5 9.5"/>{% elif n == 'help' %}<path d="M21 12a8 8 0 0 1-11.8 7l-4.2 1 1.1-3.9A8 8 0 1 1 21 12z"/>{% else %}<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>{% endif %}</svg></span>{% endmacro %}
 {% set ms = {} %}{% for m in page.milestones %}{% set _ = ms.update({m.kind: m}) %}{% endfor %}
 {% set key = ms.file or ms.need %}
-{% set repay = page.facts|selectattr('label','equalto','Trả nợ bằng')|first %}
+{% set repay = page.facts|selectattr('label','equalto','Repaid from')|first %}
 <article class="cust tone-{{ page.tone }}">
   <header class="c-hero" id="c-top">
     <div class="c-hero-txt"><h1>{{ page.headline|nb }}</h1>
@@ -28,50 +28,50 @@
       </svg>
       {{ face("hero", true, "c-ill-face") }}
     </div>
-    <dl class="c-sum" aria-label="Tóm tắt">
-      <div class="c-sum-adv"><dt>Đề xuất của chúng tôi</dt><dd><a href="#c-advice"><b>{{ page.advice|nb }}</b></a>{% if page.advice_sub or page.reason %}<span>{{ page.advice_sub or page.reason }}</span>{% endif %}</dd></div>
-      {% if key %}<div><dt>{{ key.label }}</dt><dd><b>{{ key.date|d }}</b><span>{{ 'Còn ' ~ key.days ~ ' ngày' if key.days > 0 else 'Hạn chót là hôm nay' }}</span></dd></div>{% endif %}
-      {% if page.todo %}<div><dt>Việc cần làm{% if page.todo_by %} trước {{ page.todo_by[:5] }}{% endif %}</dt><dd><a href="#c-todo"><b>{{ page.todo|length }} việc</b></a><span>{{ page.todo[0] }}</span></dd></div>{% endif %}
+    <dl class="c-sum" aria-label="Summary">
+      <div class="c-sum-adv"><dt>Our suggestion</dt><dd><a href="#c-advice"><b>{{ page.advice|nb }}</b></a>{% if page.advice_sub or page.reason %}<span>{{ page.advice_sub or page.reason }}</span>{% endif %}</dd></div>
+      {% if key %}<div><dt>{{ key.label }}</dt><dd><b>{{ key.date|d }}</b><span>{{ ' ' ~ key.days ~ ' days left' if key.days > 0 else 'The deadline is today' }}</span></dd></div>{% endif %}
+      {% if page.todo %}<div><dt>To do{% if page.todo_by %} by {{ page.todo_by[:5] }}{% endif %}</dt><dd><a href="#c-todo"><b>{{ page.todo|length }} tasks</b></a><span>{{ page.todo[0] }}</span></dd></div>{% endif %}
     </dl>
   </header>
 
-  <section class="c-card advice" id="c-advice"><h2>{{ ic('advice') }}Đề xuất của chúng tôi</h2>
+  <section class="c-card advice" id="c-advice"><h2>{{ ic('advice') }}Our suggestion</h2>
     <p class="big">{{ page.advice|nb }}</p>
     {% if page.advice_sub %}<p>{{ page.advice_sub }}</p>{% endif %}{% if page.reason %}<p>{{ page.reason }}</p>{% endif %}
-    {% if page.rm_note %}<blockquote class="c-rmnote"><b>Lời nhắn của chuyên viên</b><p>{{ page.rm_note }}</p></blockquote>{% endif %}
+    {% if page.rm_note %}<blockquote class="c-rmnote"><b>Message from your relationship manager</b><p>{{ page.rm_note }}</p></blockquote>{% endif %}
     {% if page.compare %}<h3>{{ page.compare.title }}</h3>{{ value_bars(page.compare.rows) }}{% endif %}
-    {% if page.facts %}<h3>Thông tin khoản vay</h3><table class="c-terms"><tbody>{% for f in page.facts %}<tr><th scope="row">{{ f.label }}</th><td>{{ f.value }}</td></tr>{% endfor %}</tbody></table>
-      <p class="muted">Lãi suất và chi phí là số tham khảo. Con số chính thức do ngân hàng báo khi thẩm định.</p>{% endif %}
+    {% if page.facts %}<h3>Loan details</h3><table class="c-terms"><tbody>{% for f in page.facts %}<tr><th scope="row">{{ f.label }}</th><td>{{ f.value }}</td></tr>{% endfor %}</tbody></table>
+      <p class="muted">Rates and costs are indicative. The bank gives the official figures during its assessment.</p>{% endif %}
   </section>
 
-  {% if page.milestones %}<section class="c-card c-plan" id="c-todo"><h2>{{ ic('todo') }}Cần làm gì, khi nào</h2>
+  {% if page.milestones %}<section class="c-card c-plan" id="c-todo"><h2>{{ ic('todo') }}What to do, and when</h2>
     <ol class="c-flow">
-      <li class="done"><div class="c-st"><b>Xem tư vấn của chuyên viên</b>{% if ms.today %}<time>Hôm nay, {{ (ms.today.date|d)[:5] }}</time>{% endif %}</div><p>Quý khách đang xem trang này.</p></li>
-      {% if page.todo %}<li><div class="c-st"><b>Chuẩn bị giấy tờ</b>{% if page.todo_by %}<time>Trước {{ page.todo_by[:5] }}</time>{% endif %}</div>
-        <ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% if page.bank_does %}<p class="muted">Các giấy tờ khác ngân hàng sẽ tự lấy.</p>{% endif %}</li>{% endif %}
-      {% if ms.file %}<li class="key"><div class="c-st"><b>Nộp hồ sơ cho chuyên viên</b><time>{{ ms.file.date|d }}</time></div><p>{{ 'Còn ' ~ ms.file.days ~ ' ngày. ' if ms.file.days > 0 else 'Hạn chót là hôm nay. ' }}Nộp đúng hạn để ngân hàng kịp thẩm định trước ngày cần chi.</p></li>{% endif %}
-      {% if ms.need %}<li><div class="c-st"><b>Ngày cần có tiền</b><time>{{ ms.need.date|d }}</time></div><p>Ngày Quý khách phải chi trả. Ngân hàng chỉ giải ngân nếu hồ sơ được thẩm định và phê duyệt.</p></li>{% endif %}
-      {% if ms.repay %}<li><div class="c-st"><b>Trả nợ</b><time>{{ ms.repay.date|d }}</time></div>{% if repay %}<p>{{ repay.value }}.</p>{% endif %}</li>{% endif %}
+      <li class="done"><div class="c-st"><b>See your relationship manager’s advice</b>{% if ms.today %}<time>Today, {{ (ms.today.date|d)[:5] }}</time>{% endif %}</div><p>you are viewing this page.</p></li>
+      {% if page.todo %}<li><div class="c-st"><b>Prepare documents</b>{% if page.todo_by %}<time>Before {{ page.todo_by[:5] }}</time>{% endif %}</div>
+        <ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% if page.bank_does %}<p class="muted">The bank will obtain the other documents itself.</p>{% endif %}</li>{% endif %}
+      {% if ms.file %}<li class="key"><div class="c-st"><b>Submit your application to your relationship manager</b><time>{{ ms.file.date|d }}</time></div><p>{{ ' ' ~ ms.file.days ~ ' days left. ' if ms.file.days > 0 else 'The deadline is today. ' }}Submit on time so the bank can assess it before the payment date.</p></li>{% endif %}
+      {% if ms.need %}<li><div class="c-st"><b>Date the money is needed</b><time>{{ ms.need.date|d }}</time></div><p>The date you have to pay. The bank only disburses if the application is assessed and accepted.</p></li>{% endif %}
+      {% if ms.repay %}<li><div class="c-st"><b>Repayment</b><time>{{ ms.repay.date|d }}</time></div>{% if repay %}<p>{{ repay.value }}.</p>{% endif %}</li>{% endif %}
     </ol>
   </section>
-  {% elif page.todo %}<section class="c-card" id="c-todo"><h2>{{ ic('todo') }}Việc nên làm trước</h2><ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul></section>{% endif %}
+  {% elif page.todo %}<section class="c-card" id="c-todo"><h2>{{ ic('todo') }}Do these first</h2><ul class="todo">{% for t in page.todo %}<li>{{ t }}</li>{% endfor %}</ul></section>{% endif %}
 
   <section class="c-card c-chart" id="c-chart" aria-labelledby="c-h-chart">
-    <h2 id="c-h-chart">{{ ic('chart') }}Số tiền trong tài khoản 26 tuần tới</h2>
+    <h2 id="c-h-chart">{{ ic('chart') }}Your account balance over the next 26 weeks</h2>
     {% if page.insights %}<ul class="c-ins">{% for x in page.insights %}<li class="{{ x.kind }}"><small>{{ x.label }}</small><b>{{ x.value }}</b>{% if x.sub %}<span>{{ x.sub }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
     {{ balance_chart(page.chart, toggle=true, full=true) }}
     {% if page.insight_note %}<p class="c-ins-note">{{ page.insight_note }}</p>{% endif %}
-    <p class="src">Tính từ số tiền Quý khách có trong tài khoản ngày {{ as_of()|d }}, cộng các khoản dự kiến thu và trừ các khoản dự kiến chi mỗi tuần.</p>
+    <p class="src">Starting from the money in your account on {{ as_of()|d }}, adding expected receipts and subtracting expected payments each week.</p>
   </section>
 
-  {% if page.gap %}<section class="c-card c-why" id="c-gap"><h2>{{ ic('why') }}Vì sao {{ 'thiếu tiền' if page.gap.left < 0 else 'còn ít tiền' }}</h2><p>{{ page.why }}</p>{{ gap_bars(page.gap) }}</section>{% endif %}
+  {% if page.gap %}<section class="c-card c-why" id="c-gap"><h2>{{ ic('why') }}Why {{ 'short of cash' if page.gap.left < 0 else 'low on cash' }}</h2><p>{{ page.why }}</p>{{ gap_bars(page.gap) }}</section>{% endif %}
 
-  {% if page.costs %}<section class="c-card" id="c-costs"><h2>{{ ic('cost') }}Tốn bao nhiêu chi phí</h2>
-    <p>Tổng chi phí vay, gồm tiền lãi và phí, theo từng cách.</p>{{ value_bars(page.costs) }}{% if page.cheaper %}<p class="tip">{{ page.cheaper }}</p>{% endif %}</section>{% endif %}
+  {% if page.costs %}<section class="c-card" id="c-costs"><h2>{{ ic('cost') }}How much it costs</h2>
+    <p>Total borrowing cost, interest and fees included, for each option.</p>{{ value_bars(page.costs) }}{% if page.cheaper %}<p class="tip">{{ page.cheaper }}</p>{% endif %}</section>{% endif %}
 
-  {% if page.notes %}<section class="c-card c-note" id="c-notes"><h2>{{ ic('info') }}Điều cần biết trước khi vay</h2><ul class="c-list">{% for t in page.notes %}<li>{{ t }}</li>{% endfor %}</ul></section>{% endif %}
+  {% if page.notes %}<section class="c-card c-note" id="c-notes"><h2>{{ ic('info') }}What to know before borrowing</h2><ul class="c-list">{% for t in page.notes %}<li>{{ t }}</li>{% endfor %}</ul></section>{% endif %}
 
-  <section class="c-card c-help"><div>{{ face("help", false, "c-help-face") }}<div><h2>Cần hỏi thêm?</h2><p>Trợ lý trên trang nhắc lại đúng nội dung chuyên viên đã xem xét. Câu hỏi khác, Quý khách liên hệ chuyên viên phụ trách hồ sơ.</p></div></div>
-    <button type="button" class="primary" data-open-ai>Hỏi trợ lý</button></section>
+  <section class="c-card c-help"><div>{{ face("help", false, "c-help-face") }}<div><h2>Questions?</h2><p>The assistant on this page repeats exactly what your relationship manager reviewed. For other questions, contact the relationship manager handling your case.</p></div></div>
+    <button type="button" class="primary" data-open-ai>Ask the assistant</button></section>
   <footer>{{ page.disclaimer }}</footer>
 </article>

@@ -47,9 +47,9 @@ def test_explanation_names_what_changed():
     base = run_case("SME0009")
     new = run_case("SME0009", {"stress": {"revenue_drop": 0.2}})
     x = view.explain_change(base, new, new["scenario"]["stress"])
-    assert x["text"].startswith("Khi tiền thu giảm 20%") and "nhu cầu tăng" in x["text"]
+    assert x["text"].startswith("With receipts down 20%") and "the need rises" in x["text"]
     assert x["warn"]  # the advice changes: no short-term loan any more
-    assert view.explain_change(base, base, {})["text"].startswith("Chưa có giả định")
+    assert view.explain_change(base, base, {})["text"].startswith("No assumptions yet")
 
 
 # ---------------------------------------------------------------- temporary gap or structural burn, evidence, data quality
@@ -58,12 +58,12 @@ def test_explanation_names_what_changed():
 def test_nature_of_the_gap(sme, kind):
     n = insight.nature(run_case(sme))
     assert n["kind"] == kind
-    assert n["insight"] and "duyệt" not in n["insight"]
+    assert n["insight"] and "approv" not in n["insight"].lower()
 
 
 def test_structural_case_never_reads_as_a_financing_opportunity():
     n = insight.nature(run_case("SME0007"))
-    assert any(r["side"] == "co_cau" for r in n["rows"]) and n["role"] == "Ngăn khoản vay không phù hợp"
+    assert any(r["side"] == "co_cau" for r in n["rows"]) and n["role"] == "Prevent an unsuitable loan"
 
 
 def test_evidence_chain_links_records_and_flags_what_to_verify():
@@ -91,7 +91,7 @@ def test_matrix_has_vpbank_noncredit_and_do_nothing():
     m = view.matrix(run_case("SME0009"))
     keys = [c["key"] for c in m["cols"]]
     assert keys[0] == "P-MB-WC" and "P-VPB-REV" in keys and keys[-1] == "none"
-    assert any(c["tag"] == "Phi tín dụng" for c in m["cols"])
+    assert any(c["tag"] == "Non-credit" for c in m["cols"])
     assert "× (" in m["cols"][0]["cells"]["cost"]["tip"]
     assert m["why"]["better"]  # what would make the VPBank option the better choice
 
@@ -99,8 +99,8 @@ def test_matrix_has_vpbank_noncredit_and_do_nothing():
 def test_matrix_for_do_not_borrow_proposes_not_borrowing():
     m = view.matrix(run_case("SME0007"))
     none = m["cols"][-1]
-    assert none["key"] == "none" and none["tag"] == "Đề xuất"
-    assert all(c["tag"] != "Đề xuất" for c in m["cols"][:-1])
+    assert none["key"] == "none" and none["tag"] == "Proposed"
+    assert all(c["tag"] != "Proposed" for c in m["cols"][:-1])
 
 
 # ---------------------------------------------------------------- web: scenario panel and RM edits
@@ -111,7 +111,7 @@ def test_sensitivity_api_does_not_save(agreed):
     assert j["scenario"]["need"] > j["base"]["need"]
     assert audit.get_scenario("SME0009") == {}
     html = agreed.get("/api/cases/SME0009/sensitivity?delay_days=15&format=html").get_data(as_text=True)
-    assert "Theo giả định" in html and "<script" in html  # chart data for the hover layer
+    assert "With assumptions" in html and "<script" in html  # chart data for the hover layer
 
 
 def test_sensitivity_needs_consent(client):
@@ -128,17 +128,17 @@ def test_saving_a_scenario_withdraws_the_approval(agreed):
 
 
 def test_rm_edit_needs_a_reason_and_passes_the_guard(agreed):
-    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": "Tôi sẽ gọi anh chị để chuẩn bị hồ sơ."})
-    assert r.status_code == 422 and "lý do" in r.get_json()["error"]
-    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": "Khoản vay của anh chị đã được duyệt.", "reason": "thử"})
+    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": "I will call you to prepare the application."})
+    assert r.status_code == 422 and "reason" in r.get_json()["error"]
+    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": "Your loan has been approved.", "reason": "test"})
     assert r.status_code == 422
-    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": "Anh chị có thể vay 9 tỷ.", "reason": "thử"})
+    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": "You can borrow VND 9bn.", "reason": "test"})
     assert r.status_code == 422  # a figure the engine did not compute
 
 
 def test_rm_edit_is_approved_with_its_audit_trail(agreed):
-    note = "Tôi sẽ gọi anh chị để cùng chuẩn bị hồ sơ."
-    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": note, "reason": "Thêm lời nhắn cho khách"})
+    note = "I will call you to prepare the application together."
+    r = agreed.post("/api/cases/SME0009/draft", json={"rm_note": note, "reason": "Added a message for the customer"})
     assert r.status_code == 200 and r.get_json()["saved"]
     d = audit.get_draft("SME0009")
     assert d["edits"] == {"rm_note": note} and d["original"] == {"rm_note": ""} and d["reason"]
@@ -149,21 +149,21 @@ def test_rm_edit_is_approved_with_its_audit_trail(agreed):
     events = [x["event"] for x in audit.read_log("SME0009")]
     assert "rm_draft_saved" in events
     log = agreed.get("/audit?case=SME0009").get_data(as_text=True)
-    assert "RM sửa bản nháp" in log and "Thêm lời nhắn cho khách" in log
+    assert "RM edited draft" in log and "Added a message for the customer" in log
 
 
 def test_case_page_shows_the_workspace(agreed):
     html = agreed.get("/case/SME0009").get_data(as_text=True)
-    for s in ("Việc cần làm tiếp", "Nhận định của trợ lý AI", "Phương án tài trợ", "Mô phỏng kịch bản", "Bản đề xuất tư vấn",
-              "Bằng chứng và lập luận", "Trước khi gửi khách", "Khuyến nghị có điều kiện", "Phạm vi: thị trường",
-              "chưa phải quyết định cấp tín dụng", "Phương án VPBank (mục 6.3)", "Dữ liệu chốt 03/12/2026"):
+    for s in ("Next steps", "AI assistant’s view", "Financing options", "Scenario simulation", "Draft advice",
+              "Evidence and reasoning", "Before sending to the customer", "Conditional recommendation", "Scope: market",
+              "not a credit decision", "VPBank option (section 6.3)", "Data as of 03/12/2026"):
         assert s in html, s
     for old in ("analyze", "forecast", "evaluate", "recommend", "approve"):  # old deep links land on the tab that holds them
         assert f'id="{old}" class="anchor"' in html, old
     html = agreed.get("/case/SME1091").get_data(as_text=True)
-    assert "Phạm vi: chỉ VPBank" in html and "Khuyến nghị có điều kiện" not in html  # repaid by a confirmed receivable
+    assert "Scope: VPBank only" in html and "Conditional recommendation" not in html  # repaid by a confirmed receivable
     html = agreed.get("/case/SME0009/profile").get_data(as_text=True)
-    assert "Cần xác minh trước" in html and 'id="kpi"' in html
+    assert "Verify first" in html and 'id="kpi"' in html
 
 
 # ---------------------------------------------------------------- P0 fixes from the UX review
@@ -171,7 +171,7 @@ def test_financing_rows_lead_with_the_date_that_pays_on_time():
     """SME1091 needs the money on 19/12. Filing by 22/12 only works if the owner bridges 7 days alone, so the row says 15/12 first."""
     rows = view.financing_rows(run_case("SME1091"))
     w = rows[0]["when"]
-    assert rows[0]["fit"] == "full" and w["head"] == "Nộp trước 15/12" and "22/12" in w["sub"] and "7 ngày" in w["sub"]
+    assert rows[0]["fit"] == "full" and w["head"] == "File by 15/12" and "22/12" in w["sub"] and "7 days" in w["sub"]
     kinds = [x["fit"] for x in rows]
     assert kinds[-1] == "none" and "nc" in kinds and "part" in kinds
 
@@ -187,7 +187,7 @@ def test_owner_page_calls_the_cost_a_total_not_interest():
     from wcf.customer import customer_page
     page = customer_page(run_case("SME0009"))
     labels = [f["label"] for f in page["facts"]]
-    assert "Tổng chi phí ước tính" in labels and "Tiền lãi ước tính" not in labels
+    assert "Estimated total cost" in labels and "Estimated interest" not in labels
 
 
 def test_data_contradiction_blocks_approval_until_confirmed(agreed):
@@ -196,16 +196,16 @@ def test_data_contradiction_blocks_approval_until_confirmed(agreed):
     assert agreed.post("/api/cases/SME1319/review", json={"status": "approved", "ack_blockers": True}).status_code == 422  # needs a note
     assert agreed.get(khach("SME1319")).status_code == 403
     assert any(x["event"] == "rm_review_blocked" and x["details"].get("blockers") for x in audit.read_log("SME1319"))
-    rv = agreed.post("/api/cases/SME1319/review", json={"status": "approved", "ack_blockers": True, "note": "Đã gọi chủ hộ đối chiếu sổ"}).get_json()
+    rv = agreed.post("/api/cases/SME1319/review", json={"status": "approved", "ack_blockers": True, "note": "Called the owner and checked the books"}).get_json()
     assert rv["status"] == "approved" and rv["blockers_confirmed"]
     html = agreed.get("/case/SME1319").get_data(as_text=True)
-    assert "Đã duyệt" in html
+    assert "Advice approved" in html
 
 
 def test_web_form_shows_the_confirmation_for_blocked_cases(agreed):
     html = agreed.get("/case/SME1319").get_data(as_text=True)
-    assert 'name="ack"' in html and "mâu thuẫn dữ liệu chặn duyệt" in html
+    assert 'name="ack"' in html and "data contradiction(s) blocking approval" in html
     r = agreed.post("/case/SME1319/review", data={"status": "approved", "from": "rm"})
-    assert r.status_code == 422 and "mâu thuẫn dữ liệu" in r.get_data(as_text=True)
+    assert r.status_code == 422 and "data contradiction" in r.get_data(as_text=True)
     html = agreed.get("/case/SME0009").get_data(as_text=True)
     assert 'name="ack"' not in html  # no contradiction, one-click approval

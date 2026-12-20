@@ -10,37 +10,38 @@ in which the forecast balance is back above the buffer.
 from datetime import date, timedelta
 
 from . import eligibility as EL
+from .i18n_data import HOUSEHOLD
 from .forecast import cash_position, simulate_financing, week_dates, week_of
 from .fmt import num
 from .params import P, eval_date, documents
 
 GROUP_LABEL = {
-    "han_muc_san_co": "Hạn mức sẵn có", "thau_chi": "Thấu chi", "vay_von_luu_dong": "Vay vốn lưu động",
-    "bao_thanh_toan": "Bao thanh toán", "tai_tro_don_hang": "Tài trợ đơn hàng", "tai_tro_chuoi": "Tài trợ chuỗi cung ứng",
-    "xuat_khau": "Chiết khấu chứng từ xuất khẩu", "nong_nghiep": "Vay thời vụ nông nghiệp", "tmdt": "Ứng vốn doanh thu sàn",
-    "fintech": "Vay nhanh fintech",
+    "han_muc_san_co": "Existing credit line", "thau_chi": "Overdraft", "vay_von_luu_dong": "Working-capital loan",
+    "bao_thanh_toan": "Factoring", "tai_tro_don_hang": "Purchase order financing", "tai_tro_chuoi": "Supply chain finance",
+    "xuat_khau": "Export document discounting", "nong_nghiep": "Seasonal agricultural loan", "tmdt": "Marketplace revenue advance",
+    "fintech": "Fintech quick loan",
 }
 SELF_LIQUIDATING = ("khoan_phai_thu", "chuoi_cung_ung", "don_hang")
 RISK_NOTE = {
-    "han_muc_san_co": "Dùng hết hạn mức sẵn có làm giảm vùng đệm cho các khoản chi bất ngờ.",
-    "thau_chi": "Thấu chi là nguồn ngắn hạn; nếu dòng thu chậm, dư nợ kéo dài và chi phí tăng.",
-    "vay_von_luu_dong": "Cần tài sản/hàng tồn được định giá; giải ngân theo chứng từ nên phải chuẩn bị hồ sơ sớm.",
-    "bao_thanh_toan": "Phụ thuộc người mua thanh toán đúng hạn; nếu người mua chậm trả, doanh nghiệp vẫn phải hoàn trả.",
-    "tai_tro_don_hang": "Rủi ro giao hàng: nếu đơn hàng bị hủy hoặc trễ, nguồn trả nợ không còn.",
-    "tai_tro_chuoi": "Phụ thuộc doanh nghiệp đầu chuỗi; giới hạn theo chương trình của người mua.",
-    "xuat_khau": "Rủi ro bộ chứng từ có sai sót và rủi ro tỷ giá.",
-    "nong_nghiep": "Rủi ro mùa vụ và giá nông sản lúc thu hoạch.",
-    "tmdt": "Kỳ hạn rất ngắn; phụ thuộc lịch đối soát của sàn.",
-    "fintech": "Chi phí cao; chỉ nên dùng ngắn hạn khi các kênh khác không kịp.",
+    "han_muc_san_co": "Using up the existing line leaves less room for unexpected payments.",
+    "thau_chi": "An overdraft is short-term money; if receipts slow down, the balance stays drawn and the cost grows.",
+    "vay_von_luu_dong": "Needs valued assets or inventory; disbursed against documents, so prepare the file early.",
+    "bao_thanh_toan": "Depends on the buyer paying on time; if the buyer pays late, the business still has to repay.",
+    "tai_tro_don_hang": "Delivery risk: if the order is cancelled or late, the repayment source disappears.",
+    "tai_tro_chuoi": "Depends on the anchor buyer; limited by the buyer's programme.",
+    "xuat_khau": "Risk of document discrepancies and exchange-rate risk.",
+    "nong_nghiep": "Crop-season risk and produce prices at harvest.",
+    "tmdt": "Very short tenor; depends on the marketplace settlement calendar.",
+    "fintech": "Expensive; use only short-term when other channels are too slow.",
 }
 # products whose risk differs from their group's note
 RISK_BY_PRODUCT = {
-    "P-VPB-HKD": "Tín chấp theo dòng tiền của hộ: doanh thu giảm là không còn nguồn trả; cần đối chiếu sao kê với hóa đơn điện tử.",
-    "P-VPB-REV": "Phí 1% tính trên mỗi khoản; dùng tài sản hoặc hàng tồn thì phải định giá trước khi giải ngân.",
-    "P-TCB-OD": "Tín chấp, trần 2 tỷ; nếu dòng thu chậm, dư nợ kéo dài và chi phí tăng.",
-    "P-VPB-OD-HDDT": "Lãi cao hơn vay có bảo đảm; trần 500 triệu nên chỉ bù khoản thiếu nhỏ.",
-    "P-VPB-GROW": "Lãi cao, trần 500 triệu; chỉ nên dùng ngắn hạn khi các kênh khác không kịp.",
-    "P-MB-WC": "Hàng tồn phải được định giá (ứng 40% giá trị) và không được bán rút khỏi kho khi chưa trả nợ; chuẩn bị hồ sơ sớm.",
+    "P-VPB-HKD": "Unsecured, based on the household's cash flow: if sales fall, the repayment source goes; check statements against e-invoices.",
+    "P-VPB-REV": "1% fee on each drawing; assets or inventory used as security must be valued before disbursement.",
+    "P-TCB-OD": "Unsecured, capped at VND 2bn; if receipts slow down, the balance stays drawn and the cost grows.",
+    "P-VPB-OD-HDDT": "Higher rate than secured lending; the VND 500m cap only covers small gaps.",
+    "P-VPB-GROW": "High rate, capped at VND 500m; use only short-term when other channels are too slow.",
+    "P-MB-WC": "Inventory must be valued (40% advance) and may not leave the warehouse before repayment; prepare the file early.",
 }
 
 
@@ -61,8 +62,8 @@ def timing(case, pos, as_of=None, base_pos=None):
     first = pos["first_below_buffer_week"]
     first_start = week_dates(first)[0] if first else None
     needed_by = critical or first_start
-    basis = "ngày chi bắt buộc ghi trong hồ sơ" if critical else (
-        f"ngày đầu tuần {first}, tuần đầu tiên số dư dưới mức an toàn" if first else None)
+    basis = "mandatory payment date in the file" if critical else (
+        f"first day of week {first}, the first week below the safety buffer" if first else None)
     base_first = base_pos["first_below_buffer_week"] if base_pos else first
     if critical and pos.get("scenario_applied") and first != base_first:
         if first is None:
@@ -72,9 +73,9 @@ def timing(case, pos, as_of=None, base_pos=None):
             moved = [_date(m.get("to_date")) for m in pos["scenario_applied"] if m["direction"] == "outflow" and m.get("to_date")]
             inside = [d for d in moved if d and s <= d <= e]
             needed_by = min(inside) if inside else s
-            basis = f"kịch bản what-if dời thiếu hụt sang tuần {first}"
+            basis = f"what-if scenario moves the shortfall to week {first}"
         elif first_start < critical:
-            needed_by, basis = first_start, f"kịch bản what-if làm thiếu hụt đến sớm từ tuần {first}"
+            needed_by, basis = first_start, f"what-if scenario brings the shortfall forward to week {first}"
     if needed_by and needed_by < ev:
         needed_by = ev
     days_to = (needed_by - ev).days if needed_by else None
@@ -91,14 +92,14 @@ def timing(case, pos, as_of=None, base_pos=None):
 
 def rate_for(case, p):
     if p.nguon_tai_san == "han_muc_hien_huu":
-        return float(case.lai_suat_han_muc_hien_huu), "lãi suất hạn mức hiện hữu của hồ sơ"
+        return float(case.lai_suat_han_muc_hien_huu), "rate of the existing line in the file"
     lo, hi = float(p.lai_suat_nam_toi_thieu), float(p.lai_suat_nam_toi_da)
     if lo == hi:
-        return lo, "lãi suất cố định trong danh mục"
+        return lo, "fixed rate in the product list"
     pos = P("cic_rate_position")[str(int(min(case.nhom_no_cic, 5)))]
     if case.so_nam_hoat_dong < P("young_business_years"):
         pos = min(1.0, pos + P("young_business_rate_add"))
-    return round(lo + pos * (hi - lo), 4), f"nội suy trong dải {lo:.1%}-{hi:.1%} theo CIC (giả định minh họa)"
+    return round(lo + pos * (hi - lo), 4), f"interpolated in the {lo:.1%}-{hi:.1%} range by CIC group (illustrative assumption)"
 
 
 def _source_value(case, p):
@@ -115,8 +116,8 @@ def _source_value(case, p):
 def _cap(case, p):
     cap = float(p.han_muc_toi_da_vnd)
     if p.ma_san_pham == "P-VPB-REV" and case.loai_tsbd not in EL.HARD | EL.INVENTORY:
-        return P("rev_unsecured_cap_vnd"), "tín chấp theo CIC + doanh thu: trần 2 tỷ"
-    return (cap if cap > 0 else None), "trần sản phẩm"
+        return P("rev_unsecured_cap_vnd"), "unsecured by CIC + revenue: VND 2bn cap"
+    return (cap if cap > 0 else None), "product cap"
 
 
 def _repay(end, text, kind, plain, **extra):
@@ -147,33 +148,33 @@ def repayment_source(repo, case, p, pos, needed_by, amount):
         for r in conf.itertuples():
             acc += r.con_lai_vnd
             if acc * adv >= amount - 1:
-                return _repay(r.due, f"Khoản phải thu đã xác nhận {r.invoice_id} của {r.ten_khach_hang}, {num(r.con_lai_vnd)} VND, dự kiến thu {r.due:%d/%m/%Y}",
-                              "receivable", f"tiền {r.ten_khach_hang.lower()} thanh toán, dự kiến ngày {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
+                return _repay(r.due, f"Confirmed receivable {r.invoice_id} from {r.ten_khach_hang}, VND {num(r.con_lai_vnd)}, expected {r.due:%d/%m/%Y}",
+                              "receivable", f"payment from {r.ten_khach_hang[:1].lower() + r.ten_khach_hang[1:]}, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
     if src == "don_hang":
         so = repo.rows("sales_orders", case.sme_id)
         so = so[so.la_nguon_tai_tro_don_hang == 1]
         if len(so):
             r = so.sort_values("ngay_thu_tien_du_kien").iloc[-1]
             d = _date(r.ngay_thu_tien_du_kien)
-            return _repay(d, f"Tiền thu từ hợp đồng {r.order_id} với {r.ten_khach_hang}, {num(r.gia_tri_hop_dong_vnd)} VND, dự kiến thu {d:%d/%m/%Y}",
-                          "order", f"tiền thu từ hợp đồng đã ký với {r.ten_khach_hang.lower()}, dự kiến ngày {d:%d/%m/%Y}", buyer=r.ten_khach_hang)
+            return _repay(d, f"Proceeds of contract {r.order_id} with {r.ten_khach_hang}, VND {num(r.gia_tri_hop_dong_vnd)}, expected {d:%d/%m/%Y}",
+                          "order", f"proceeds of the signed contract with {r.ten_khach_hang[:1].lower() + r.ten_khach_hang[1:]}, expected on {d:%d/%m/%Y}", buyer=r.ten_khach_hang)
     if src == "chung_tu_xuat":
         ex = ar[ar.bo_chung_tu_xuat == 1].sort_values("due")
         if len(ex):
             r = ex.iloc[-1]
-            return _repay(r.due, f"Tiền thu theo bộ chứng từ xuất khẩu {r.invoice_id} ({r.ten_khach_hang}), dự kiến {r.due:%d/%m/%Y}",
-                          "export", f"tiền hàng xuất khẩu, dự kiến ngày {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
+            return _repay(r.due, f"Proceeds of export documents {r.invoice_id} ({r.ten_khach_hang}), expected {r.due:%d/%m/%Y}",
+                          "export", f"export proceeds, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
     if src == "san_tmdt":
         mk = ar[ar.phan_loai_khach == "san_tmdt"].sort_values("due")
         if len(mk):
             r = mk.iloc[-1]
-            return _repay(r.due, f"Doanh thu sàn TMĐT chờ về ({r.ten_khach_hang}), dự kiến {r.due:%d/%m/%Y}", "marketplace",
-                          f"doanh thu sàn đang chờ về, dự kiến ngày {r.due:%d/%m/%Y}")
+            return _repay(r.due, f"Marketplace sales pending ({r.ten_khach_hang}), expected {r.due:%d/%m/%Y}", "marketplace",
+                          f"marketplace sales pending, expected on {r.due:%d/%m/%Y}")
         d = needed_by + timedelta(days=P("ecom_payout_days"))
-        return _repay(d, f"Doanh thu sàn chờ về, giả định sàn trả sau {P('ecom_payout_days')} ngày", "marketplace", f"doanh thu sàn đang chờ về, dự kiến ngày {d:%d/%m/%Y}")
+        return _repay(d, f"Marketplace sales pending, assuming payout after {P('ecom_payout_days')} days", "marketplace", f"marketplace sales pending, expected on {d:%d/%m/%Y}")
     if src == "nong_san" and _date(case.ngay_thu_vu_du_kien):
         d = _date(case.ngay_thu_vu_du_kien)
-        return _repay(d, f"Tiền bán nông sản vụ thu hoạch dự kiến {d:%d/%m/%Y}", "harvest", f"tiền bán nông sản vụ thu hoạch, dự kiến ngày {d:%d/%m/%Y}")
+        return _repay(d, f"Harvest sales expected {d:%d/%m/%Y}", "harvest", f"harvest sales, expected on {d:%d/%m/%Y}")
     return general_repayment(repo, case, pos, needed_by, amount)
 
 
@@ -194,11 +195,11 @@ def general_repayment(repo, case, pos, needed_by=None, amount=0.0):
         end = week_dates(P("horizon_weeks"))[1]
         if pos.get("recovers_after_horizon"):
             end = end + timedelta(days=pos["est_days_after_horizon"])
-            return _repay(end, f"Dòng tiền kinh doanh sau tuần 26: theo xu hướng bình quân mỗi tuần {num(pos['underlying_weekly_trend'])} VND (đã bỏ khoản thu đột biến lớn nhất), "
-                          f"số dư trở lại mức an toàn khoảng {end:%d/%m/%Y} (ngoại suy, RM cần xác minh)", "extrapolated",
-                          f"lợi nhuận kinh doanh tích lũy, dự kiến đến khoảng {end:%d/%m/%Y}")
-        return _repay(end, "Chưa xác định được nguồn trả nợ: số dư không trở lại mức an toàn và xu hướng không cải thiện", "none",
-                      "chưa xác định được nguồn tiền trả nợ")
+            return _repay(end, f"Business cash flow after week 26: at the average weekly trend of VND {num(pos['underlying_weekly_trend'])} (largest one-off receipt removed), "
+                          f"the balance returns to the safety buffer around {end:%d/%m/%Y} (extrapolated, the RM should verify)", "extrapolated",
+                          f"accumulated business profit, expected around {end:%d/%m/%Y}")
+        return _repay(end, "No repayment source identified: the balance does not return to the safety buffer and the trend does not improve", "none",
+                      "no repayment source identified yet")
     s, e = week_dates(rw)
     w = pos["weeks"][rw - 1]
     window = f"{s:%d/%m}-{e:%d/%m/%Y}"
@@ -206,9 +207,9 @@ def general_repayment(repo, case, pos, needed_by=None, amount=0.0):
     named = ar[(ar.due >= s) & (ar.due <= e)].sort_values("con_lai_vnd", ascending=False)
     if len(named) and float(named.iloc[0].con_lai_vnd) >= amount:  # one invoice that repays the whole loan
         r = named.iloc[0]
-        return _repay(r.due, f"Khoản phải thu {r.invoice_id} của {r.ten_khach_hang}, {num(r.con_lai_vnd)} VND, dự kiến thu "
-                      f"{r.due:%d/%m/%Y} (tuần {rw}, khi số dư trở lại trên mức an toàn)", "receivable",
-                      f"tiền {r.ten_khach_hang.lower()} thanh toán, dự kiến ngày {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
+        return _repay(r.due, f"Receivable {r.invoice_id} from {r.ten_khach_hang}, VND {num(r.con_lai_vnd)}, expected "
+                      f"{r.due:%d/%m/%Y} (week {rw}, when the balance is back above the safety buffer)", "receivable",
+                      f"payment from {r.ten_khach_hang[:1].lower() + r.ten_khach_hang[1:]}, expected on {r.due:%d/%m/%Y}", buyer=r.ten_khach_hang, invoice=r.invoice_id)
     inflows = sorted(x["thu"] for x in pos["weeks"])
     base = inflows[len(inflows) // 2]
     spike = w["thu"] - base
@@ -216,19 +217,19 @@ def general_repayment(repo, case, pos, needed_by=None, amount=0.0):
         bill = _critical_bill(repo, case, needed_by)
         if bill is not None and 0.8 <= spike / float(bill.con_lai_vnd) <= 1.5:
             link = {"id": bill.bill_id, "amount": float(bill.con_lai_vnd), "due": bill.due}
-            return _repay(s, f"Tiền bán lô hàng nhập bằng hóa đơn {bill.bill_id} ({num(bill.con_lai_vnd)} VND, hạn {bill.due:%d/%m/%Y}), dự kiến về {window}: "
-                          f"tuần đó thu {num(w['thu'])} VND, cao hơn tuần bình thường khoảng {num(spike)} VND. Suy luận từ dự báo, chưa có hóa đơn bán hoặc hợp đồng: RM cần xác minh",
-                          "forecast", f"tiền bán lô hàng sắp nhập, dự kiến về khoảng {window}", spike=spike, linked_bill=link)
-        return _repay(s, f"Khoản thu lớn dự kiến về {window}: {num(w['thu'])} VND, cao hơn tuần bình thường khoảng {num(spike)} VND; "
-                      "chưa gắn với hóa đơn hoặc hợp đồng cụ thể nên RM cần xác minh", "forecast",
-                      f"khoản thu lớn từ bán hàng, dự kiến về khoảng {window}", spike=spike)
-    return _repay(s, f"Dòng thu kinh doanh tích lũy đến {window} ({num(w['thu'])} VND trong tuần), khi số dư trở lại trên mức an toàn; "
-                  "không có một hóa đơn lớn riêng lẻ nên RM cần xác minh", "forecast", f"tiền bán hàng hằng tuần, dự kiến đủ trả vào khoảng {window}")
+            return _repay(s, f"Sales of the goods bought on invoice {bill.bill_id} (VND {num(bill.con_lai_vnd)}, due {bill.due:%d/%m/%Y}), expected {window}: "
+                          f"that week brings in VND {num(w['thu'])}, about VND {num(spike)} above a normal week. Inferred from the forecast, no sales invoice or contract yet: the RM should verify",
+                          "forecast", f"sales of the incoming goods, expected around {window}", spike=spike, linked_bill=link)
+        return _repay(s, f"Large receipt expected {window}: VND {num(w['thu'])}, about VND {num(spike)} above a normal week; "
+                      "not tied to a specific invoice or contract, so the RM should verify", "forecast",
+                      f"a large sales receipt, expected around {window}", spike=spike)
+    return _repay(s, f"Accumulated business receipts up to {window} (VND {num(w['thu'])} that week), when the balance is back above the safety buffer; "
+                  "no single large invoice, so the RM should verify", "forecast", f"weekly sales receipts, expected to be enough around {window}")
 
 
 def doc_checklist(repo, case, group, code=None):
     cfg = documents()
-    hkd = case.loai_hinh == "Hộ kinh doanh"
+    hkd = case.loai_hinh == HOUSEHOLD
     have = {r.ma_ho_so: r.trang_thai for r in repo.rows("credit_file_items", case.sme_id).itertuples()}
     items = []
     for d in cfg["general_household" if hkd else "general_enterprise"]:
@@ -236,7 +237,7 @@ def doc_checklist(repo, case, group, code=None):
         items.append({**d, "status": st, "scope": "chung"})
     specific = cfg.get("by_product", {}).get(code)
     for d in (specific if specific is not None else cfg["by_group"].get(group, [])):
-        items.append({**d, "status": "can_bo_sung", "scope": "theo sản phẩm"})
+        items.append({**d, "status": "can_bo_sung", "scope": "for this product"})
     return items
 
 
@@ -305,7 +306,7 @@ def evaluate_products(repo, case, pos, tm, prefs=None):
         if p.ma_san_pham == "P-VPB-REV" and case.loai_tsbd in EL.HARD | EL.INVENTORY:
             unsecured_ok = case.nhom_no_cic == 1 and case.doanh_thu_12_thang_vnd >= 20e9
             if no_collateral and unsecured_ok:  # condition 10 also accepts CIC 1 + revenue >= 20bn, capped
-                limits["cap"], cap_note = P("rev_unsecured_cap_vnd"), "tín chấp theo CIC + doanh thu: trần 2 tỷ"
+                limits["cap"], cap_note = P("rev_unsecured_cap_vnd"), "unsecured by CIC + revenue: VND 2bn cap"
             else:
                 limits["source"] = float(case.gia_tri_tsbd_vnd)
                 row["uses_collateral"] = True
@@ -358,7 +359,7 @@ def score(row, tm, focus=False):
         s -= P("tenor_penalty_points")
     bonus = P("self_liquidating_bonus") if focus and row["source_type"] in SELF_LIQUIDATING else 0
     return round(min(100.0, s + bonus), 1), {"coverage": cov, "cost": cost_score, "timeliness": timely, "tenor": tenor, "segment_bonus": bonus,
-                         "weights": "khẩn cấp" if tm["urgent"] else "bình thường"}
+                         "weights": "urgent" if tm["urgent"] else "normal"}
 
 
 def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
@@ -379,18 +380,18 @@ def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
         wk = week_of(d)
         if first <= wk <= low:
             moves.append({"direction": "outflow", "amount": it["con_lai"], "from_week": wk,
-                          "to_week": week_of(d + timedelta(days=ext)), "label": f"Giãn {it['id']}", "to_date": (d + timedelta(days=ext)).isoformat()})
-            names.append(f"{it['ncc']} ({it['id']}, hạn {d:%d/%m/%Y}, {num(it['con_lai'])} VND)")
+                          "to_week": week_of(d + timedelta(days=ext)), "label": f"Extend {it['id']}", "to_date": (d + timedelta(days=ext)).isoformat()})
+            names.append(f"{it['ncc']} ({it['id']}, due {d:%d/%m/%Y}, VND {num(it['con_lai'])})")
     if moves:
         new = cash_position(case, fc_rows, {"moves": moves})
         relief = max(0.0, min(need, new["min_balance"] - pos["min_balance"]))
         if relief > 0:
             opts.append({"code": "NC-SUPPLIER", "type": "non_credit", "eligible": True,
-                         "name": f"Đàm phán giãn thanh toán nhà cung cấp thêm {ext} ngày",
-                         "group_label": "Điều khoản nhà cung cấp", "amount": relief, "coverage": relief / need,
-                         "cost": 0.0, "certainty": "Phụ thuộc nhà cung cấp đồng ý; có thể mất chiết khấu thanh toán sớm",
-                         "docs_note": "Phụ lục hợp đồng hoặc thư đồng ý giãn nợ của nhà cung cấp", "risk": "Nhà cung cấp có thể từ chối, siết điều khoản hoặc bỏ chiết khấu trả sớm",
-                         "detail": "Hóa đơn trong cửa sổ thiếu hụt: " + "; ".join(names),
+                         "name": f"Negotiate {ext} more days with the supplier",
+                         "group_label": "Supplier terms", "amount": relief, "coverage": relief / need,
+                         "cost": 0.0, "certainty": "Depends on the supplier agreeing; may lose an early-payment discount",
+                         "docs_note": "Contract annex or the supplier's letter agreeing to the extension", "risk": "The supplier may refuse, tighten terms or drop the early-payment discount",
+                         "detail": "Invoices in the shortfall window: " + "; ".join(names),
                          "remaining_need_after": max(0.0, need - relief), "moves": moves})
     # 2) collect overdue receivables / ask the largest buyer to pay early
     ar_items = analysis["receivables"]["items"]
@@ -398,11 +399,11 @@ def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
     if overdue:
         amt = sum(i["con_lai"] for i in overdue)
         opts.append({"code": "NC-COLLECT", "type": "non_credit", "eligible": True,
-                     "name": "Thu hồi phải thu quá hạn", "group_label": "Thu nợ",
+                     "name": "Collect overdue receivables", "group_label": "Collections",
                      "amount": None, "coverage": None, "pull_forward": amt, "cost": 0.0,
-                     "certainty": "Thấp-trung bình: khoản đã quá hạn, chờ khách xác nhận ngày trả",
-                     "docs_note": "Biên bản đối chiếu công nợ, lịch trả của khách", "risk": "Khách có thể tiếp tục trễ; ép thu ảnh hưởng quan hệ bán hàng",
-                     "detail": f"{len(overdue)} hóa đơn quá hạn, tổng {num(amt)} VND. Chỉ kéo tiền về sớm hơn: dự báo đã gồm hóa đơn đang mở nên không trừ vào nhu cầu"})
+                     "certainty": "Low to medium: already overdue, waiting for the buyer to confirm a date",
+                     "docs_note": "Receivable reconciliation and the buyer's payment schedule", "risk": "The buyer may stay late; pressing hard can hurt the sales relationship",
+                     "detail": f"{len(overdue)} overdue invoices, VND {num(amt)} in total. It only brings cash in earlier: the forecast already includes open invoices, so it does not reduce the need"})
     nb = tm["needed_by"]
     later = sorted([i for i in ar_items if i["trang_thai"] != "qua_han" and _date(i["du_kien"]) and nb and _date(i["du_kien"]) > nb],
                    key=lambda i: -i["con_lai"])
@@ -410,22 +411,22 @@ def non_credit_options(repo, case, pos, tm, fc_rows, analysis):
         it = later[0]
         d = _date(it["du_kien"])
         mv = [{"direction": "inflow", "amount": it["con_lai"], "from_week": week_of(d), "to_week": week_of(nb),
-               "label": f"Thu sớm {it['id']}"}]
+               "label": f"Collect {it['id']} early"}]
         if 1 <= week_of(d) <= P("horizon_weeks"):
             new = cash_position(case, fc_rows, {"moves": mv})
             relief = max(0.0, min(need, new["min_balance"] - pos["min_balance"]))
             if relief > 0:
                 opts.append({"code": "NC-EARLYPAY", "type": "non_credit", "eligible": True,
-                             "name": f"Đề nghị {it['khach']} thanh toán sớm", "group_label": "Thu nợ sớm",
+                             "name": f"Ask {it['khach']} to pay early", "group_label": "Early collection",
                              "amount": relief, "coverage": relief / need, "cost": 0.0,
-                             "certainty": "Thấp: người mua lớn hiếm khi trả trước hạn nếu không có chiết khấu",
-                             "docs_note": "Thỏa thuận thanh toán sớm, mức chiết khấu", "risk": "Thường phải giảm giá cho người mua; mức giảm chưa có trong dữ liệu",
-                             "detail": f"Hóa đơn {it['id']} {num(it['con_lai'])} VND, hạn {d:%d/%m/%Y}",
+                             "certainty": "Low: large buyers rarely pay early without a discount",
+                             "docs_note": "Early-payment agreement and the discount rate", "risk": "Usually needs a discount for the buyer; the rate is not in the data",
+                             "detail": f"Invoice {it['id']} VND {num(it['con_lai'])}, due {d:%d/%m/%Y}",
                              "remaining_need_after": max(0.0, need - relief), "moves": mv})
     # 3) owner funds / smaller scope - always listed, amount unknown
-    opts.append({"code": "NC-OWNER", "type": "non_credit", "eligible": True, "name": "Vốn chủ sở hữu hoặc giảm quy mô mua hàng",
-                 "group_label": "Vốn chủ / quy mô", "amount": None, "coverage": None, "cost": 0.0,
-                 "certainty": "Phụ thuộc khả năng của chủ doanh nghiệp; cần RM hỏi trực tiếp",
-                 "docs_note": "Không cần hồ sơ tín dụng", "risk": "Giảm mua hàng có thể mất doanh thu mùa cao điểm",
-                 "detail": "Dùng để bù phần nhu cầu mà kênh tài trợ không phủ hết"})
+    opts.append({"code": "NC-OWNER", "type": "non_credit", "eligible": True, "name": "Owner funds or smaller purchases",
+                 "group_label": "Owner funds / scale", "amount": None, "coverage": None, "cost": 0.0,
+                 "certainty": "Depends on the owner's means; the RM should ask directly",
+                 "docs_note": "No credit file needed", "risk": "Buying less may lose peak-season sales",
+                 "detail": "Covers the part of the need that financing does not"})
     return opts

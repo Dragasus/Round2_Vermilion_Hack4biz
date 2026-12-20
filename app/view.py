@@ -7,14 +7,14 @@ from wcf.forecast import week_dates
 from wcf.labels import collateral_req
 from wcf.params import P
 
-MONEY = re.compile(r"(-?\d{1,3}(?:\.\d{3})+) VND")
+MONEY = re.compile(r"VND (-?\d{1,3}(?:,\d{3})+)")
 ITEM = re.compile(r" ?\((?:A[PR]|DH|SO)-[A-Z0-9-]+\)| (?:A[PR]|DH|SO)-[A-Z0-9]+-\d+")
 
 
 def soft(text):
-    """Long amounts to short ones and no invoice codes: '2.881.755.000 VND' -> '2,88 tỷ'."""
-    text = re.sub(r"(\d\d/\d\d)-(\d\d/\d\d/\d{4})", r"\1 đến \2", text)
-    return ITEM.sub("", MONEY.sub(lambda m: fmt.vnd(float(m.group(1).replace(".", ""))), text))
+    """Long amounts to short ones and no invoice codes: 'VND 2,881,755,000' -> 'VND 2.88bn'."""
+    text = re.sub(r"(\d\d/\d\d)-(\d\d/\d\d/\d{4})", r"\1 to \2", text)
+    return ITEM.sub("", MONEY.sub(lambda m: fmt.vnd(float(m.group(1).replace(",", ""))), text))
 
 
 def _dm(x):
@@ -25,42 +25,42 @@ def answer(r):
     """Headline (the situation) and the line under it (the advice)."""
     pos, rec = r["forecast"], r["recommendation"]
     if not pos["need"]:
-        return {"head": "Khách đủ tiền trong 26 tuần tới", "sub": f"Lúc thấp nhất vẫn còn {fmt.vnd(pos['min_balance'])}. Chưa cần chào vay.", "tone": "ok"}
+        return {"head": "The customer has enough cash for the next 26 weeks", "sub": f"The lowest balance is still {fmt.vnd(pos['min_balance'])}. No loan offer needed yet.", "tone": "ok"}
     start = _dm(pos["weeks"][(pos["first_negative_week"] or pos["first_below_buffer_week"]) - 1]["start"])
-    head = (f"Khách thiếu {fmt.vnd(pos['factual_deficit'])}, bắt đầu từ {start}" if pos["factual_deficit"]
-            else f"Số dư của khách xuống dưới mức an toàn từ {start}")
+    head = (f"The customer is {fmt.vnd(pos['factual_deficit'])} short, starting {start}" if pos["factual_deficit"]
+            else f"The customer's balance falls below the safety level from {start}")
     if not rec["lending"]:
-        return {"head": head, "sub": {"khong_nen_vay_thieu_hut_co_cau": "Không nên cho vay thêm: khách đang lỗ từ vận hành, vay chỉ bù lỗ.",
-                                      "can_xac_minh_kha_nang_tra_no": "Chưa nên cho vay thêm: lợi nhuận hiện không đủ trả lãi nợ cũ.",
-                                      "khong_nen_vay_hop_dong_lo": "Không nên cho vay: hợp đồng khách sắp làm đang lỗ.",
-                                      "khong_nen_vay_ngan_han": "Không nên cho vay ngắn hạn: chưa thấy nguồn tiền nào để trả.",
-                                      "khong_du_dieu_kien_tin_dung": "Chưa có sản phẩm nào khách đủ điều kiện.",
-                                      "chua_can_vay_ngay": "Chưa cần vay ngay: thời điểm thiếu tiền còn xa.",
-                                      "khong_vay_dung_dem_ncc": "Chưa cần vay: xin nhà cung cấp cho trả chậm là đủ giữ mức an toàn."}.get(rec["decision"], rec["label"] + "."), "tone": "stop"}
+        return {"head": head, "sub": {"khong_nen_vay_thieu_hut_co_cau": "Do not lend more: the business is losing money on operations, a loan would only cover losses.",
+                                      "can_xac_minh_kha_nang_tra_no": "Do not lend more yet: current profit does not cover interest on existing debt.",
+                                      "khong_nen_vay_hop_dong_lo": "Do not lend: the contract the customer is about to fulfil loses money.",
+                                      "khong_nen_vay_ngan_han": "Do not offer a short-term loan: no repayment source in sight.",
+                                      "khong_du_dieu_kien_tin_dung": "The customer is not eligible for any product yet.",
+                                      "chua_can_vay_ngay": "No need to borrow yet: the shortfall is still far off.",
+                                      "khong_vay_dung_dem_ncc": "No need to borrow: more time from the supplier is enough to keep the safety level."}.get(rec["decision"], rec["label"] + "."), "tone": "stop"}
     p = rec["plan"]
     amount = fmt.vnd(rec["combo"]["amount"] if rec["combo"] else p["amount"])
     if p["deadline_status"] == "het_kip":
-        return {"head": head, "sub": f"Nên vay {amount}, nhưng không còn kịp: cần tiền ngày {_dm(r['timing']['needed_by'])}, giải ngân mất {p['disb_days']} ngày.", "tone": "warn"}
-    return {"head": head, "sub": f"Nên vay {amount}, nộp hồ sơ trước {_dm(p['on_time_by'] or p['submit_by'])}.", "tone": "lend"}
+        return {"head": head, "sub": f"Borrow {amount}, but it is too late: money needed on {_dm(r['timing']['needed_by'])}, disbursement takes {p['disb_days']} days.", "tone": "warn"}
+    return {"head": head, "sub": f"Borrow {amount}; file the application by {_dm(p['on_time_by'] or p['submit_by'])}.", "tone": "lend"}
 
 
 ASK = {
-    "R09": "Nguồn trả nợ mới chỉ là dự báo. Hỏi khách đã có đơn đặt hàng hay hợp đồng bán cho lô hàng này chưa.",
-    "D16": "Khách chưa ký giấy ủy quyền tra cứu CIC. Cần bản ký tay trước khi nộp hồ sơ.",
-    "D09": "Khách có hợp đồng mà chi phí làm cao hơn giá bán. Hỏi vì sao vẫn nhận.",
+    "R09": "The repayment source is only a forecast. Ask whether the customer already has an order or sales contract for this stock.",
+    "D16": "The customer has not signed the CIC check authorisation. A signed copy is needed before filing.",
+    "D09": "The customer has a contract that costs more to fulfil than it pays. Ask why they took it.",
 }
 
 
 def asks(r):
     """Things to settle before approving, most serious first."""
-    rank = {"cao": 0, "trung bình": 1}
+    rank = {"high": 0, "medium": 1}
     items = [(w["code"], w["level"], w["text"]) for w in r["recommendation"]["warnings"]] + [(c["code"], c["severity"], c["text"]) for c in r["analysis"]["data_checks"]]
-    rows = [{"code": c, "level": lv, "full": t, "text": ASK.get(c) or soft(t).replace(" Hệ thống dùng số trong hồ sơ để tính số tiền ứng", " Hỏi khách số nào đúng").rstrip(".") + "."}
+    rows = [{"code": c, "level": lv, "full": t, "text": ASK.get(c) or soft(t).replace(" The system uses the figure in the application to size the advance", " Ask the customer which figure is right").rstrip(".") + "."}
             for c, lv, t in items if lv in rank]
     plan = r["recommendation"]["plan"]
     if r["recommendation"]["lending"] and plan["missing_docs"]:
-        docs = [d.replace(" / ", " hoặc ") for d in plan["missing_docs"]]
-        rows.append({"code": "", "level": "trung bình", "full": "", "text": f"Còn thiếu {len(docs)} giấy tờ: " + "; ".join(x[:1].lower() + x[1:] for x in docs) + "."})
+        docs = [d.replace(" / ", " or ") for d in plan["missing_docs"]]
+        rows.append({"code": "", "level": "medium", "full": "", "text": f"{len(docs)} document(s) still missing: " + "; ".join(x[:1].lower() + x[1:] for x in docs) + "."})
     return sorted(rows, key=lambda x: rank[x["level"]])
 
 
@@ -73,17 +73,17 @@ def health(r):
     cap, warn = an["capacity"], P("interest_cover_warn")
     if cap["cover"] is not None:
         neg = cap["ebitda_12m"] < 0
-        add("Lợi nhuận so với lãi vay", "Đang lỗ" if neg else f"{cap['cover']:.1f} lần".replace(".", ","), 0 if neg else cap["cover"] / 5, warn / 5, cap["cover"] >= warn,
-            ("Đủ trả lãi", "Không đủ trả lãi" if cap["cover"] < P("interest_cover_min") else "Vừa sát mức trả lãi"), "EBITDA 12 tháng chia lãi vay, cần từ " + f"{warn:g} lần".replace(".", ","))
+        add("Profit vs interest", "Loss-making" if neg else f"{cap['cover']:.1f}x", 0 if neg else cap["cover"] / 5, warn / 5, cap["cover"] >= warn,
+            ("Covers interest", "Does not cover interest" if cap["cover"] < P("interest_cover_min") else "Barely covers interest"), "12-month EBITDA divided by interest, needs " + f"{warn:g}x or more")
     gm, ox = f["gross_margin"]["value"], f["opex_ratio"]["value"]
     top = max(gm, ox, 0.01) * 1.25
-    add("Lãi gộp so với chi phí vận hành", f"{fmt.pct(gm)} và {fmt.pct(ox)}", gm / top, ox / top, gm > ox, ("Bán hàng có lãi", "Bán hàng đang lỗ"), "Vạch đen là chi phí vận hành trên doanh thu")
+    add("Gross margin vs operating costs", f"{fmt.pct(gm)} and {fmt.pct(ox)}", gm / top, ox / top, gm > ox, ("Sales make a profit", "Sales make a loss"), "The black mark is operating costs as a share of revenue")
     fin = an["financing"]
     if fin["han_muc_tong"]:
-        add("Hạn mức ngân hàng đã dùng", fmt.pct(fin["utilization"], 0), fin["utilization"], 0.9, fin["utilization"] < 0.9, ("Còn dư hạn mức", "Gần hết hạn mức"), "Cần chú ý từ 90%")
+        add("Bank credit lines used", fmt.pct(fin["utilization"], 0), fin["utilization"], 0.9, fin["utilization"] < 0.9, ("Headroom left", "Lines nearly used up"), "Watch from 90%")
     if an["receivables"]["open"]:
         s, lim = an["receivables"]["top_share"], P("concentration_warn")
-        add("Khách nợ nhiều nhất chiếm", fmt.pct(s, 0), s, lim, s <= lim, ("Công nợ phân tán", "Phụ thuộc một khách"), f"Cần chú ý khi trên {fmt.pct(lim, 0)} tổng phải thu")
+        add("Largest buyer's share", fmt.pct(s, 0), s, lim, s <= lim, ("Receivables spread out", "Depends on one buyer"), f"Watch above {fmt.pct(lim, 0)} of receivables")
     return out
 
 
@@ -93,11 +93,11 @@ def why_plan(r):
     if not rec["lending"]:
         return ""
     p, n = rec["plan"], len(rec["ranked"])
-    s = (f"Đứng đầu {n} phương án khách đủ điều kiện: " if n > 1 else "Phương án duy nhất khách đủ điều kiện: ") + (
-        f"đáp ứng {fmt.pct(p['coverage'], 0)} nhu cầu, tốn {fmt.vnd(p['cost'])}, có tiền sau {p['disb_days']} ngày" + (", kịp ngày cần tiền." if p["on_time"] else ", trễ hơn ngày cần tiền."))
+    s = (f"Top of {n} options the customer qualifies for: " if n > 1 else "The only option the customer qualifies for: ") + (
+        f"covers {fmt.pct(p['coverage'], 0)} of the need, costs {fmt.vnd(p['cost'])}, money in {p['disb_days']} days" + (", in time for the payment date." if p["on_time"] else ", later than the payment date."))
     nxt = next((o for o in rec["ranked"] if o["code"] != p["code"]), None)
     if nxt:
-        s += f" Kế tiếp là {nxt['name'][:1].lower()}{nxt['name'][1:]}{'' if nxt['provider'] in nxt['name'] else ' của ' + nxt['provider']}: đáp ứng {fmt.pct(nxt['coverage'], 0)}, tốn {fmt.vnd(nxt['cost'])}, có tiền sau {nxt['disb_days']} ngày."
+        s += f" Next is {nxt['name'][:1].lower()}{nxt['name'][1:]}{'' if nxt['provider'] in nxt['name'] else ' from ' + nxt['provider']}: covers {fmt.pct(nxt['coverage'], 0)}, costs {fmt.vnd(nxt['cost'])}, money in {nxt['disb_days']} days."
     return s
 
 
@@ -109,15 +109,15 @@ def plan_steps(r):
     for s in gp["steps"]:
         text = soft(s["action"])
         if s["needs_confirm"]:
-            rows.append({"when": "Trước " + _dm(gp["fallback"]["decide_by"]), "text": re.sub(r"^Đề nghị Nhà", "Xin nhà", text), "amount": s["amount"]})
-        elif text.startswith("Trả gốc"):
-            src = text.split(" từ ", 1)[-1]
+            rows.append({"when": "Before " + _dm(gp["fallback"]["decide_by"]), "text": text, "amount": s["amount"]})
+        elif text.startswith("Repay principal"):
+            src = text.split(" from ", 1)[-1]
             if rows and rows[-1].get("pay") == s["date"]:
                 rows[-1]["amount"] += s["amount"]
             else:
-                rows.append({"when": _dm(s["date"]), "text": "Trả hết nợ bằng " + src, "amount": s["amount"], "pay": s["date"]})
+                rows.append({"when": _dm(s["date"]), "text": "Repay in full from " + src, "amount": s["amount"], "pay": s["date"]})
         else:
-            rows.append({"when": _dm(s["date"]), "text": re.sub(r"^Rút vốn: (Giải ngân |Vay )?(.)", lambda m: {"Giải ngân ": "Dùng ", "Vay ": "Vay "}.get(m.group(1), "Dùng ") + (m.group(2) if m.group(1) else m.group(2).lower()), text), "amount": s["amount"]})
+            rows.append({"when": _dm(s["date"]), "text": re.sub(r"^Draw: ", "Use ", text), "amount": s["amount"]})
     return rows
 
 
@@ -131,7 +131,7 @@ def buyers(r, top=5):
     rows = sorted(by.values(), key=lambda x: -x["total"])
     if len(rows) > top:
         rest = rows[top - 1:]
-        rows = rows[:top - 1] + [{"name": f"{len(rest)} khách khác", "total": sum(x["total"] for x in rest), "late": sum(x["late"] for x in rest)}]
+        rows = rows[:top - 1] + [{"name": f"{len(rest)} other buyers", "total": sum(x["total"] for x in rest), "late": sum(x["late"] for x in rest)}]
     m = max((x["total"] for x in rows), default=1) or 1
     return [{**x, "w_late": x["late"] / m * 100, "w_rest": (x["total"] - x["late"]) / m * 100} for x in rows]
 
@@ -143,21 +143,21 @@ def tiles(r):
         return []
     k = pos["first_negative_week"] or pos["first_below_buffer_week"]
     s, e = week_dates(k)
-    out = [{"label": "Thiếu hụt thực tế", "key": "factual_deficit", "sub": "Chưa gồm mức an toàn" if pos["factual_deficit"] else "Không âm tiền, chỉ dưới mức an toàn", "tone": "bad" if pos["factual_deficit"] else "warn"},
-           {"label": "Bắt đầu thiếu" if pos["first_negative_week"] else "Bắt đầu dưới mức an toàn", "key": "first_negative_week" if pos["first_negative_week"] else "first_below_buffer_week",
+    out = [{"label": "Actual shortfall", "key": "factual_deficit", "sub": "Excludes the safety buffer" if pos["factual_deficit"] else "Never negative, only below the safety level", "tone": "bad" if pos["factual_deficit"] else "warn"},
+           {"label": "Shortfall starts" if pos["first_negative_week"] else "Below safety level from", "key": "first_negative_week" if pos["first_negative_week"] else "first_below_buffer_week",
             "sub": f"{s:%d/%m} – {e:%d/%m/%Y}", "tone": "bad" if k <= 4 else "warn"},
-           {"label": "Nhu cầu gồm mức an toàn", "key": "need", "sub": f"Mức an toàn {fmt.vnd(pos['buffer'])}", "tone": ""}]
+           {"label": "Need (incl. buffer)", "key": "need", "sub": f"Safety buffer {fmt.vnd(pos['buffer'])}", "tone": ""}]
     if rec["lending"]:
-        out.append({"label": "Thời gian tài trợ", "key": "rec_days", "sub": "Đến " + fmt.d(rec["plan"]["repayment_date"]) if rec["plan"].get("repayment_date") else "Đến khi số dư hồi phục", "tone": ""})
+        out.append({"label": "Financing period", "key": "rec_days", "sub": "Until " + fmt.d(rec["plan"]["repayment_date"]) if rec["plan"].get("repayment_date") else "Until the balance recovers", "tone": ""})
     else:
-        out.append({"label": "Thời gian thiếu", "key": "weeks_below_buffer", "sub": "Số dư hồi phục " + (f"tuần {pos['recovery_week']}" if pos["recovery_week"] else "chưa có trong 26 tuần"),
+        out.append({"label": "Time short", "key": "weeks_below_buffer", "sub": "Balance recovers " + (f"in week {pos['recovery_week']}" if pos["recovery_week"] else "not within 26 weeks"),
                     "tone": "" if pos["recovery_week"] else "bad"})
     return out
 
 
-ROWS = [("kind", "Loại"), ("amount", "Số tiền khả dụng"), ("coverage", "Đáp ứng nhu cầu"), ("cost", "Tổng chi phí"), ("speed", "Có tiền sau"),
-        ("tenor", "Kỳ hạn dùng / tối đa"), ("collateral", "Tài sản bảo đảm"), ("eligibility", "Điều kiện"), ("docs", "Giấy tờ còn thiếu"),
-        ("risk", "Rủi ro chính"), ("score", "Điểm xếp hạng")]
+ROWS = [("kind", "Type"), ("amount", "Amount available"), ("coverage", "Covers need"), ("cost", "Total cost"), ("speed", "Money in"),
+        ("tenor", "Tenor used / max"), ("collateral", "Collateral"), ("eligibility", "Eligibility"), ("docs", "Missing documents"),
+        ("risk", "Main risk"), ("score", "Ranking score")]
 
 
 def _cell(text, tone="", tip=""):
@@ -167,26 +167,26 @@ def _cell(text, tone="", tip=""):
 def _product_col(o, rec, tag, tone=""):
     late = o.get("deadline_status") == "het_kip" or not o.get("on_time", True)
     miss = o.get("missing_docs") or []
-    elig = "Đạt" + (f", thiếu {len(miss)} giấy tờ" if miss else "")
+    elig = "Eligible" + (f", {len(miss)} document(s) missing" if miss else "")
     if late:
-        elig = "Đạt, nhưng không kịp ngày cần tiền"
+        elig = "Eligible, but too late for the payment date"
     return {"key": o["code"], "name": o["name"], "provider": "VPBank" if o["vpbank"] else o["provider"], "tag": tag, "tone": tone, "vpbank": o["vpbank"], "cells": {
-        "kind": _cell("Vay" if o.get("type") == "credit" else o.get("group_label", "Vay")),
+        "kind": _cell("Loan" if o.get("type") == "credit" else o.get("group_label", "Loan")),
         "amount": _cell(fmt.vnd(o["amount"])),
         "coverage": _cell(fmt.pct(o["coverage"], 0), "ok" if o["coverage"] >= 0.999 else ("warn" if o["coverage"] >= 0.45 else "bad")),
-        "cost": _cell(fmt.vnd(o["cost"]), "", f"{fmt.vnd(o['amount'])} × ({fmt.pct(o['rate'], 2)} × {o['days_of_use']}/365 + phí {fmt.pct(o['fee'], 2)})"),
-        "speed": _cell(f"{o['disb_days']} ngày", "bad" if late else "ok", f"Nộp hồ sơ trước {fmt.d(o.get('on_time_by') or o['submit_by'])}" if o.get("submit_by") else ""),
-        "tenor": _cell(f"{o['days_of_use']} / {o['tenor_max']} ngày", "bad" if o["days_of_use"] > o["tenor_max"] else ""),
+        "cost": _cell(fmt.vnd(o["cost"]), "", f"{fmt.vnd(o['amount'])} × ({fmt.pct(o['rate'], 2)} × {o['days_of_use']}/365 + fee {fmt.pct(o['fee'], 2)})"),
+        "speed": _cell(f"{o['disb_days']} days", "bad" if late else "ok", f"File by {fmt.d(o.get('on_time_by') or o['submit_by'])}" if o.get("submit_by") else ""),
+        "tenor": _cell(f"{o['days_of_use']} / {o['tenor_max']} days", "bad" if o["days_of_use"] > o["tenor_max"] else ""),
         "collateral": _cell(collateral_req(o["collateral"])),
         "eligibility": _cell(elig, "bad" if late else ("warn" if miss else "ok")),
-        "docs": _cell("; ".join(miss) if miss else "Đủ"),
-        "risk": _cell(("Số dư âm lại sau khi trả nợ. " if (o.get("after") or {}).get("reshort") else "") + o["risk"], "bad" if (o.get("after") or {}).get("reshort") else ""),
-        "score": _cell(_pt(o.get("score")) if rec["lending"] else "Không xếp hạng"),
+        "docs": _cell("; ".join(miss) if miss else "Complete"),
+        "risk": _cell(("Balance turns negative again after repayment. " if (o.get("after") or {}).get("reshort") else "") + o["risk"], "bad" if (o.get("after") or {}).get("reshort") else ""),
+        "score": _cell(_pt(o.get("score")) if rec["lending"] else "Not ranked"),
     }}
 
 
 def _pt(x):
-    return "–" if x is None else f"{x:.1f}".replace(".", ",")
+    return "–" if x is None else f"{x:.1f}"
 
 
 def matrix(r):
@@ -199,39 +199,39 @@ def matrix(r):
     ranked = rec["ranked"]
     for o in ranked[:3]:
         top = rec["lending"] and rec["plan"] and o["code"] == rec["plan"]["code"]
-        tag = "Đề xuất" if top else (f"Hạng {o.get('rank')}" if rec["lending"] else "Đủ điều kiện, không khuyên")
+        tag = "Proposed" if top else (f"Rank {o.get('rank')}" if rec["lending"] else "Eligible, not advised")
         cols.append(_product_col(o, rec, tag, "go" if top else ""))
     a = rec.get("vpbank_alt")
     if a and a.get("product") and not any(c["key"] == a["product"].get("code") for c in cols):
         full = next((o for o in r["options"]["products"] if o["code"] == a["product"].get("code")), None)
         if a["status"] == "eligible" and full:
-            cols.append(_product_col(full, rec, "VPBank gần nhất"))
+            cols.append(_product_col(full, rec, "Closest VPBank"))
         elif full:
-            col = _product_col(full, rec, "VPBank gần nhất, chưa đạt", "")
-            reason = a.get("blocking") or "; ".join(f"Điều kiện {x['condition']}: {x['reason']}" for x in full.get("violations", []))
-            col["cells"]["eligibility"] = _cell("Không đạt: " + (reason or "chưa đủ điều kiện"), "bad")
-            col["cells"]["score"] = _cell("Không xếp hạng")
+            col = _product_col(full, rec, "Closest VPBank, not eligible", "")
+            reason = a.get("blocking") or "; ".join(f"Condition {x['condition']}: {x['reason']}" for x in full.get("violations", []))
+            col["cells"]["eligibility"] = _cell("Not eligible: " + (reason or "conditions not met"), "bad")
+            col["cells"]["score"] = _cell("Not ranked")
             cols.append(col)
     ncs = [o for o in r["options"]["non_credit"] if o.get("amount")]
     if ncs:
         o = max(ncs, key=lambda x: x["amount"])
-        cols.append({"key": o["code"], "name": o["name"], "provider": "Không vay", "tag": "Phi tín dụng", "tone": "", "vpbank": False, "cells": {
+        cols.append({"key": o["code"], "name": o["name"], "provider": "No loan", "tag": "Non-credit", "tone": "", "vpbank": False, "cells": {
             "kind": _cell(o["group_label"]), "amount": _cell(fmt.vnd(o["amount"])),
             "coverage": _cell(fmt.pct(o["coverage"], 0), "ok" if o["coverage"] >= 0.999 else "warn"),
-            "cost": _cell("0 đ lãi" if not o["cost"] else fmt.vnd(o["cost"]), "ok"), "speed": _cell("Khi bên kia đồng ý"),
-            "tenor": _cell("–"), "collateral": _cell("Không"), "eligibility": _cell("Có điều kiện: " + o["certainty"][:1].lower() + o["certainty"][1:], "warn"),
-            "docs": _cell(o.get("docs_note") or "–"), "risk": _cell(o["risk"]), "score": _cell("Không xếp hạng")}})
+            "cost": _cell("No interest" if not o["cost"] else fmt.vnd(o["cost"]), "ok"), "speed": _cell("Once the other side agrees"),
+            "tenor": _cell("–"), "collateral": _cell("Not needed"), "eligibility": _cell("Conditional: " + o["certainty"][:1].lower() + o["certainty"][1:], "warn"),
+            "docs": _cell(o.get("docs_note") or "–"), "risk": _cell(o["risk"]), "score": _cell("Not ranked")}})
     big = insight._big_bill(r)
     s, _ = week_dates(pos["first_negative_week"] or pos["first_below_buffer_week"])
-    consequence = (f"Thiếu {fmt.vnd(pos['factual_deficit'])} từ {s:%d/%m}" + (f": không đủ tiền trả {big['ncc']} {fmt.vnd(big['con_lai'])} hạn {fmt.d(big['han'])}" if big else "")
-                   if pos["factual_deficit"] else f"Số dư xuống dưới mức an toàn từ {s:%d/%m}, không còn dự phòng cho khoản chi bất ngờ")
+    consequence = (f"Short by {fmt.vnd(pos['factual_deficit'])} from {s:%d/%m}" + (f": cannot pay {big['ncc']} {fmt.vnd(big['con_lai'])} due {fmt.d(big['han'])}" if big else "")
+                   if pos["factual_deficit"] else f"Balance below the safety level from {s:%d/%m}, no cushion for unexpected costs")
     if not rec["lending"]:
-        consequence = "Không phát sinh nợ mới. " + {"co_cau": "Vẫn phải cắt lỗ vận hành, nếu không số dư tiếp tục giảm",
-                                                     "tra_no_chua_ro": "Vẫn phải xử lý khoản nợ hiện có và tìm nguồn trả nợ"}.get(insight.nature(r)["kind"], consequence)
-    cols.append({"key": "none", "name": "Không vay, không làm gì thêm" if rec["lending"] else "Không vay, làm các việc ở mục Khuyến nghị", "provider": "",
-                 "tag": "Đề xuất" if not rec["lending"] else "Mốc so sánh", "tone": "go" if not rec["lending"] else "", "vpbank": False, "cells": {
-                     "kind": _cell("Không vay"), "amount": _cell("0"), "coverage": _cell("0%", "bad" if rec["lending"] else ""), "cost": _cell("0 đ lãi"),
-                     "speed": _cell("–"), "tenor": _cell("–"), "collateral": _cell("Không"), "eligibility": _cell("–"), "docs": _cell("Không"),
+        consequence = "No new debt. " + {"co_cau": "Operating losses still need cutting, or the balance keeps falling",
+                                                     "tra_no_chua_ro": "Existing debt still needs handling and a repayment source"}.get(insight.nature(r)["kind"], consequence)
+    cols.append({"key": "none", "name": "No loan, do nothing else" if rec["lending"] else "No loan, do the actions under Recommendation", "provider": "",
+                 "tag": "Proposed" if not rec["lending"] else "Baseline", "tone": "go" if not rec["lending"] else "", "vpbank": False, "cells": {
+                     "kind": _cell("No loan"), "amount": _cell("0"), "coverage": _cell("0%", "bad" if rec["lending"] else ""), "cost": _cell("No interest"),
+                     "speed": _cell("–"), "tenor": _cell("–"), "collateral": _cell("Not needed"), "eligibility": _cell("–"), "docs": _cell("Not needed"),
                      "risk": _cell(consequence, "bad" if rec["lending"] else "warn"), "score": _cell("–")}})
     return {"rows": ROWS, "cols": cols, "why": ranking_why(r)}
 
@@ -242,30 +242,30 @@ def ranking_why(r):
     if not rec["lending"] or len(rec["ranked"]) < 2:
         return None
     a, b = rec["plan"], next(o for o in rec["ranked"] if o["code"] != rec["plan"]["code"])
-    w = P("weights_urgent") if a["score_parts"]["weights"] == "khẩn cấp" else P("weights_normal")
-    names = {"coverage": "Đáp ứng nhu cầu", "cost": "Chi phí", "timeliness": "Kịp ngày cần tiền", "tenor": "Kỳ hạn khớp nguồn trả nợ"}
+    w = P("weights_urgent") if a["score_parts"]["weights"] == "urgent" else P("weights_normal")
+    names = {"coverage": "Covers need", "cost": "Cost", "timeliness": "On time for payment date", "tenor": "Tenor matches repayment source"}
     rows = [{"name": names[k], "weight": fmt.pct(w[k], 0), "a": _pt(a["score_parts"][k] * 100), "b": _pt(b["score_parts"][k] * 100),
              "lead": "a" if a["score_parts"][k] > b["score_parts"][k] + 1e-9 else ("b" if b["score_parts"][k] > a["score_parts"][k] + 1e-9 else "")} for k in names]
     diff = []
     if b["cost"] > a["cost"]:
-        diff.append(f"đắt hơn {fmt.vnd(b['cost'] - a['cost'])}")
+        diff.append(f"{fmt.vnd(b['cost'] - a['cost'])} more expensive")
     elif b["cost"] < a["cost"]:
-        diff.append(f"rẻ hơn {fmt.vnd(a['cost'] - b['cost'])}")
+        diff.append(f"{fmt.vnd(a['cost'] - b['cost'])} cheaper")
     if b["disb_days"] != a["disb_days"]:
-        diff.append(f"{'nhanh' if b['disb_days'] < a['disb_days'] else 'chậm'} hơn {abs(b['disb_days'] - a['disb_days'])} ngày")
+        diff.append(f"{abs(b['disb_days'] - a['disb_days'])} days {'faster' if b['disb_days'] < a['disb_days'] else 'slower'}")
     if abs(b["coverage"] - a["coverage"]) > 0.005:
-        diff.append(f"đáp ứng {fmt.pct(b['coverage'], 0)} thay vì {fmt.pct(a['coverage'], 0)}")
+        diff.append(f"covers {fmt.pct(b['coverage'], 0)} instead of {fmt.pct(a['coverage'], 0)}")
     better = []
     alt = rec.get("vpbank_alt") or {}
     if b["vpbank"] and alt.get("what_would_make_it_better"):
         better = alt["what_would_make_it_better"]
     else:
         if b["cost"] > a["cost"] and b["amount"]:
-            better.append(f"chi phí của {b['name'][:1].lower()}{b['name'][1:]} giảm thêm {fmt.vnd(b['cost'] - a['cost'])}")
+            better.append(f"the cost of {b['name'][:1].lower()}{b['name'][1:]} fell by another {fmt.vnd(b['cost'] - a['cost'])}")
         if b["disb_days"] < a["disb_days"]:
-            better.append(f"hồ sơ chỉ nộp được sau {fmt.d(a.get('on_time_by') or a['submit_by'])}, lúc phương án đứng đầu không còn kịp có tiền đúng ngày chi")
+            better.append(f"the application could only be filed after {fmt.d(a.get('on_time_by') or a['submit_by'])}, when the top option can no longer pay out by the payment date")
         if a.get("uses_collateral") and not b.get("uses_collateral"):
-            better.append("khách không muốn thế chấp tài sản")
+            better.append("the customer did not want to pledge assets")
     return {"a": a["name"], "b": b["name"], "sa": _pt(a["score"]), "sb": _pt(b["score"]), "rows": rows, "diff": ", ".join(diff), "better": better,
             "weights": a["score_parts"]["weights"]}
 
@@ -276,50 +276,50 @@ def explain_change(base, new, stress):
     said = []
     parts = []
     if stress.get("delay_days"):
-        parts.append(f"người mua trả chậm {stress['delay_days']} ngày")
+        parts.append(f"buyers pay {stress['delay_days']} days late")
     if stress.get("revenue_drop"):
-        parts.append(f"tiền thu giảm {fmt.pct(stress['revenue_drop'], 0)}")
+        parts.append(f"receipts down {fmt.pct(stress['revenue_drop'], 0)}")
     if "buffer" in stress:
-        parts.append(f"mức an toàn {fmt.vnd(stress['buffer'])}")
-    head = "Khi " + ", ".join(parts) + ":" if parts else "Kịch bản cơ sở:"
+        parts.append(f"safety level {fmt.vnd(stress['buffer'])}")
+    head = "With " + ", ".join(parts) + ":" if parts else "Base case:"
 
     def wk(p):
         return p["first_negative_week"] or p["first_below_buffer_week"]
     a, b = wk(pb), wk(pn)
     if b and a and b != a:
-        said.append(f"thiếu hụt bắt đầu {'sớm' if b < a else 'muộn'} hơn {abs(a - b)} tuần (tuần {a} thành tuần {b})")
+        said.append(f"the shortfall starts {abs(a - b)} week(s) {'earlier' if b < a else 'later'} (week {a} to week {b})")
     elif b and not a:
-        said.append(f"xuất hiện thiếu hụt từ tuần {b}")
+        said.append(f"a shortfall appears from week {b}")
     elif a and not b:
-        said.append("không còn thiếu hụt")
+        said.append("no shortfall any more")
     if pn["weeks_negative"] != pb["weeks_negative"]:
-        said.append(f"số tuần âm tiền {pb['weeks_negative']} thành {pn['weeks_negative']}")
+        said.append(f"negative weeks go from {pb['weeks_negative']} to {pn['weeks_negative']}")
     if pn["need"] != pb["need"]:
-        said.append(f"nhu cầu {'tăng' if pn['need'] > pb['need'] else 'giảm'} {fmt.vnd(abs(pn['need'] - pb['need']))}, còn {fmt.vnd(pn['need'])}")
+        said.append(f"the need {'rises' if pn['need'] > pb['need'] else 'falls'} by {fmt.vnd(abs(pn['need'] - pb['need']))} to {fmt.vnd(pn['need'])}")
     if rn["decision"] != rb["decision"]:
-        said.append(f"khuyến nghị đổi từ “{rb['label'].lower()}” sang “{rn['label'].lower()}”")
+        said.append(f"the recommendation changes from “{rb['label'].lower()}” to “{rn['label'].lower()}”")
     elif rn["lending"] and rb["lending"] and rn["plan"]["code"] != rb["plan"]["code"]:
-        said.append(f"sản phẩm đứng đầu đổi sang {rn['plan']['name'][:1].lower()}{rn['plan']['name'][1:]}")
+        said.append(f"the top product changes to {rn['plan']['name'][:1].lower()}{rn['plan']['name'][1:]}")
     if rn["lending"] and rb["lending"]:
         dc = rn["plan"]["cost"] - rb["plan"]["cost"]
         if abs(dc) >= 1e6:
-            said.append(f"chi phí {'tăng' if dc > 0 else 'giảm'} {fmt.vnd(abs(dc))}")
+            said.append(f"the cost {'rises' if dc > 0 else 'falls'} by {fmt.vnd(abs(dc))}")
     warn = []
     if rn["lending"]:
         p = rn["plan"]
         if p["days_of_use"] > p["tenor_max"]:
-            warn.append(f"Kỳ hạn không còn phù hợp: cần dùng vốn {p['days_of_use']} ngày, sản phẩm tối đa {p['tenor_max']} ngày.")
+            warn.append(f"The tenor no longer fits: funds needed for {p['days_of_use']} days, the product allows {p['tenor_max']} days.")
         if rb["lending"] and p.get("repayment_date") and rb["plan"].get("repayment_date") and p["repayment_date"] > rb["plan"]["repayment_date"]:
-            warn.append(f"Nguồn trả nợ về muộn hơn: {fmt.d(p['repayment_date'])} thay vì {fmt.d(rb['plan']['repayment_date'])}.")
+            warn.append(f"The repayment source arrives later: {fmt.d(p['repayment_date'])} instead of {fmt.d(rb['plan']['repayment_date'])}.")
         if (p.get("after") or {}).get("reshort"):
-            warn.append("Sau khi trả nợ, số dư âm lại: khoản vay kết thúc trước khi tiền về đủ.")
+            warn.append("After repayment the balance turns negative again: the loan ends before enough money comes in.")
         if p.get("deadline_status") == "het_kip":
-            warn.append("Không còn kịp giải ngân trước ngày cần tiền.")
+            warn.append("Too late to disburse before the money is needed.")
     elif rb["lending"]:
-        warn.append(f"Theo giả định này, khuyến nghị đổi thành “{rn['label']}”: khoản vay ngắn hạn không còn phù hợp, RM không nên trình như kịch bản cơ sở.")
+        warn.append(f"Under this assumption the recommendation becomes “{rn['label']}”: a short-term loan no longer fits, so do not submit it as in the base case.")
     if not parts:
-        return {"text": "Chưa có giả định nào: kéo một thanh trượt để xem thiếu hụt, nhu cầu và khuyến nghị thay đổi thế nào.", "warn": []}
-    text = head + " " + ("; ".join(said) + "." if said else "kết quả không đổi so với kịch bản cơ sở.")
+        return {"text": "No assumptions yet: move a slider to see how the shortfall, need and recommendation change.", "warn": []}
+    text = head + " " + ("; ".join(said) + "." if said else "the result is the same as the base case.")
     return {"text": text[:1].upper() + text[1:], "warn": warn}
 
 
@@ -328,7 +328,7 @@ def sens_chart(base, new):
     d = story.balance(new)
     same = [w["B"] for w in base["forecast"]["weeks"]] == d["now"]
     return {**d, "after": None, "plan": None if same else [w["B"] for w in base["forecast"]["weeks"]], "events": [],
-            "names": {"now": "Theo giả định" if not same else "Kịch bản cơ sở", "plan": "Kịch bản cơ sở"}}
+            "names": {"now": "With assumptions" if not same else "Base case", "plan": "Base case"}}
 
 
 def sens_rows(base, new):
@@ -337,16 +337,16 @@ def sens_rows(base, new):
         p, rec = r["forecast"], r["recommendation"]
         k = p["first_negative_week"] or p["first_below_buffer_week"]
         plan = rec["plan"] if rec["lending"] else None
-        return [("Tuần bắt đầu thiếu", f"Tuần {k}" if k else "Không thiếu"), ("Số tuần âm tiền", f"{p['weeks_negative']}/26"),
-                ("Thiếu hụt thực tế", fmt.vnd(p["factual_deficit"])), ("Mức an toàn", fmt.vnd(p["buffer"])), ("Nhu cầu gồm mức an toàn", fmt.vnd(p["need"])),
-                ("Khuyến nghị", rec["label"]), ("Phương án, chi phí", f"{plan['name']}, {fmt.vnd(plan['cost'])}" if plan else "Không vay"),
-                ("Nguồn trả nợ về", fmt.d(plan["repayment_date"]) if plan and plan.get("repayment_date") else "–"),
-                ("Hồi phục trên mức an toàn", f"Tuần {p['recovery_week']}" if p["recovery_week"] else "Chưa trong 26 tuần")]
+        return [("Shortfall starts", f"Week {k}" if k else "No shortfall"), ("Negative weeks", f"{p['weeks_negative']}/26"),
+                ("Actual shortfall", fmt.vnd(p["factual_deficit"])), ("Safety buffer", fmt.vnd(p["buffer"])), ("Need (incl. buffer)", fmt.vnd(p["need"])),
+                ("Recommendation", rec["label"]), ("Plan, cost", f"{plan['name']}, {fmt.vnd(plan['cost'])}" if plan else "No loan"),
+                ("Repayment source arrives", fmt.d(plan["repayment_date"]) if plan and plan.get("repayment_date") else "–"),
+                ("Back above safety level", f"Week {p['recovery_week']}" if p["recovery_week"] else "Not within 26 weeks")]
     a, b = pick(base), pick(new)
     return [{"label": x[0], "base": x[1], "new": y[1], "diff": x[1] != y[1]} for x, y in zip(a, b)]
 
 
-FIT = {"full": "Đáp ứng toàn bộ", "part": "Đáp ứng một phần", "blocked": "Chưa đủ điều kiện", "nc": "Không phải vay", "none": "Mốc so sánh"}
+FIT = {"full": "Covers it all", "part": "Covers part", "blocked": "Not eligible", "nc": "Not a loan", "none": "Baseline"}
 
 
 def when(o):
@@ -355,13 +355,13 @@ def when(o):
     if not o or not o.get("submit_by"):
         return None
     if o.get("deadline_status") == "het_kip":
-        return {"head": "Không kịp", "sub": f"Cần {o['disb_days']} ngày giải ngân", "tone": "bad"}
+        return {"head": "Too late", "sub": f"Needs {o['disb_days']} days to disburse", "tone": "bad"}
     if o.get("on_time_by"):
         late = o["submit_by"] != o["on_time_by"] and o.get("bridge_days")
-        return {"head": f"Nộp trước {_dm(o['on_time_by'])}", "tone": "ok",
-                "sub": f"Muộn nhất {_dm(o['submit_by'])} nếu khách tự xoay {o['bridge_days']} ngày" if late else f"Có tiền sau {o['disb_days']} ngày"}
-    return {"head": f"Nộp trước {_dm(o['submit_by'])}", "tone": "warn",
-            "sub": f"Nộp hôm nay cũng chậm ngày chi, khách tự xoay {o.get('bridge_days') or 0} ngày"}
+        return {"head": f"File by {_dm(o['on_time_by'])}", "tone": "ok",
+                "sub": f"At the latest {_dm(o['submit_by'])} if the customer bridges {o['bridge_days']} days" if late else f"Money in {o['disb_days']} days"}
+    return {"head": f"File by {_dm(o['submit_by'])}", "tone": "warn",
+            "sub": f"Even filing today misses the payment date; the customer bridges {o.get('bridge_days') or 0} days"}
 
 
 def financing_rows(r):
@@ -375,7 +375,7 @@ def financing_rows(r):
     prods = {o["code"]: o for o in r["options"]["products"]}
     cols = list(m["cols"])
     n = sum(c["key"] in ranked for c in cols)
-    more = [_product_col(o, rec, f"Hạng {o.get('rank')}" if rec["lending"] else "Đủ điều kiện, không khuyên") for o in rec["ranked"][3:]]
+    more = [_product_col(o, rec, f"Rank {o.get('rank')}" if rec["lending"] else "Eligible, not advised") for o in rec["ranked"][3:]]
     cols[n:n] = more
     out = []
     for c in cols:
@@ -410,9 +410,9 @@ def build(r):
 
 
 # ---------------------------------------------------------------- the analyst's customer profile
-BUYER = {"dai_ly_sme": "Đại lý SME", "sieu_thi": "Chuỗi siêu thị", "nha_nhap_khau": "Nhà nhập khẩu", "doanh_nghiep_fdi": "Doanh nghiệp FDI",
-         "nha_may": "Nhà máy", "san_tmdt": "Sàn thương mại điện tử"}
-ACCOUNT = {"thanh_toan": "Thanh toán", "thanh_toan_ngoai_te": "Thanh toán ngoại tệ"}
+BUYER = {"dai_ly_sme": "SME dealer", "sieu_thi": "Supermarket chain", "nha_nhap_khau": "Importer", "doanh_nghiep_fdi": "FDI company",
+         "nha_may": "Factory", "san_tmdt": "E-commerce marketplace"}
+ACCOUNT = {"thanh_toan": "Current account", "thanh_toan_ngoai_te": "Foreign currency account"}
 
 
 def _fold(rows, top, name):
@@ -444,8 +444,8 @@ def counterparties(r, top=6):
         s["late"] += i["con_lai"] if i["trang_thai"] == "qua_han" else 0
         s["n"] += 1
         s["next"] = min(s["next"], i["han"])
-    return {"buyers": _fold(list(by.values()), top, "{} khách khác"), "buyer_count": len(by),
-            "suppliers": _fold(list(sup.values()), top, "{} nhà cung cấp khác"), "supplier_count": len(sup)}
+    return {"buyers": _fold(list(by.values()), top, "{} other buyers"), "buyer_count": len(by),
+            "suppliers": _fold(list(sup.values()), top, "{} other suppliers"), "supplier_count": len(sup)}
 
 
 def stage(state, options):
@@ -453,26 +453,26 @@ def stage(state, options):
     1 consent -> 2 AI analysis -> 3 draft recommendation -> 4 RM review -> 5 approved advisory."""
     c, rv, dr = state.get("consent") or {}, state.get("review"), state.get("draft")
     ok = bool(rv and rv["status"] == "approved")
-    steps = [{"name": "Ghi nhận đồng ý tra CIC và dùng dữ liệu", "done": bool(c), "note": f"{c.get('by')}, {fmt.d(c['ts'])}" if c else "Chưa có"},
-             {"name": "AI phân tích, dự báo, đánh giá", "done": True, "note": "Engine tính lại mỗi lần mở hồ sơ"},
-             {"name": "Bản nháp khuyến nghị", "done": True,
-              "note": (f"RM đã sửa {len(dr.get('edits') or {})} đoạn lúc {dr['ts'][11:16]} {fmt.d(dr['ts'])}" + (", số liệu đã đổi sau đó" if dr.get("changed") else ""))
-              if dr and dr.get("edits") else "Hệ thống soạn, kèm nguồn số liệu, lý do và rủi ro"},
-             {"name": "RM kiểm tra và quyết định", "done": bool(rv), "bad": bool(rv and rv["status"] == "flagged"),
-              "note": (f"{rv['by']}, {fmt.d(rv['ts'])}" if ok else (options["reason"].get(rv["reason"], rv["reason"]) if rv else "Đang chờ: sửa, yêu cầu tính lại, duyệt hoặc gắn cờ"))},
-             {"name": "Tư vấn đã duyệt, khách xem được", "done": ok, "note": "Khách xem bằng đường link" if ok else "Khóa cho đến khi RM duyệt"}]
+    steps = [{"name": "Consent to CIC check and data use", "done": bool(c), "note": f"{c.get('by')}, {fmt.d(c['ts'])}" if c else "Not yet"},
+             {"name": "AI analysis, forecast, evaluation", "done": True, "note": "The engine recomputes every time the case opens"},
+             {"name": "Draft recommendation", "done": True,
+              "note": (f"RM edited {len(dr.get('edits') or {})} section(s) at {dr['ts'][11:16]} {fmt.d(dr['ts'])}" + (", figures changed since" if dr.get("changed") else ""))
+              if dr and dr.get("edits") else "Written by the system, with data sources, reasons and risks"},
+             {"name": "RM review and decision", "done": bool(rv), "bad": bool(rv and rv["status"] == "flagged"),
+              "note": (f"{rv['by']}, {fmt.d(rv['ts'])}" if ok else (options["reason"].get(rv["reason"], rv["reason"]) if rv else "Waiting: edit, recalculate, approve or flag"))},
+             {"name": "Approved advice, visible to the customer", "done": ok, "note": "The customer views it by link" if ok else "Locked until an RM approves"}]
     current = next((i for i, x in enumerate(steps) if not x["done"]), len(steps) - 1)
     if rv and rv["status"] == "flagged":
         current = 3
     for i, x in enumerate(steps):
         x["current"] = i == current and not ok
     if ok:
-        return {"code": "approved", "label": "Đã duyệt", "steps": steps, "at": 5, "next": "Gửi đường link trang khách hàng cho khách."}
+        return {"code": "approved", "label": "Approved", "steps": steps, "at": 5, "next": "Send the customer page link to the customer."}
     if rv:
-        return {"code": "flagged", "label": "Gắn cờ", "steps": steps, "at": 4,
-                "next": options["step"].get(rv["next_step"], rv["next_step"]) + "." + (" Số liệu đã đổi sau khi gắn cờ, cần xem lại." if rv.get("changed") else "")}
-    return {"code": "draft" if dr and dr.get("edits") else "open", "label": "RM đang sửa bản nháp" if dr and dr.get("edits") else "Chờ RM kiểm tra", "steps": steps, "at": 4,
-            "next": "Xác minh các điểm cần làm rõ, sửa nội dung nếu cần, rồi duyệt hoặc gắn cờ."}
+        return {"code": "flagged", "label": "Flagged", "steps": steps, "at": 4,
+                "next": options["step"].get(rv["next_step"], rv["next_step"]) + "." + (" Figures changed after flagging; review again." if rv.get("changed") else "")}
+    return {"code": "draft" if dr and dr.get("edits") else "open", "label": "RM editing draft" if dr and dr.get("edits") else "Awaiting RM review", "steps": steps, "at": 4,
+            "next": "Verify the open points, edit the content if needed, then approve or flag."}
 
 
 def sources(r, accounts, state):
@@ -481,21 +481,21 @@ def sources(r, accounts, state):
     months = an["pnl"]["months"]
     stm = max((a["ngay_sao_ke"] for a in accounts), default=None)
     c = state.get("consent") or {}
-    rows = [("Hồ sơ doanh nghiệp và hồ sơ vay", f"Ngày đánh giá {fmt.d(r['as_of'] or P('evaluation_date'))}"),
-            ("Sao kê tài khoản", f"12 tháng, đến {fmt.d(stm)}" if stm else None),
-            ("Kết quả kinh doanh theo tháng", f"{months[0]['thang'][5:]}/{months[0]['thang'][:4]} đến {months[-1]['thang'][5:]}/{months[-1]['thang'][:4]}" if months else None),
-            ("Sổ phải thu, phải trả", f"{len(an['receivables']['items'])} hóa đơn bán, {len(an['payables']['items'])} hóa đơn mua đang mở"),
-            ("CIC (mô phỏng)", f"Có đồng ý từ {fmt.d(c['ts'])}" if c else None),
-            ("Dự báo dòng tiền 26 tuần", "Bảng thu chi dự kiến theo tuần")]
-    missing = ["Cơ cấu sở hữu, thành viên góp vốn", "Ban lãnh đạo, người đại diện theo pháp luật"]
+    rows = [("Company and loan application", f"Evaluated on {fmt.d(r['as_of'] or P('evaluation_date'))}"),
+            ("Bank statements", f"12 months, to {fmt.d(stm)}" if stm else None),
+            ("Monthly results", f"{months[0]['thang'][5:]}/{months[0]['thang'][:4]} to {months[-1]['thang'][5:]}/{months[-1]['thang'][:4]}" if months else None),
+            ("Receivables and payables ledger", f"{len(an['receivables']['items'])} open sales invoices, {len(an['payables']['items'])} open purchase invoices"),
+            ("CIC (simulated)", f"Consent since {fmt.d(c['ts'])}" if c else None),
+            ("26-week cash flow forecast", "Expected weekly receipts and payments")]
+    missing = ["Ownership structure, shareholders", "Management, legal representative"]
     if an["cross_check"].get("assumption"):
-        missing.append("Hàng tồn kho: số ngày tồn kho đang là giả định")
+        missing.append("Inventory: days of inventory are an assumption")
     return {"rows": [{"name": n, "note": t} for n, t in rows], "missing": missing}
 
 
 def documents(r):
-    rows = [{"name": d["name"].replace(" / ", " hoặc "), "code": d["status"] if d["status"] == "co_san" else ("fetch" if d["fetch"] else d["status"]),
-             "label": {"co_san": "Đã có", "can_bo_sung": "Cần bổ sung", "thieu": "Khách cần nộp"}[d["status"]] if not (d["status"] != "co_san" and d["fetch"]) else "Ngân hàng tự lấy"}
+    rows = [{"name": d["name"].replace(" / ", " or "), "code": d["status"] if d["status"] == "co_san" else ("fetch" if d["fetch"] else d["status"]),
+             "label": {"co_san": "On file", "can_bo_sung": "Needs update", "thieu": "Customer to submit"}[d["status"]] if not (d["status"] != "co_san" and d["fetch"]) else "Bank retrieves it"}
             for d in r["documents"]]
     order = {"thieu": 0, "can_bo_sung": 1, "fetch": 2, "co_san": 3}
     rows.sort(key=lambda x: order[x["code"]])

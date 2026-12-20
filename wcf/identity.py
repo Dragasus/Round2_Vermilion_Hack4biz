@@ -47,5 +47,5 @@ def _sso_names():
 def display(code):
     """The SSO name when one is set for this code, else the code itself."""
     if not code:
-        return "RM khác"
+        return "Another RM"
     return _sso_names().get(code) or code

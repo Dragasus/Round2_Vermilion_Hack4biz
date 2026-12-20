@@ -87,11 +87,11 @@ sequenceDiagram
     UI->>ENG: recompute
   end
   opt customer constraint
-    RM->>UI: "khách không muốn thế chấp"
+    RM->>UI: "no collateral"
     UI->>AG: read constraints (rules, then model, known keys only)
     UI->>ENG: recompute, show before / after
   end
-  RM->>UI: "Tóm tắt" / "Câu hỏi xác minh" / "Soạn thư"
+  RM->>UI: "Case summary" / "What to ask the customer" / "Draft a customer message"
   UI->>AG: run_task(task, result)
   AG->>AG: build masked CONTEXT
   AG->>LLM: system prompt + few-shot + CONTEXT
@@ -128,15 +128,15 @@ sequenceDiagram
   participant PII as pii.py + encrypted token table
   participant LLM as External model
   participant G as Guard
-  RM->>APP: question ("KHACH HANG SIEU THI 01 trả khi nào? gọi 0912…")
+  RM->>APP: question ("When does SUPERMARKET CHAIN BUYER 01 pay? call 0912…")
   APP->>PII: mask CONTEXT (known values) + question (values and patterns)
-  PII-->>APP: "[KH_01] trả khi nào? gọi [SĐT_01]" (new tokens saved, encrypted)
+  PII-->>APP: "When does [KH_01] pay? call [PHONE_01]" (new tokens saved, encrypted)
   APP->>LLM: tokens and pre-computed figures only
   LLM-->>APP: answer with tokens
   APP->>G: approval language, traceable figures, no real value
   G-->>APP: ok (else retry once, then template)
   APP->>PII: map tokens back
-  APP-->>RM: answer with real names + "đã che N thông tin"
+  APP-->>RM: answer with real names + "Masked N identifying detail(s)"
   APP->>APP: log question and answer as tokens
 ```
 

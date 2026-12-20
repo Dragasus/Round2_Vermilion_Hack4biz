@@ -25,16 +25,16 @@ def test_rollover_stress_never_changes_the_reference_figures(cases):
 
 def test_rollover_warning_names_the_assumption_and_the_question(cases):
     w = [x for x in cases["SME0009"]["recommendation"]["warnings"] if x["code"] == "R10"]
-    assert w and "giả định" in w[0]["text"] and "lịch trả gốc" in w[0]["text"]
+    assert w and "assumed" in w[0]["text"] and "repayment schedule" in w[0]["text"]
     # CIC group 1 and EBITDA above 1.2x interest: the line is likely renewed, so not a high-level warning
-    assert not cases["SME0009"]["analysis"]["debt_service"]["renewal_at_risk"] and w[0]["level"] == "trung bình"
+    assert not cases["SME0009"]["analysis"]["debt_service"]["renewal_at_risk"] and w[0]["level"] == "medium"
 
 
 def test_rollover_warning_is_high_only_when_renewal_is_at_risk(cases):
     r = cases["SME1091"]  # CIC group 2
     ds = r["analysis"]["debt_service"]
     w = [x for x in r["recommendation"]["warnings"] if x["code"] == "R10"]
-    assert ds["renewal_at_risk"] and w and w[0]["level"] == ("cao" if ds["first_negative_week"] and min(x["B"] for x in r["recommendation"]["after"]["weeks"]) >= 0 else "trung bình")
+    assert ds["renewal_at_risk"] and w and w[0]["level"] == ("high" if ds["first_negative_week"] and min(x["B"] for x in r["recommendation"]["after"]["weeks"]) >= 0 else "medium")
 
 
 def test_assumed_dscr_is_lower_than_interest_cover(cases):
@@ -45,7 +45,7 @@ def test_assumed_dscr_is_lower_than_interest_cover(cases):
 
 def test_bank_value_for_a_recommended_vpbank_product(cases):
     b = cases["SME1091"]["recommendation"]["bank_value"]
-    assert b["basis"] == "phương án đề xuất" and b["code"] == "P-VPB-FACT"
+    assert b["basis"] == "proposed plan" and b["code"] == "P-VPB-FACT"
     assert b["profit"] == pytest.approx(b["income"] - b["funding"] - b["expected_loss"] - b["opex"])
     assert b["parts"][0]["lgd"] == 0.20 and b["parts"][0]["pd"] == 0.10  # receivable-backed, CIC group 2
 
@@ -53,7 +53,7 @@ def test_bank_value_for_a_recommended_vpbank_product(cases):
 def test_bank_value_shows_the_vpbank_alternative_but_never_changes_the_ranking(cases):
     r = cases["SME0009"]
     b = r["recommendation"]["bank_value"]
-    assert b["code"] == "P-VPB-REV" and "thay thế" in b["basis"]
+    assert b["code"] == "P-VPB-REV" and "alternative" in b["basis"]
     assert r["recommendation"]["ranked"][0]["code"] == "P-MB-WC"  # the market product stays first
 
 
@@ -65,7 +65,7 @@ def test_no_bank_value_when_borrowing_is_not_advised(cases):
 def test_bank_value_stays_off_the_customer_page(cases):
     from wcf.customer import customer_page, page_text
     text = page_text(customer_page(cases["SME1091"]))
-    assert not re.search(r"tổn thất dự kiến|chi phí vốn của ngân hàng|Giá trị cho VPBank", text, re.I)
+    assert not re.search(r"expected loss|cost of funds|Value to VPBank", text, re.I)
 
 
 # ---------------------------------------------------------------- second business review
@@ -73,7 +73,7 @@ def test_vpbank_comparison_states_direction_and_coverage():
     from wcf.agent.context import build_context
     from wcf.agent import narrator
     txt = narrator._vpbank(build_context(run_case("SME0001")))
-    assert "phương án đề xuất -" not in txt and "rẻ hơn" in txt and "chỉ phủ" in txt
+    assert "proposed plan -" not in txt and "cheaper" in txt and "covers only" in txt
 
 
 def test_vpbank_alternative_prefers_coverage_and_always_names_a_condition():
@@ -90,12 +90,12 @@ def test_recommended_plan_is_rank_one():
 
 def test_missing_papers_that_cannot_be_ready_in_time_are_flagged():
     w = {x["code"]: x for x in run_case("SME0031")["recommendation"]["warnings"]}
-    assert w["R11"]["level"] == "cao"
+    assert w["R11"]["level"] == "high"
 
 
 def test_not_borrowing_still_sizes_the_cash_hole():
     acts = run_case("SME0007")["recommendation"]["actions"]
-    hole = next(a for a in acts if a["title"].startswith("Chuẩn bị nguồn bù"))
+    hole = next(a for a in acts if a["title"].startswith("Line up funds to cover"))
     assert hole["amount"] > 3e9
 
 
@@ -105,7 +105,7 @@ def test_supplier_extension_replaces_a_loan_when_cash_never_goes_negative():
         rec = r["recommendation"]
         assert rec["decision"] == "khong_vay_dung_dem_ncc" and not rec["lending"]
         assert r["facts"]["factual_deficit"]["value"] == 0
-        assert any(a["kind"] == "dieu_kien" and a["title"].startswith("Vay dự phòng") for a in rec["actions"])
+        assert any(a["kind"] == "dieu_kien" and a["title"].startswith("Fallback loan") for a in rec["actions"])
 
 
 def _row(code, amount, cost, cap=None, src="khac"):

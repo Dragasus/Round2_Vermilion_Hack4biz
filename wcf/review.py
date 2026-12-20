@@ -56,7 +56,7 @@ def differs(base, final):
 
 
 # What the RM may rewrite on the customer page before approving. Figures in the new text must still trace to the engine (guard).
-EDITABLE = {"situation": "Tình hình của khách", "explain": "Giải thích đề xuất", "rm_note": "Lời nhắn của chuyên viên"}
+EDITABLE = {"situation": "Customer situation", "explain": "Why this proposal", "rm_note": "Message from your relationship manager"}
 
 
 def originals(page):
@@ -101,13 +101,13 @@ def save_draft(result, case, fields, reason="", actor=None):
         return None
     reason = " ".join(guard.clean(reason).split())[:300]
     if not reason:
-        raise ReviewError(["Ghi lý do sửa để lưu vào nhật ký"])
+        raise ReviewError(["Enter a reason for the edit so it is kept in the log"])
     if "situation" in edits and not edits["situation"]:
-        raise ReviewError(["Không để trống phần tình hình của khách"])
+        raise ReviewError(["The customer situation cannot be empty"])
     page = apply_edits(base, {"edits": edits})
     issues = guard.check(page_text(page), ctx, case)["issues"]
     if issues:
-        raise ReviewError(["Nội dung sửa chưa qua kiểm tra: " + x for x in issues])
+        raise ReviewError(["The edit did not pass the checks: " + x for x in issues])
     return audit.save_draft(result["sme_id"], {"edits": edits, "original": {k: orig[k] for k in edits}, "reason": reason, "by": audit.who(actor),
                                                "basis": {"decision": result["recommendation"]["decision"], "need": result["forecast"]["need"]}})
 
@@ -127,16 +127,16 @@ def submit(result, case, status, reason="", next_step="", note="", actor=None, a
     if status == "approved":
         block = blockers(result)
         if block and not (ack and note):
-            issues = [f"Hồ sơ còn {len(block)} mâu thuẫn dữ liệu: {'; '.join(block).lower()}. Xác nhận đã xác minh với khách và ghi vào ô ghi chú đã xác minh gì trước khi duyệt"]
+            issues = [f"The case still has {len(block)} data contradiction(s): {'; '.join(block).lower()}. Confirm you verified this with the customer and note what you verified before approving"]
             audit.log("rm_review_blocked", result["sme_id"], {"issues": issues, "blockers": block})
             raise ReviewError(issues)
         final = plan_of(result)
         first = plan_of(base) if base is not None else final
         changed = differs(first, final)
         if changed and adjust_reason not in o["adjust"]:
-            raise ReviewError(["Phương án duyệt khác khuyến nghị ban đầu của hệ thống: chọn lý do điều chỉnh"])
+            raise ReviewError(["The approved plan differs from the system's original recommendation: choose an adjustment reason"])
         if changed and adjust_reason == "khac" and not note:
-            raise ReviewError(["Ghi rõ lý do điều chỉnh vào ô ghi chú"])
+            raise ReviewError(["Explain the adjustment in the note"])
         feedback = {"agreed": not changed, "engine": first, "final": final, "adjust_reason": adjust_reason if changed else None,
                     "rules": rules_version()}
         ctx = build_context(result)
@@ -151,14 +151,14 @@ def submit(result, case, status, reason="", next_step="", note="", actor=None, a
                                                       "feedback": feedback,
                                                       "blockers_confirmed": block or None})
     if status != "flagged":
-        raise ReviewError(["Chọn Duyệt hoặc Không duyệt"])
+        raise ReviewError(["Choose Approve or Flag"])
     issues = []
     if reason not in o["reason"]:
-        issues.append("Chọn lý do không duyệt")
+        issues.append("Choose a reason for flagging")
     if next_step not in o["step"]:
-        issues.append("Chọn bước xử lý tiếp theo")
+        issues.append("Choose the next step")
     if reason == "khac" and not note:
-        issues.append("Ghi rõ lý do khác vào ô ghi chú")
+        issues.append("Describe the other reason in the note")
     if issues:
         raise ReviewError(issues)
     feedback = {"agreed": False, "engine": plan_of(base) if base is not None else plan_of(result), "final": None, "flag_reason": reason,
@@ -171,11 +171,11 @@ def check_flag(reason, next_step, note):
     """The same rules as one flag: a reason and a next step from the lists, and a note when the reason is 'other'."""
     o, issues = options(), []
     if reason not in o["reason"]:
-        issues.append("Chọn lý do không duyệt")
+        issues.append("Choose a reason for flagging")
     if next_step not in o["step"]:
-        issues.append("Chọn bước xử lý tiếp theo")
+        issues.append("Choose the next step")
     if reason == "khac" and not str(note or "").strip():
-        issues.append("Ghi rõ lý do khác vào ô ghi chú")
+        issues.append("Describe the other reason in the note")
     return issues
 
 
@@ -185,7 +185,7 @@ def flag_from_radar(row, reason, next_step, note="", actor=None):
     issues = check_flag(reason, next_step, note)
     if issues:
         raise ReviewError(issues)
-    snap = {"decision": "radar_" + row["group"], "label": "Danh mục: " + row["reason"], "product": None, "need": row["need"],
+    snap = {"decision": "radar_" + row["group"], "label": "Portfolio: " + row["reason"], "product": None, "need": row["need"],
             "factual_deficit": None, "scenario": None, "before_consent": True}
     feedback = {"agreed": False, "engine": None, "final": None, "flag_reason": reason, "rules": rules_version(), "before_consent": True}
     return audit.record_review(row["sme_id"], {"status": "flagged", "reason": reason, "next_step": next_step,

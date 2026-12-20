@@ -36,10 +36,10 @@ def _issues(task, text, ctx, case):
         r = guard.readability(text)
         g["readability"] = r
         if not r["ok"]:
-            why = [f"{r['sentences']} câu (tối đa 5)"] if r["sentences"] > 5 else []
-            why += [f"câu dài nhất {r['longest']} từ"] if r["longest"] > 30 else []
-            why += ["còn thuật ngữ: " + ", ".join(r["jargon"])] if r["jargon"] else []
-            g["ok"], g["issues"] = False, g["issues"] + ["Bản cho chủ doanh nghiệp chưa dễ đọc: " + "; ".join(why)]
+            why = [f"{r['sentences']} sentences (max 5)"] if r["sentences"] > 5 else []
+            why += [f"longest sentence {r['longest']} words"] if r["longest"] > 30 else []
+            why += ["jargon left: " + ", ".join(r["jargon"])] if r["jargon"] else []
+            g["ok"], g["issues"] = False, g["issues"] + ["The owner version is not easy enough to read: " + "; ".join(why)]
     return g
 
 
@@ -74,15 +74,15 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
                 text = mk.unmask(answer)
                 break
             messages = messages + [{"role": "assistant", "content": answer},
-                                   {"role": "user", "content": "Câu trả lời vi phạm quy tắc: " + "; ".join(g["issues"])
-                                    + ". Viết lại theo đúng các nguyên tắc, chỉ dùng số liệu trong <context_json> và không ngụ ý phê duyệt."}]
+                                   {"role": "user", "content": "Your answer broke the rules: " + "; ".join(g["issues"])
+                                    + ". Rewrite it following the rules, using only figures from <context_json> and without implying approval."}]
     if text is None:
         source = ("template" if cfg["provider"] == "offline" else "template_rate_limited" if limited
                   else "template_error" if error else "template_fallback")
         text = fallback()
         g = _issues(task, mk.mask(text, patterns=False), ctx, case)
         if not g["ok"]:  # never show a text that failed the checks
-            source, text = "blocked", "Bản nháp tự động không qua được bước kiểm tra nên không hiển thị. RM vui lòng soạn từ số liệu trên trang hồ sơ."
+            source, text = "blocked", "The automatic draft did not pass the checks, so it is not shown. Please write it from the figures on the case page."
     if source != "blocked" and task in WITH_DISCLAIMER and DISCLAIMER not in text:
         text = text.rstrip() + "\n\n" + DISCLAIMER
     mk.save()
@@ -115,7 +115,7 @@ def run_portfolio(question):
     """Answer a question about the whole portfolio, from the radar figures shown on the page (wcf/agent/portfolio.py)."""
     question = (question or "").strip()[:500]
     if not question:
-        raise ValueError("Thiếu câu hỏi")
+        raise ValueError("Question is missing")
     ctx = portfolio.portfolio_context(question)
     out = _generate("portfolio_qa", ctx, None, question, lambda: portfolio.answer(ctx, question))
     out["cases"] = [{"code": c, "alias": f"DN-{c}"} for c in portfolio.asked_codes(question)]

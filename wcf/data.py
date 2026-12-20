@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from .i18n_data import translate
+
 from .params import ROOT
 
 DEFAULT_DIR = ROOT / "data" / "ai-working-capital-financing"
@@ -70,7 +72,7 @@ class Repository:
                 df = pd.read_sql(f"SELECT * FROM {name}", con)
         else:
             df = pd.read_csv(self.dir / "data" / f"{name}.csv", encoding="utf-8-sig")
-        return _coerce_numeric(df)
+        return translate(name, _coerce_numeric(df))  # the dataset's Vietnamese text, in English (wcf/i18n_data.py)
 
     def rows(self, table, sme_id):
         g = self._idx[table].get(sme_id)

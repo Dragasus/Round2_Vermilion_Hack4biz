@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {# What the owner will see, exactly, inside the same frame as the RM pages: the gradient strip with the RM / customer switch,
    the owner's brand bar, a breadcrumb, and the RM's decision in the same bottom bar as the case page. #}
-{% block title %}Bản khách hàng, {{ alias(sme_id) }}{% endblock %}
+{% block title %}Customer view, {{ alias(sme_id) }}{% endblock %}
 {% block bodyclass %} class="custpage pvpage"{% endblock %}
 {% block header %}<header class="top"><div class="strip hbar"><div class="wrap">
-    {{ brand(false, "Tư vấn vốn lưu động") }}
+    {{ brand(false, "Working capital advice") }}
     <div class="tools">
-      <nav class="aud" aria-label="Chọn bản xem">
-        <a href="{{ url_for('case_page', sme_id=sme_id) }}">Bản cho RM</a>
-        <a href="{{ url_for('customer_preview', sme_id=sme_id) }}" aria-current="page">Bản cho khách hàng</a>
+      <nav class="aud" aria-label="Choose view">
+        <a href="{{ url_for('case_page', sme_id=sme_id) }}">RM view</a>
+        <a href="{{ url_for('customer_preview', sme_id=sme_id) }}" aria-current="page">Customer view</a>
       </nav>
-      <details class="find"><summary aria-label="Tìm khách"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
-      <form method="get" action="{{ url_for('index') }}#search" role="search"><input name="q" aria-label="Mã hồ sơ hoặc ngành" placeholder="Mã hồ sơ, ví dụ SME0123"><button class="primary">Tìm</button></form>
+      <details class="find"><summary aria-label="Find customer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
+      <form method="get" action="{{ url_for('index') }}#search" role="search"><input name="q" aria-label="Case code or industry" placeholder="Case code, e.g. SME0123"><button class="primary">Search</button></form>
       </details>
     </div>
 </div></div></header>{% endblock %}
 {% block body %}{% include "_customer_body.html" %}{% include "_decision.html" %}{% endblock %}
-{% block foot %}Dữ liệu giả lập HACK4BIZ.{% endblock %}
+{% block foot %}HACK4BIZ synthetic data.{% endblock %}
 {% block buddy %}{{ guide(page, true) }}{% endblock %}

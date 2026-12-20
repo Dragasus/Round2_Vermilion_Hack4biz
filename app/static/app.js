@@ -11,10 +11,10 @@
 
   // ---------------------------------------------------------------- AI assistant
   const SOURCE = {
-    model: "Mô hình AI", template: "Mẫu có sẵn",
-    template_fallback: "Mẫu có sẵn (câu trả lời của mô hình không qua kiểm tra)",
-    template_error: "Mẫu có sẵn", blocked: "Đã ẩn",
-    template_rate_limited: "Mẫu có sẵn (đang giới hạn số lần gọi mô hình)",
+    model: "AI model", template: "Template",
+    template_fallback: "Template (the model's answer failed the checks)",
+    template_error: "Template", blocked: "Hidden",
+    template_rate_limited: "Template (model call limit reached)",
   };
   const out = $("aiout");
   const portfolio = out && out.dataset.portfolio === "1";  // pages without a case: questions about the whole portfolio
@@ -31,22 +31,22 @@
     const box = el("div", "aibox");
     const head = el("div", "aih");
     head.append(el("b", "", j.title), el("span", "muted", j.source.startsWith("template") ? SOURCE[j.source] : `${SOURCE[j.source]} · ${j.model}`));
-    if (j.source === "blocked") head.append(el("span", "gbad", "Không qua kiểm tra: " + j.guard.issues.join("; ")));
-    else head.append(el("span", "gok", "Đã kiểm tra số liệu và câu chữ"));
-    if (j.source !== "blocked") head.append(el("span", "draft", "Bản nháp tự động, RM đọc lại trước khi dùng"));
+    if (j.source === "blocked") head.append(el("span", "gbad", "Failed checks: " + j.guard.issues.join("; ")));
+    else head.append(el("span", "gok", "Figures and wording checked"));
+    if (j.source !== "blocked") head.append(el("span", "draft", "Automatic draft: RM to review before use"));
     
     if (j.privacy && j.privacy.sent_to_model && j.privacy.masked.length) {  // what the model saw instead of names
       const p = el("details", "aipriv");
-      p.append(el("summary", "", `Đã che ${j.privacy.masked.length} thông tin định danh trước khi gửi mô hình`));
-      p.append(el("p", "muted", "Mô hình chỉ thấy mã: " + j.privacy.masked.join(", ") + ". Tên thật được điền lại sau khi câu trả lời qua kiểm tra."));
-      if (j.privacy.question_as_sent) p.append(el("p", "muted", "Câu hỏi đã gửi: " + j.privacy.question_as_sent));
+      p.append(el("summary", "", `Masked ${j.privacy.masked.length} identifying detail(s) before sending to the model`));
+      p.append(el("p", "muted", "The model only saw codes: " + j.privacy.masked.join(", ") + ". Real names are filled back in after the answer passes the checks."));
+      if (j.privacy.question_as_sent) p.append(el("p", "muted", "Question as sent: " + j.privacy.question_as_sent));
       head.append(p);
     }
     if (j.rate_limit) head.append(el("p", "airate", j.rate_limit.message));
     box.append(head, el("div", "aitext", j.text));
     if (j.cases && j.cases.length) {  // a customer code in the question: offer its case page
       const go = el("p", "aigo");
-      j.cases.forEach((c) => { const a = el("a", "", "Mở hồ sơ " + c.alias); a.href = "/case/" + encodeURIComponent(c.code); go.append(a); });
+      j.cases.forEach((c) => { const a = el("a", "", "Open case " + c.alias); a.href = "/case/" + encodeURIComponent(c.code); go.append(a); });
       box.append(go);
     }
     return box;
@@ -58,14 +58,14 @@
   };
   async function run(tasks, question) {
     const row = el("div", tasks.length > 1 ? "voices" : "");
-    row.append(el("div", "aibox loading", "Đang xử lý…"));
+    row.append(el("div", "aibox loading", "Working…"));
     out.append(row);
     reveal(row);
     try {
       const answers = await Promise.all(tasks.map((t) => ask(t, question)));
       row.replaceChildren(...answers.map(card));
     } catch (e) {
-      row.replaceChildren(el("div", "aibox err", "Lỗi: " + e.message));
+      row.replaceChildren(el("div", "aibox err", "Error: " + e.message));
     }
     reveal(row);
   }
@@ -96,7 +96,7 @@
       panel.hidden = !open;
       buddy.classList.toggle("open", open);
       btn.setAttribute("aria-expanded", String(open));
-      btn.setAttribute("aria-label", open ? "Đóng trợ lý AI" : "Mở trợ lý AI");
+      btn.setAttribute("aria-label", open ? "Close AI assistant" : "Open AI assistant");
       if (open) (panel.querySelector("#q") || panel.querySelector(".bx")).focus({ preventScroll: true });
       else if (back) btn.focus();
     };
@@ -105,7 +105,7 @@
     if (wide) wide.addEventListener("click", () => {
       const on = panel.classList.toggle("wide");
       wide.setAttribute("aria-pressed", String(on));
-      wide.setAttribute("aria-label", on ? "Thu nhỏ khung trợ lý" : "Mở rộng khung trợ lý");
+      wide.setAttribute("aria-label", on ? "Shrink assistant panel" : "Expand assistant panel");
     });
     // move the panel anywhere on the screen by its title bar; resize from the lower-right corner.
     // Double-click the title bar to put it back. The place is remembered per browser when storage works.
@@ -166,7 +166,7 @@
     // the corner grip resizes; the browser's own resize sets width and height, so the panel leaves the dock first
     const grip = el("span", "bgrip");
     grip.setAttribute("aria-hidden", "true");
-    grip.title = "Kéo để đổi kích thước";
+    grip.title = "Drag to resize";
     panel.append(grip);
     grip.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -245,9 +245,9 @@
     const suggest = (pick) => {
       const codes = (reason.selectedOptions[0].dataset.next || "").split(",").filter(Boolean);
       const keep = next.value, hit = codes.map((c) => steps.find((o) => o.value === c)).filter(Boolean);
-      next.replaceChildren(first, ...(hit.length ? [group("Nên làm", hit), group("Cách khác", steps.filter((o) => !hit.includes(o)))] : steps));
+      next.replaceChildren(first, ...(hit.length ? [group("Suggested", hit), group("Other options", steps.filter((o) => !hit.includes(o)))] : steps));
       next.value = pick ? (hit.length ? hit[0].value : "") : keep;
-      $("nexthint").textContent = hit.length ? "(gợi ý theo lý do, đổi được)" : "";
+      $("nexthint").textContent = hit.length ? "(suggested for this reason, can be changed)" : "";
     };
     reason.addEventListener("change", () => suggest(true));
     suggest(false);
@@ -283,10 +283,10 @@
     }));
     bulk.addEventListener("submit", (e) => {  // say what is missing before the round trip; the server checks again
       const st = e.submitter && e.submitter.value, miss = [];
-      if (!boxes.some((b) => b.checked)) miss.push("Chưa chọn khách nào");
-      if (st === "flagged" && !$("reason").value) miss.push("Chọn lý do");
-      if (st === "flagged" && !$("next_step").value) miss.push("Chọn bước tiếp theo");
-      if (st === "approved" && !bulk.elements.read_ack.checked) miss.push("Đánh dấu đã xem khuyến nghị của từng khách");
+      if (!boxes.some((b) => b.checked)) miss.push("No customers selected");
+      if (st === "flagged" && !$("reason").value) miss.push("Choose a reason");
+      if (st === "flagged" && !$("next_step").value) miss.push("Choose the next step");
+      if (st === "approved" && !bulk.elements.read_ack.checked) miss.push("Tick that you have read each customer's recommendation");
       if (!miss.length) return;
       e.preventDefault();
       const pane = $(st === "flagged" ? "bb-flag" : "bb-ok");
@@ -305,8 +305,8 @@
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.status);
       span.textContent = j.text;
-      b.replaceWith(el("span", "muted", " (đã hiện, lần xem được ghi vào nhật ký)"));
-    } catch (e) { b.replaceWith(el("span", "gbad", " Không hiện được: " + e.message)); }
+      b.replaceWith(el("span", "muted", " (shown; this view is logged)"));
+    } catch (e) { b.replaceWith(el("span", "gbad", " Could not show: " + e.message)); }
   }));
 
   // ---------------------------------------------------------------- what-if filter
@@ -364,10 +364,10 @@
   const sens = document.querySelector("[data-sens]");
   if (sens) {
     const box = document.querySelector(".sens-out");
-    const fmtVnd = (v) => v >= 1e9 ? (v / 1e9).toFixed(2).replace(".", ",") + " tỷ" : Math.round(v / 1e6).toLocaleString("vi-VN") + " triệu";
+    const fmtVnd = (v) => v >= 1e9 ? "VND " + (v / 1e9).toFixed(2) + "bn" : "VND " + Math.round(v / 1e6).toLocaleString("en-US") + "m";
     const label = (inp) => {
       const o = sens.querySelector(`output[data-for="${inp.name}"]`), v = +inp.value;
-      o.textContent = inp.dataset.unit === "%" ? Math.round(v * 100) + "%" : inp.dataset.unit === "vnd" ? (v ? fmtVnd(v) : "0") : v + " ngày";
+      o.textContent = inp.dataset.unit === "%" ? Math.round(v * 100) + "%" : inp.dataset.unit === "vnd" ? (v ? fmtVnd(v) : "0") : v + " days";
     };
     let timer, seq = 0;
     const update = () => {
@@ -381,7 +381,7 @@
         t.innerHTML = html;  // our own server's template, escaped by Jinja; no model text
         box.replaceChildren(t.content);
         initCharts(box);
-      }).catch((e) => { box.prepend(el("p", "alert", "Không tính lại được: " + e)); }).finally(() => box.classList.remove("busy"));
+      }).catch((e) => { box.prepend(el("p", "alert", "Could not recalculate: " + e)); }).finally(() => box.classList.remove("busy"));
     };
     sens.querySelectorAll("input[type=range]").forEach((i) => {
       label(i);
@@ -400,16 +400,16 @@
       barLinks().forEach((a) => {
         const done = seen.has(a.hash.slice(1));
         a.classList.toggle("seen", done);
-        a.setAttribute("aria-label", a.textContent + (done ? ", đã xem" : ""));
+        a.setAttribute("aria-label", a.textContent + (done ? ", read" : ""));
       });
       if (!prog) return;
       const left = panels.filter((p) => !seen.has(p.id)), n = panels.length;
-      prog.replaceChildren(`Đã xem ${n - left.length}/${n} phần. `);
+      prog.replaceChildren(`Read ${n - left.length}/${n} sections. `);
       if (left.length) {
         const a = bar.querySelector(`a[href="#${left[0].id}"]`), go = el("a", "", a.textContent);
         go.href = "#" + left[0].id;
-        prog.append("Tiếp theo: ", go);
-      } else prog.append("Đủ thông tin để quyết định.");
+        prog.append("Next: ", go);
+      } else prog.append("Enough information to decide.");
       prog.hidden = false;
     };
     const open = (move) => {

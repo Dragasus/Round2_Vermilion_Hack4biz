@@ -18,26 +18,26 @@ from .privacy import alias
 from .segment import is_focus
 
 GROUPS = {
-    "goi_ngay": ("Gọi hôm nay", "Số dư xuống dưới mức an toàn trong 2 tuần tới"),
-    "hen_lich": ("Hẹn lịch tư vấn", "Thiếu tiền trong tuần 3-8, còn thời gian chọn cách rẻ hơn"),
-    "xac_minh": ("Cần xác minh trước", "Lợi nhuận không đủ trả lãi, hoặc thiếu hụt do lỗ vận hành: không chào vay"),
-    "theo_doi": ("Theo dõi", "Thiếu tiền sau tuần 8"),
-    "khong_can": ("Không cần vốn", "Dự báo không xuống dưới mức an toàn"),
+    "goi_ngay": ("Call today", "Balance falls below the safety level within 2 weeks"),
+    "hen_lich": ("Book a meeting", "Short of cash in weeks 3-8, time to pick a cheaper option"),
+    "xac_minh": ("Verify first", "Profit does not cover interest, or the gap comes from operating losses: do not offer a loan"),
+    "theo_doi": ("Monitor", "Short of cash after week 8"),
+    "khong_can": ("No funding need", "Forecast stays above the safety level"),
 }
 
 
 def _reason(case, pos, cap, structural):
     if structural:
-        return "Bán hàng đang lỗ: nói về giá bán và chi phí trước, chưa chào vay"
+        return "Selling at a loss: discuss prices and costs first, no loan offer yet"
     if cap["level"] == "khong_du":
         if cap["ebitda_12m"] < 0:
-            return "Lỗ 12 tháng qua mà vẫn đang trả lãi vay: hỏi khách trả nợ bằng nguồn nào"
-        return f"EBITDA chỉ bằng {cap['cover']:.2f} lần lãi vay: hỏi khách trả nợ bằng nguồn nào".replace(".", ",", 1)
+            return "Loss-making over 12 months while paying interest: ask how the customer will repay"
+        return f"EBITDA covers interest only {cap['cover']:.2f}x: ask how the customer will repay"
     if pos["need"] == 0:
-        return "Số dư luôn trên mức an toàn"
+        return "Balance always above the safety level"
     day = f"{week_dates(pos['min_week'])[0]:%d/%m}"
-    low = f"Thiếu nhiều nhất {vnd(-pos['min_balance'])} trong tuần từ {day}" if pos["min_balance"] < 0 else f"Chỉ còn {vnd(pos['min_balance'])} trong tuần từ {day}"
-    return low + (f", đến {week_dates(pos['recovery_week'])[0]:%d/%m/%Y} thì có đủ tiền trở lại" if pos["recovery_week"] else ", 26 tuần tới chưa có lại đủ tiền")
+    low = f"Short by up to {vnd(-pos['min_balance'])} in the week from {day}" if pos["min_balance"] < 0 else f"Only {vnd(pos['min_balance'])} left in the week from {day}"
+    return low + (f", back to enough cash by {week_dates(pos['recovery_week'])[0]:%d/%m/%Y}" if pos["recovery_week"] else ", not back to enough cash within 26 weeks")
 
 
 def _row(repo, case, interest, ebitda):

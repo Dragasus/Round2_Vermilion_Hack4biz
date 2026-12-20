@@ -68,13 +68,13 @@ CSP = ("default-src 'self'; script-src 'self' 'sha256-" + base64.b64encode(hashl
        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'")
 DEMO = [
-    {"id": "SME0009", "title": "Thiếu vốn, nhiều lựa chọn", "scope": "Thị trường", "note": "Nhà phân phối hàng tiêu dùng nhập hàng trước Tết"},
-    {"id": "SME1091", "title": "Tư vấn trong phạm vi VPBank", "scope": "VPBank", "note": "Khách lớn còn nợ nhiều"},
-    {"id": "SME0007", "title": "Không nên vay", "scope": "Thị trường", "note": "Lợi nhuận không đủ bù chi phí vận hành"},
-    {"id": "SME1319", "title": "Hộ kinh doanh (tình huống đội chọn)", "scope": "VPBank", "note": "Hộ phân phối dược, không có báo cáo tài chính"},
+    {"id": "SME0009", "title": "Short of cash, many options", "scope": "Market", "note": "Consumer goods distributor stocking up before Tet"},
+    {"id": "SME1091", "title": "Advice within VPBank", "scope": "VPBank", "note": "Large customer with heavy existing debt"},
+    {"id": "SME0007", "title": "Should not borrow", "scope": "Market", "note": "Profit does not cover operating costs"},
+    {"id": "SME1319", "title": "Household business (team's pick)", "scope": "VPBank", "note": "Pharma distributor household, no financial statements"},
 ]
 RADAR_LIMIT = 10
-GROUP_NAMES = {"goi_ngay": "Gọi hôm nay", "hen_lich": "Hẹn lịch", "xac_minh": "Xác minh trước", "theo_doi": "Theo dõi", "khong_can": "Không cần vốn"}
+GROUP_NAMES = {"goi_ngay": "Call today", "hen_lich": "Book a meeting", "xac_minh": "Verify first", "theo_doi": "Monitor", "khong_can": "No funding need"}
 
 
 @lru_cache(maxsize=128)
@@ -91,7 +91,7 @@ def _case_or_404(sme_id):
     try:
         return repo().case(sme_id)
     except KeyError:
-        abort(404, description=f"Không có hồ sơ {sme_id}")
+        abort(404, description=f"No case {sme_id}")
 
 
 def needs_consent(view):
@@ -100,7 +100,7 @@ def needs_consent(view):
     def inner(sme_id, *a, **k):
         _case_or_404(sme_id)
         if not audit.has_consent(sme_id):
-            abort(409, description="Chưa ghi nhận đồng ý tra cứu CIC và chia sẻ dữ liệu của khách hàng")
+            abort(409, description="The customer's consent to the CIC check and data sharing has not been recorded")
         return view(sme_id, *a, **k)
     return inner
 
@@ -124,13 +124,13 @@ def _soft(text, names=None):
 
 @app.template_filter("ts")
 def _ts(s):
-    return f"{s[11:16]} ngày {fmt.d(s[:10])}"
+    return f"{s[11:16]} on {fmt.d(s[:10])}"
 
 
 @app.template_filter("nb")
 def _nb(s):
     """Keep an amount and its unit on one line in large type."""
-    return re.sub(r"(?<=\d) (?=tỷ|triệu|nghìn)", "\u00a0", str(s))
+    return re.sub(r"VND (?=-?\d)", "VND\u00a0", str(s))
 
 
 @app.template_filter("lcap")
@@ -145,7 +145,7 @@ def _cap(s):
 
 @app.template_filter("pt")
 def _pt(x):
-    return str(x).replace(".", ",")
+    return str(x)
 
 
 @app.template_filter("dm")
@@ -156,21 +156,21 @@ def _dm(x):
 @app.template_filter("week")
 def _week(k):
     s, e = week_dates(int(k))
-    return f"tuần {k} ({s:%d/%m}–{e:%d/%m/%Y})"
+    return f"week {k} ({s:%d/%m}–{e:%d/%m/%Y})"
 
 
 def fig(facts, key, short=True, tr=False):
     """Render a traced figure: value + tooltip with its source / formula (case 6.4). tr=True: money in millions, for a table column."""
     f = facts.get(key)
     if not f:
-        return Markup('<span class="na" title="Chưa có dữ liệu">—</span>')
+        return Markup('<span class="na" title="No data">—</span>')
     v, u = f["value"], f["unit"]
     if v is None:
-        return Markup(f'<span class="na" title="{escape(f["label"])}: chưa có dữ liệu">—</span>')
+        return Markup(f'<span class="na" title="{escape(f["label"])}: no data">—</span>')
     disp = {"VND": lambda: str(_tr(v)) if tr else fmt.vnd(v, short), "%": lambda: fmt.pct(v, 2 if "rate" in key else 1), "date": lambda: fmt.d(v),
-            "tuần": lambda: f"tuần {v}", "số tuần": lambda: f"{v} tuần", "ngày": lambda: f"{v} ngày",
-            "lần": lambda: f"{v:.2f}".replace(".", ",") + " lần", "điểm": lambda: _pt(v)}.get(u, lambda: f"{v} {u}" if u not in ("text", "nhóm") else str(v))()
-    tip = f["label"] + (f" | Nguồn: {f['source']}" if f["source"] else "") + (f" | Công thức: {f['formula']}" if f["formula"] else "")
+            "week": lambda: f"week {v}", "weeks": lambda: f"{v} weeks", "days": lambda: f"{v} days", "months": lambda: f"{v} months",
+            "x": lambda: f"{v:.2f}x", "points": lambda: _pt(v)}.get(u, lambda: f"{v} {u}" if u not in ("text", "group") else str(v))()
+    tip = f["label"] + (f" | Source: {f['source']}" if f["source"] else "") + (f" | Formula: {f['formula']}" if f["formula"] else "")
     return Markup(f'<span class="fig" tabindex="0" data-tip="{escape(tip)}">{escape(disp)}</span>')
 
 
@@ -181,11 +181,11 @@ app.jinja_env.globals["as_of"] = eval_date
 
 @app.template_filter("tr")
 def _tr(x):
-    """Money in a table column headed 'triệu đ': 5517712000 -> '5.518'. Missing is a dash, zero is 0."""
+    """Money in a table column headed 'VND m': 5517712000 -> '5,518'. Missing is a dash, zero is 0."""
     if x is None or x != x:
-        return Markup('<span class="na" title="Chưa có dữ liệu">—</span>')
+        return Markup('<span class="na" title="No data">—</span>')
     v = round(float(x) / 1e6)
-    return ("−" if v < 0 else "") + f"{abs(v):,.0f}".replace(",", ".")
+    return ("−" if v < 0 else "") + f"{abs(v):,.0f}"
 
 
 def llm_label():
@@ -269,18 +269,18 @@ def _who():
         return None
     if request.path.startswith("/api/"):
         if not rm:
-            return _err(401, "Cần đăng nhập RM")
+            return _err(401, "RM sign-in required")
         if request.method == "POST" and not request.is_json:
-            return _err(415, "Gửi dữ liệu dạng JSON")
+            return _err(415, "Send the data as JSON")
         return None
     if not rm:
         if access_code():
             return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
         if request.method != "GET":
-            abort(400, description="Phiên làm việc không hợp lệ: mở lại trang rồi thao tác")
+            abort(400, description="Invalid session: reload the page and try again")
         rm = _give_rm()
     if request.method == "POST" and not hmac.compare_digest(request.form.get("csrf_token", ""), csrf_token(request.cookies.get("rm"))):
-        abort(400, description="Biểu mẫu hết hạn hoặc không gửi từ trang của ứng dụng: mở lại trang rồi thao tác")
+        abort(400, description="The form expired or was not sent from this app: reload the page and try again")
     return None
 
 
@@ -295,7 +295,7 @@ def login():
         who = request.remote_addr or "?"
         wait = _login_wait(who)
         if wait:
-            return render_template("login.html", next=nxt, error=f"Nhập sai nhiều lần. Thử lại sau {wait} giây."), 429
+            return render_template("login.html", next=nxt, error=f"Too many wrong attempts. Try again in {wait} seconds."), 429
         if hmac.compare_digest(request.form.get("code", "").encode(), access_code().encode()):
             _login_fails.pop(who, None)
             _give_rm()
@@ -303,7 +303,7 @@ def login():
         n = _login_failed(who)
         if n in (5, 10) or n % 50 == 0:  # not one log line per guess
             audit.log("rm_login_failed", "PORTFOLIO", {"from": who, "failures": n})
-        error = "Mã truy cập không đúng"
+        error = "Wrong access code"
     return render_template("login.html", next=nxt, error=error), (401 if error else 200)
 
 
@@ -325,6 +325,20 @@ def _login_wait(who):
         return 0
     left = min(900, 30 * 2 ** (n - 5)) - (time.time() - last)
     return int(left) + 1 if left > 0 else 0
+
+
+ONE = re.compile(r"(?<![\d.,])\b1 (day|week|month|point|customer|task|case|document|decision|section|item|invoice|sentence)s\b")
+
+
+@app.after_request
+def _singular(resp):
+    """English plurals on rendered pages: '1 days' -> '1 day'. Engine text is written for counts above one."""
+    if resp.mimetype == "text/html" and not resp.direct_passthrough:
+        body = resp.get_data(as_text=True)
+        fixed = ONE.sub(r"1 \1", body)
+        if fixed != body:
+            resp.set_data(fixed)
+    return resp
 
 
 @app.after_request
@@ -351,9 +365,9 @@ def stale(sme_id, ver):
     if now == seen:
         return None
     if not last:
-        return "Hồ sơ đã thay đổi sau khi anh chị mở trang. Trang đã tải số liệu mới, xem lại rồi quyết định."
-    return (f"Hồ sơ vừa được {identity.display(last['by'])} cập nhật lúc {last['ts'][11:16]} ngày {fmt.d(last['ts'])} ({last['what']}) "
-            "sau khi anh chị mở trang. Trang đã tải số liệu mới, xem lại rồi quyết định.")
+        return "The case changed after you opened the page. The page has reloaded the new figures: review them, then decide."
+    return (f"{identity.display(last['by'])} updated the case at {last['ts'][11:16]} on {fmt.d(last['ts'])} ({last['what']}) "
+            "after you opened the page. The page has reloaded the new figures: review them, then decide.")
 
 
 @app.context_processor
@@ -453,7 +467,7 @@ def consent(sme_id):
     _case_or_404(sme_id)
     audit.record_consent(sme_id, request.form.get("cic") == "on", request.form.get("data") == "on")
     if not audit.has_consent(sme_id):
-        return render_template("consent.html", sme_id=sme_id, error="Cần cả hai đồng ý để tiếp tục."), 422
+        return render_template("consent.html", sme_id=sme_id, error="Both consents are needed to continue."), 422
     return redirect(url_for("case_page", sme_id=sme_id))
 
 
@@ -465,9 +479,9 @@ def _build_move(sme_id, kind, item_id, days):
     d0 = date.fromisoformat(it["han" if supplier else "du_kien"])
     d1 = d0 + timedelta(days=days)
     if supplier:
-        text = f"Nhà cung cấp cho trả {item_id} chậm thêm {days} ngày" if days > 0 else f"Trả {item_id} sớm {-days} ngày"
+        text = f"Supplier allows paying {item_id} {days} days later" if days > 0 else f"Pay {item_id} {-days} days early"
     else:
-        text = f"Khách trả {item_id} chậm {days} ngày" if days > 0 else f"Khách trả {item_id} sớm {-days} ngày"
+        text = f"Buyer pays {item_id} {days} days late" if days > 0 else f"Buyer pays {item_id} {-days} days early"
     return {"direction": "outflow" if supplier else "inflow", "amount": it["con_lai"], "from_week": week_of(d0), "to_week": max(1, week_of(d1)),
             "to_date": d1.isoformat(), "item": item_id, "label": text}
 
@@ -499,13 +513,13 @@ def whatif(sme_id):
                 raise ValueError
             mv = _build_move(sme_id, request.form["kind"], request.form["item"], days)
         except (KeyError, StopIteration, ValueError):
-            abort(422, description="Kịch bản không hợp lệ: chọn một hóa đơn và số ngày từ 1 đến 120")
+            abort(422, description="Invalid scenario: pick an invoice and a number of days from 1 to 120")
         if not 1 <= mv["from_week"] <= P("horizon_weeks"):
-            abort(422, description="Khoản này nằm ngoài 26 tuần dự báo")
+            abort(422, description="This item is outside the 26-week forecast")
         sc["moves"] = [m for m in sc.get("moves", []) if m.get("item") != mv["item"]] + [mv]
         if len(sc["moves"]) > MAX_MOVES:
-            abort(422, description=f"Tối đa {MAX_MOVES} khoản dời ngày trong một kịch bản")
-    _save_scenario(sme_id, sc, "Kịch bản dự báo thay đổi")
+            abort(422, description=f"At most {MAX_MOVES} date moves in one scenario")
+    _save_scenario(sme_id, sc, "Forecast scenario changed")
     return _back(sme_id)
 
 
@@ -516,9 +530,9 @@ def set_today(sme_id):
     try:
         d = parse_as_of(request.form.get("as_of"))
     except ValueError:
-        abort(422, description="Ngày phải nằm trong 26 tuần dự báo")
+        abort(422, description="The date must be within the 26-week forecast")
     sc["as_of"] = d.isoformat() if d != eval_date() else None
-    _save_scenario(sme_id, sc, "Ngày xem hồ sơ thay đổi")
+    _save_scenario(sme_id, sc, "Review date changed")
     return _back(sme_id)
 
 
@@ -533,7 +547,7 @@ def constraints(sme_id):
         if not got["constraints"]:
             return _back(sme_id, notice="constraints")
         sc["prefs"] = {**(sc.get("prefs") or {}), **got["constraints"]}
-    _save_scenario(sme_id, sc, "Yêu cầu của khách thay đổi")
+    _save_scenario(sme_id, sc, "Customer constraints changed")
     return _back(sme_id)
 
 
@@ -565,7 +579,7 @@ def save_stress(sme_id):
         if st.get("buffer") == _mil(result_for(sme_id, {k: v for k, v in sc.items() if k != "stress"})["forecast"]["buffer"]):
             st.pop("buffer")
         sc["stress"] = st or None
-    _save_scenario(sme_id, sc, "Giả định kịch bản thay đổi")
+    _save_scenario(sme_id, sc, "Scenario assumptions changed")
     return _back(sme_id, "forecast")
 
 
@@ -583,20 +597,20 @@ def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, a
     rows = {r["sme_id"]: r for r in radar.scan()["rows"]}
     ids = [i for i in dict.fromkeys(ids) if i in rows][:BULK_MAX]
     if not ids:
-        raise rm_review.ReviewError(["Chưa chọn khách nào"])
+        raise rm_review.ReviewError(["No customers selected"])
     if status == "flagged":
         issues = rm_review.check_flag(reason, next_step, note)
     elif status == "approved":
-        issues = [] if read_ack else ["Xác nhận đã xem khuyến nghị và bản cho khách của từng khách được chọn"]
+        issues = [] if read_ack else ["Confirm you have read the recommendation and the customer page for every selected customer"]
     else:
-        issues = ["Chọn Gắn cờ hoặc Duyệt"]
+        issues = ["Choose Flag or Approve"]
     if issues:
         raise rm_review.ReviewError(issues)
     done, skipped = [], []
     for sid in ids:
         msg = stale(sid, (seen or {}).get(sid))
         if msg:
-            skipped.append({"sme_id": sid, "why": msg.replace("Trang đã tải số liệu mới, xem lại rồi quyết định.", "Mở hồ sơ xem lại rồi quyết định riêng.")})
+            skipped.append({"sme_id": sid, "why": msg.replace("The page has reloaded the new figures: review them, then decide.", "Open the case, review it and decide on it separately.")})
             continue
         consent = audit.has_consent(sid)
         try:
@@ -609,17 +623,17 @@ def bulk_review(ids, status, reason="", next_step="", note="", read_ack=False, a
             else:
                 cur = audit.get_state(sid).get("review") or {}
                 if cur.get("status") == "approved":
-                    skipped.append({"sme_id": sid, "why": "Đã duyệt từ trước"})
+                    skipped.append({"sme_id": sid, "why": "Already approved"})
                     continue
                 if not consent:
-                    skipped.append({"sme_id": sid, "why": "Khách chưa đồng ý tra cứu CIC và chia sẻ dữ liệu: mở hồ sơ để ghi nhận"})
+                    skipped.append({"sme_id": sid, "why": "No consent to the CIC check and data sharing yet: open the case to record it"})
                     continue
                 res = result_for(sid)
                 if rm_review.blockers(res):
-                    skipped.append({"sme_id": sid, "why": "Còn mâu thuẫn dữ liệu: mở hồ sơ, xác minh với khách rồi duyệt riêng"})
+                    skipped.append({"sme_id": sid, "why": "Data contradictions remain: open the case, verify with the customer, then approve it separately"})
                     continue
                 if rm_review.differs(rm_review.plan_of(engine_base(sid, res)), rm_review.plan_of(res)):
-                    skipped.append({"sme_id": sid, "why": "Phương án đã được chỉnh khác khuyến nghị của hệ thống: mở hồ sơ để duyệt và ghi lý do điều chỉnh"})
+                    skipped.append({"sme_id": sid, "why": "The plan was changed from the system's recommendation: open the case to approve it with an adjustment reason"})
                     continue
                 rm_review.submit(res, repo().case(sid), "approved", note=note, actor=actor, base=res)
             done.append(sid)
@@ -767,49 +781,49 @@ def flags_csv():
                     headers={"Content-Disposition": "attachment; filename=ho_so_gan_co.csv"})
 
 
-EVENTS = {"consent_recorded": "Ghi nhận đồng ý", "agent_call": "AI trả lời", "constraints_read": "Đọc yêu cầu của khách", "scenario_set": "Đổi giả định",
-          "review_reset": "Hủy duyệt vì số liệu đổi", "rm_review": "RM quyết định", "rm_review_blocked": "Chặn duyệt",
-          "rm_draft_saved": "RM sửa bản nháp", "rm_draft_cleared": "RM bỏ bản sửa", "pii_revealed": "RM xem thông tin thật",
-          "bulk_review": "Xử lý nhiều khách", "rm_first_visit": "RM mới vào web", "rm_review_conflict": "Chặn ghi đè"}
-TASK_NAMES = {"rm_brief": "tóm tắt cho RM", "credit_memo": "tờ trình nháp", "owner_explain": "bản cho chủ doanh nghiệp", "customer_message": "tin nhắn cho khách",
-              "data_review": "câu hỏi về dữ liệu", "negotiation": "gợi ý nói chuyện với nhà cung cấp", "qa": "hỏi đáp",
-          "portfolio_qa": "hỏi về danh mục"}
-REVIEW_NAMES = {"approved": "Duyệt, cho khách xem", "flagged": "Không duyệt"}
+EVENTS = {"consent_recorded": "Consent recorded", "agent_call": "AI answer", "constraints_read": "Customer constraints read", "scenario_set": "Assumptions changed",
+          "review_reset": "Approval withdrawn: figures changed", "rm_review": "RM decision", "rm_review_blocked": "Approval blocked",
+          "rm_draft_saved": "RM edited draft", "rm_draft_cleared": "RM discarded edits", "pii_revealed": "RM viewed real details",
+          "bulk_review": "Bulk action", "rm_first_visit": "New RM browser", "rm_review_conflict": "Overwrite blocked"}
+TASK_NAMES = {"rm_brief": "RM brief", "credit_memo": "draft credit memo", "owner_explain": "owner version", "customer_message": "customer message",
+              "data_review": "data questions", "negotiation": "supplier talking points", "qa": "Q&A",
+          "portfolio_qa": "portfolio Q&A"}
+REVIEW_NAMES = {"approved": "Approved, shown to customer", "flagged": "Flagged"}
 
 
 def audit_row(x):
-    """One log line in plain Vietnamese; the raw record stays available underneath."""
+    """One log line in plain English; the raw record stays available underneath."""
     d, ev = x["details"], x["event"]
     if ev == "agent_call":
-        s = f"{TASK_NAMES.get(d.get('task'), d.get('task'))}: " + ("đạt kiểm tra" if d.get("guard_ok") else "không đạt, đã chặn") + f" ({d.get('model')})"
+        s = f"{TASK_NAMES.get(d.get('task'), d.get('task'))}: " + ("passed checks" if d.get("guard_ok") else "failed, blocked") + f" ({d.get('model')})"
         if d.get("question"):
-            s += f". Hỏi: {d['question']}"
+            s += f". Question: {d['question']}"
         if d.get("rate_limited"):
-            s += ". Không gọi mô hình: chạm giới hạn " + ("của RM" if d["rate_limited"] == "rm" else "của hệ thống") + " mỗi phút"
+            s += ". Model not called: " + ("RM" if d["rate_limited"] == "rm" else "system") + " per-minute limit reached"
         if d.get("masked"):
-            s += f". Đã che {len(d['masked'])} thông tin trước khi gửi"
+            s += f". Masked {len(d['masked'])} item(s) before sending"
     elif ev == "rm_review":
         o = rm_review.options()
         s = REVIEW_NAMES.get(d.get("status"), "")
-        s += f": {o['reason'].get(d['reason'])}. Tiếp theo: {o['step'].get(d['next_step'])}" if d.get("reason") else ""
-        s += (f". Ghi chú: {d['note']}" if d.get("note") else "")
+        s += f": {o['reason'].get(d['reason'])}. Next: {o['step'].get(d['next_step'])}" if d.get("reason") else ""
+        s += (f". Note: {d['note']}" if d.get("note") else "")
         if d.get("edits"):
-            s += f". Duyệt kèm {len(d['edits'].get('edits') or {})} đoạn RM sửa (lý do: {d['edits'].get('reason')})"
+            s += f". Approved with {len(d['edits'].get('edits') or {})} RM-edited section(s) (reason: {d['edits'].get('reason')})"
         if d.get("blockers_confirmed"):
-            s += f". RM xác nhận đã xác minh {len(d['blockers_confirmed'])} mâu thuẫn dữ liệu: {'; '.join(d['blockers_confirmed']).lower()}"
+            s += f". RM confirmed verifying {len(d['blockers_confirmed'])} data contradiction(s): {'; '.join(d['blockers_confirmed']).lower()}"
     elif ev == "rm_draft_saved":
         names = rm_review.EDITABLE
-        s = "Sửa " + ", ".join(names.get(k, k).lower() for k in d.get("fields") or []) + (f". Lý do: {d['reason']}" if d.get("reason") else "")
+        s = "Edited " + ", ".join(names.get(k, k).lower() for k in d.get("fields") or []) + (f". Reason: {d['reason']}" if d.get("reason") else "")
     elif ev == "consent_recorded":
-        s = f"Tra cứu CIC: {'có' if d.get('cic') else 'không'}; dùng dữ liệu tài chính: {'có' if d.get('data_sharing') else 'không'}"
+        s = f"CIC check: {'yes' if d.get('cic') else 'no'}; financial data use: {'yes' if d.get('data_sharing') else 'no'}"
     elif ev == "pii_revealed":
-        s = f"Xem {d.get('count', 0)} thông tin thật: {', '.join(d.get('tokens') or [])}"
+        s = f"Viewed {d.get('count', 0)} real detail(s): {', '.join(d.get('tokens') or [])}"
     elif ev == "bulk_review":
-        s = f"{REVIEW_NAMES.get(d.get('status'), d.get('status'))}: chọn {d.get('selected')} khách, xử lý {d.get('done')}, bỏ qua {d.get('skipped')}"
+        s = f"{REVIEW_NAMES.get(d.get('status'), d.get('status'))}: {d.get('selected')} selected, {d.get('done')} done, {d.get('skipped')} skipped"
     elif ev == "rm_first_visit":
-        s = f"Cấp mã {d.get('rm')} cho trình duyệt mới"
+        s = f"Code {d.get('rm')} issued to a new browser"
     elif ev == "rm_review_conflict":
-        s = "RM bấm quyết định trên trang cũ, hồ sơ đã được người khác cập nhật: không ghi đè"
+        s = "RM decided on a stale page; someone else had updated the case: not overwritten"
     elif ev == "rm_review_blocked":
         s = "; ".join(d.get("issues") or [])
     elif ev == "scenario_set":
@@ -817,10 +831,10 @@ def audit_row(x):
         parts = [m.get("label") or m.get("direction", "") for m in sc.get("moves") or []]
         stv = sc.get("stress") or {}
         if stv:
-            parts.append("Kịch bản: " + ", ".join(x for x in (f"người mua trả chậm {stv['delay_days']} ngày" if stv.get("delay_days") else "",
-                                                              f"tiền thu giảm {fmt.pct(stv['revenue_drop'], 0)}" if stv.get("revenue_drop") else "",
-                                                              f"mức an toàn {fmt.vnd(stv['buffer'])}" if "buffer" in stv else "") if x))
-        s = "; ".join(parts) or "Không còn giả định"
+            parts.append("Scenario: " + ", ".join(x for x in (f"buyers pay {stv['delay_days']} days late" if stv.get("delay_days") else "",
+                                                              f"receipts down {fmt.pct(stv['revenue_drop'], 0)}" if stv.get("revenue_drop") else "",
+                                                              f"safety level {fmt.vnd(stv['buffer'])}" if "buffer" in stv else "") if x))
+        s = "; ".join(parts) or "No assumptions left"
     else:
         s = d.get("text") or d.get("reason") or ""
     summary = s[:1].upper() + s[1:]
@@ -887,7 +901,7 @@ def api_scenario(sme_id):
     b = _body()
     raw = b.get("moves") or []
     if not isinstance(raw, list) or len(raw) > MAX_MOVES:
-        return _err(422, f"Kịch bản không hợp lệ: moves phải là danh sách tối đa {MAX_MOVES} khoản")
+        return _err(422, f"Invalid scenario: moves must be a list of at most {MAX_MOVES} items")
     try:
         # each move is rebuilt from the open bill or invoice it names, as on the page: no amount, week or label
         # comes from the caller, so no free text reaches the model or the log through a scenario
@@ -895,19 +909,19 @@ def api_scenario(sme_id):
         for m in raw:
             days = int(m["days"])
             if not days or abs(days) > 120 or m["kind"] not in ("supplier", "customer"):
-                raise ValueError("days từ 1 đến 120, kind = supplier | customer")
+                raise ValueError("days from 1 to 120, kind = supplier | customer")
             mv = _build_move(sme_id, m["kind"], str(m["item"]), days)
             if not 1 <= mv["from_week"] <= P("horizon_weeks"):
-                raise ValueError(f"{mv['item']} nằm ngoài 26 tuần dự báo")
+                raise ValueError(f"{mv['item']} is outside the 26-week forecast")
             moves = [x for x in moves if x["item"] != mv["item"]] + [mv]
         sc = {"moves": moves, "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs")), "stress": clean_stress(b.get("stress"))}
         sc = {k: v for k, v in sc.items() if v}
         run_case(sme_id, sc, extras=False)  # validate before saving
     except StopIteration:
-        return _err(422, "Kịch bản không hợp lệ: không có hóa đơn đang mở với mã này")
+        return _err(422, "Invalid scenario: no open invoice with this code")
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        return _err(422, f"Kịch bản không hợp lệ: {e}")
-    _save_scenario(sme_id, sc, "Kịch bản dự báo thay đổi")
+        return _err(422, f"Invalid scenario: {e}")
+    _save_scenario(sme_id, sc, "Forecast scenario changed")
     return jsonify(result_for(sme_id)["forecast"])
 
 
@@ -955,7 +969,7 @@ def api_constraints(sme_id):
         return jsonify({**got, "applied": False})
     sc = dict(audit.get_scenario(sme_id))
     sc["prefs"] = {**(sc.get("prefs") or {}), **got["constraints"]}
-    _save_scenario(sme_id, sc, "Yêu cầu của khách thay đổi")
+    _save_scenario(sme_id, sc, "Customer constraints changed")
     rec = result_for(sme_id)["recommendation"]
     return jsonify({**got, "applied": True, "decision": rec["decision"], "label": rec["label"], "product": rec["plan"]["code"] if rec["lending"] else None})
 
@@ -997,7 +1011,7 @@ def api_review(sme_id):
 def api_customer(sme_id):
     rv = audit.get_state(sme_id).get("review")
     if not rv or rv["status"] != "approved":
-        return _err(403, "Khuyến nghị chưa được RM duyệt")
+        return _err(403, "The recommendation has not been approved by an RM")
     return jsonify({"case": alias(sme_id), "page": rv["page"], "text": page_text(rv["page"]), "approved_by": rv["by"], "ts": rv["ts"],
                     "url": url_for("customer_public", token=rv["share"]) if rv.get("share") else None, "disclaimer": DISCLAIMER})
 

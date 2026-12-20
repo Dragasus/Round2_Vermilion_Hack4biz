@@ -45,6 +45,6 @@ def test_every_case_runs_and_stays_consistent():
         if alt and alt.get("status") == "eligible":
             if not alt["what_would_make_it_better"]:
                 bad.append((s, "VPBank alternative without a condition"))
-            if "hơn phương án đề xuất -" in (narrator._vpbank(build_context(r)) or ""):
+            if "than the proposed plan -" in (narrator._vpbank(build_context(r)) or ""):
                 bad.append((s, "negative cost difference in the wording"))
     assert not bad, bad[:10]

@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Đồng ý dữ liệu, {{ alias(sme_id) }}{% endblock %}
+{% block title %}Data consent, {{ alias(sme_id) }}{% endblock %}
 {% block body %}
 <section class="panel narrow">
-  <h1>Khách {{ alias(sme_id) }} đã đồng ý chưa?</h1>
-  <p>Tích hai ô khi khách đã đồng ý cho ngân hàng:</p>
+  <h1>Customer {{ alias(sme_id) }} has consented?</h1>
+  <p>Tick both boxes once the customer has agreed that the bank may:</p>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
   <form method="post" action="{{ url_for('consent', sme_id=sme_id) }}">{{ csrf_field() }}
-    <label class="chk"><input type="checkbox" name="cic"> Tra CIC: nhóm nợ, dư nợ ở nơi khác, nợ quá hạn.</label>
-    <label class="chk"><input type="checkbox" name="data"> Dùng sao kê, hóa đơn, công nợ và báo cáo tháng để dự báo dòng tiền. Tên và mã số được che trước khi gửi cho AI.</label>
-    <p class="muted">Dữ liệu thử nghiệm, coi như khách đã đồng ý. Thời điểm và người ghi nhận được lưu trong nhật ký.</p>
-    <button class="primary">Ghi nhận và xem phân tích</button>
+    <label class="chk"><input type="checkbox" name="cic"> Check CIC: debt group, debt elsewhere, overdue debt.</label>
+    <label class="chk"><input type="checkbox" name="data"> Use statements, invoices, receivables and payables and monthly reports to forecast cash flow. Names and ID numbers are masked before anything is sent to the AI.</label>
+    <p class="muted">Test data: consent is assumed. The time and the person recording it are saved in the log.</p>
+    <button class="primary">Record and view analysis</button>
   </form>
 </section>
 {% endblock %}

@@ -1,30 +1,124 @@
 {
   "_note": "Dropdowns shown when the RM does not approve. Codes are stored with each flag, so keep a code once it has been used; labels can change. 'next' lists the suggested follow-ups for a reason, best first.",
   "reasons": [
-    {"code": "thieu_giay_to", "label": "Thiếu hoặc sai giấy tờ", "next": ["bo_sung_giay_to", "hen_xem_lai"]},
-    {"code": "du_lieu_mau_thuan", "label": "Dữ liệu mâu thuẫn, chưa tin được", "next": ["goi_khach_xac_minh", "bo_sung_giay_to"]},
-    {"code": "nguon_tra_no", "label": "Nguồn trả nợ chưa chắc chắn", "next": ["xac_nhan_nguoi_mua", "goi_khach_xac_minh"]},
-    {"code": "kha_nang_tra_no", "label": "Khách khó trả nổi khoản vay", "next": ["tu_van_khong_vay", "chuyen_tham_dinh"]},
-    {"code": "phuong_an_chua_hop", "label": "Số tiền, thời hạn hoặc sản phẩm chưa phù hợp", "next": ["tinh_lai", "chuyen_tham_dinh"]},
-    {"code": "khach_khong_muon", "label": "Khách không muốn phương án này", "next": ["tinh_lai", "tu_van_khong_vay"]},
-    {"code": "ngoai_chinh_sach", "label": "Ngoài chính sách hoặc vượt thẩm quyền", "next": ["chuyen_tham_dinh", "dong_ho_so"]},
-    {"code": "khac", "label": "Lý do khác (ghi rõ)", "next": ["goi_khach_xac_minh"]}
+    {
+      "code": "thieu_giay_to",
+      "label": "Missing or incorrect documents",
+      "next": [
+        "bo_sung_giay_to",
+        "hen_xem_lai"
+      ]
+    },
+    {
+      "code": "du_lieu_mau_thuan",
+      "label": "Conflicting data, not yet reliable",
+      "next": [
+        "goi_khach_xac_minh",
+        "bo_sung_giay_to"
+      ]
+    },
+    {
+      "code": "nguon_tra_no",
+      "label": "Repayment source not certain",
+      "next": [
+        "xac_nhan_nguoi_mua",
+        "goi_khach_xac_minh"
+      ]
+    },
+    {
+      "code": "kha_nang_tra_no",
+      "label": "Customer unlikely to afford the loan",
+      "next": [
+        "tu_van_khong_vay",
+        "chuyen_tham_dinh"
+      ]
+    },
+    {
+      "code": "phuong_an_chua_hop",
+      "label": "Amount, tenor or product not right",
+      "next": [
+        "tinh_lai",
+        "chuyen_tham_dinh"
+      ]
+    },
+    {
+      "code": "khach_khong_muon",
+      "label": "Customer does not want this option",
+      "next": [
+        "tinh_lai",
+        "tu_van_khong_vay"
+      ]
+    },
+    {
+      "code": "ngoai_chinh_sach",
+      "label": "Outside policy or above my authority",
+      "next": [
+        "chuyen_tham_dinh",
+        "dong_ho_so"
+      ]
+    },
+    {
+      "code": "khac",
+      "label": "Other reason (specify)",
+      "next": [
+        "goi_khach_xac_minh"
+      ]
+    }
   ],
   "adjust_reasons": [
-    {"code": "khach_yeu_cau", "label": "Khách có yêu cầu riêng (không thế chấp, chỉ VPBank, cần tiền nhanh...)"},
-    {"code": "so_lieu_thuc_te", "label": "Số liệu thực tế khác dữ liệu hệ thống (hóa đơn, hạn trả, công nợ)"},
-    {"code": "than_trong", "label": "RM thận trọng hơn (thêm mức an toàn, giả định tiền về chậm)"},
-    {"code": "chinh_sach", "label": "Quy định hoặc thẩm quyền của ngân hàng"},
-    {"code": "khac", "label": "Lý do khác (ghi rõ)"}
+    {
+      "code": "khach_yeu_cau",
+      "label": "Customer has specific requirements (no collateral, VPBank only, needs money fast...)"
+    },
+    {
+      "code": "so_lieu_thuc_te",
+      "label": "Actual figures differ from the system data (invoices, due dates, receivables)"
+    },
+    {
+      "code": "than_trong",
+      "label": "RM is more cautious (bigger buffer, assumes later receipts)"
+    },
+    {
+      "code": "chinh_sach",
+      "label": "Bank policy or approval authority"
+    },
+    {
+      "code": "khac",
+      "label": "Other reason (specify)"
+    }
   ],
   "next_steps": [
-    {"code": "bo_sung_giay_to", "label": "Yêu cầu khách bổ sung giấy tờ"},
-    {"code": "goi_khach_xac_minh", "label": "Gọi khách để xác minh số liệu"},
-    {"code": "xac_nhan_nguoi_mua", "label": "Xác nhận công nợ với người mua"},
-    {"code": "tinh_lai", "label": "Đổi yêu cầu hoặc giả định rồi tính lại"},
-    {"code": "tu_van_khong_vay", "label": "Tư vấn cách khác, không vay"},
-    {"code": "chuyen_tham_dinh", "label": "Chuyển thẩm định hoặc cấp trên xem"},
-    {"code": "hen_xem_lai", "label": "Hẹn khách, xem lại sau"},
-    {"code": "dong_ho_so", "label": "Đóng hồ sơ"}
+    {
+      "code": "bo_sung_giay_to",
+      "label": "Ask the customer for documents"
+    },
+    {
+      "code": "goi_khach_xac_minh",
+      "label": "Call the customer to verify figures"
+    },
+    {
+      "code": "xac_nhan_nguoi_mua",
+      "label": "Confirm the receivable with the buyer"
+    },
+    {
+      "code": "tinh_lai",
+      "label": "Change requirements or assumptions and recompute"
+    },
+    {
+      "code": "tu_van_khong_vay",
+      "label": "Advise another way, no loan"
+    },
+    {
+      "code": "chuyen_tham_dinh",
+      "label": "Refer to credit appraisal or a manager"
+    },
+    {
+      "code": "hen_xem_lai",
+      "label": "Book a follow-up, review later"
+    },
+    {
+      "code": "dong_ho_so",
+      "label": "Close the file"
+    }
   ]
 }

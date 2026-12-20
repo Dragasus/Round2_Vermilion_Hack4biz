@@ -1,37 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Danh mục khách hàng{% endblock %}
+{% block title %}Customer portfolio{% endblock %}
 {% block body %}
 {% macro link(g=group, all=show_all) %}{{ url_for('index', seg=seg or none, industry=industry or none, group=g or none, all='1' if all else none) }}#calls{% endmacro %}
 {% set urgent = radar.summary|selectattr('group','equalto','goi_ngay')|first %}
 {% set ind_name = (industries|selectattr(0,'equalto',industry)|first or [none, none])[1] %}
-{% set scope_txt = (' ngành ' ~ ind_name|lower if ind_name else '') ~ (' thuộc ngành trọng tâm' if seg=='focus' else '') %}
+{% set scope_txt = (' industries ' ~ ind_name|lower if ind_name else '') ~ (' in focus industries' if seg=='focus' else '') %}
 
 
 
-<header class="wb-page"><div><h1>Danh mục khách hàng</h1>
-  <p>{{ radar.total }} khách doanh nghiệp tại VPBank{{ scope_txt }}, dữ liệu chốt ngày {{ as_of()|d }}. Khách cần gọi xếp trước, thống kê và tìm kiếm ở dưới.</p></div>
-  <details class="demo-menu"><summary class="btn quiet">Hồ sơ mẫu (demo)</summary><ul>{% for c in demo %}<li><a href="{{ url_for('case_page', sme_id=c.id) }}">{{ alias(c.id) }}<small>{{ c.title }}</small></a></li>{% endfor %}</ul></details></header>
+<header class="wb-page"><div><h1>Customer portfolio</h1>
+  <p>{{ radar.total }} business customers at VPBank{{ scope_txt }}, data as of {{ as_of()|d }}. Customers to call come first; statistics and search are below.</p></div>
+  <details class="demo-menu"><summary class="btn quiet">Sample cases (demo)</summary><ul>{% for c in demo %}<li><a href="{{ url_for('case_page', sme_id=c.id) }}">{{ alias(c.id) }}<small>{{ c.title }}</small></a></li>{% endfor %}</ul></details></header>
 
-<section class="pn st-row" id="status"><header><h2>Tình trạng danh mục</h2><span class="meta">Theo dự báo số dư 26 tuần của từng khách</span></header>
-  <p class="lead"><b>{{ radar.with_need }} trong {{ radar.total }} khách</b> sẽ thiếu tiền trong 26 tuần tới, tổng nhu cầu <b>{{ radar.need|vnd }}</b>.{% if urgent.count %} {{ urgent.count }} khách xuống dưới mức an toàn ngay trong 2 tuần tới.{% endif %}</p>
+<section class="pn st-row" id="status"><header><h2>Portfolio status</h2><span class="meta">From each customer’s 26-week balance forecast</span></header>
+  <p class="lead"><b>{{ radar.with_need }} of {{ radar.total }} customers</b> will run short in the next 26 weeks, total need <b>{{ radar.need|vnd }}</b>.{% if urgent.count %} {{ urgent.count }} customers fall below the safety level within the next 2 weeks.{% endif %}</p>
   {% set live = radar.summary|selectattr('count')|list %}
-  <div class="mix" role="img" aria-label="{% for s in live %}{{ names[s.group] }} {{ s.count }} khách{{ ', ' if not loop.last }}{% endfor %}">{% for s in live %}<i class="w-{{ s.group }}" style="width:{{ (s.count / radar.total * 100)|round(2) }}%" title="{{ names[s.group] }}: {{ s.count }} khách"></i>{% endfor %}</div>
+  <div class="mix" role="img" aria-label="{% for s in live %}{{ names[s.group] }} {{ s.count }} customers{{ ', ' if not loop.last }}{% endfor %}">{% for s in live %}<i class="w-{{ s.group }}" style="width:{{ (s.count / radar.total * 100)|round(2) }}%" title="{{ names[s.group] }}: {{ s.count }} customers"></i>{% endfor %}</div>
   <ul class="stt">{% for s in radar.summary if s.count or s.group == group %}
     <li><a class="{{ 'on' if group==s.group }}" href="{{ link('' if group==s.group else s.group, false) }}" aria-current="{{ 'true' if group==s.group else 'false' }}">
-      <span class="sk"><i class="w-{{ s.group }}"></i>{{ names[s.group] }}</span><b>{{ s.count }} <small>khách</small></b>
-      <span class="v">{{ 'cần ' ~ s.need|vnd if s.need else 'không cần thêm vốn' }}</span><span class="h">{{ s.hint }}</span></a></li>{% endfor %}</ul>
-  <details class="more"><summary>Radar nhu cầu vốn 26 tuần: tuần bắt đầu thiếu tiền{% if group %}, nhóm {{ names[group]|lower }}{% endif %}</summary>
+      <span class="sk"><i class="w-{{ s.group }}"></i>{{ names[s.group] }}</span><b>{{ s.count }} <small>customers</small></b>
+      <span class="v">{{ 'need ' ~ s.need|vnd if s.need else 'no extra funding needed' }}</span><span class="h">{{ s.hint }}</span></a></li>{% endfor %}</ul>
+  <details class="more"><summary>26-week funding radar: week the shortfall starts{% if group %}, group {{ names[group]|lower }}{% endif %}</summary>
   {{ starts|safe }}</details>
 </section>
 
-<section class="pn" id="calls"><header><h2>{{ 'Hôm nay gọi ' ~ [urgent.count, 10]|min ~ ' khách này trước' if urgent.count and not group and not show_all else (names[group] ~ ': ' ~ radar.matched ~ ' khách' if group else 'Khách cần gọi') }}</h2>
-  <span class="meta">Xếp theo ai thiếu sớm nhất, rồi ai cần nhiều nhất</span></header>
+<section class="pn" id="calls"><header><h2>{{ 'Call today ' ~ [urgent.count, 10]|min ~ ' these customers first' if urgent.count and not group and not show_all else (names[group] ~ ': ' ~ radar.matched ~ ' customers' if group else 'Customers to call') }}</h2>
+  <span class="meta">Sorted by who runs short soonest, then who needs most</span></header>
   {% set top = radar.rows|map(attribute='need')|max if radar.rows else 1 %}
   {% if bulk %}<div class="bulk-done {{ 'bad' if bulk.error }}" role="status">
-    {% if bulk.error %}<p><b>Chưa lưu được.</b> {{ bulk.error|join('. ') }}.</p>
-    {% else %}<p><b>{{ 'Đã gắn cờ' if bulk.status=='flagged' else 'Đã duyệt tư vấn cho' }} {{ bulk.done|length }} trong {{ bulk.selected }} khách.</b>
-      {% if bulk.status=='flagged' and bulk.done %}<a href="{{ url_for('flags_page') }}">Xem danh sách gắn cờ</a>{% endif %}</p>
-      {% if bulk.skipped %}<details {% if not bulk.done %}open{% endif %}><summary>{{ bulk.skipped|length }} khách chưa xử lý, vì sao</summary><ul>
+    {% if bulk.error %}<p><b>Could not save.</b> {{ bulk.error|join('. ') }}.</p>
+    {% else %}<p><b>{{ 'Flagged' if bulk.status=='flagged' else 'Advice approved for' }} {{ bulk.done|length }} of {{ bulk.selected }} customers.</b>
+      {% if bulk.status=='flagged' and bulk.done %}<a href="{{ url_for('flags_page') }}">See flagged list</a>{% endif %}</p>
+      {% if bulk.skipped %}<details {% if not bulk.done %}open{% endif %}><summary>{{ bulk.skipped|length }} customers not processed, and why</summary><ul>
         {% for x in bulk.skipped %}<li><a href="{{ url_for('case_page', sme_id=x.sme_id) }}">{{ alias(x.sme_id) }}</a>: {{ x.why }}</li>{% endfor %}</ul></details>{% endif %}
     {% endif %}</div>{% endif %}
   {% set keep = bulk.keep if bulk and bulk.keep else [] %}
@@ -40,63 +40,63 @@
   {# Shown once a box is ticked (always shown without JS). Same rules as one customer at a time (app/server.py, bulk_review). #}
   <div class="bulkbar" id="bulkbar">
     <div class="bb-row">
-      <p class="bb-count" aria-live="polite"><b id="bb-n">0</b> khách đã chọn</p>
-      <button type="button" class="link" data-sel="all">Chọn tất cả {{ radar.rows|length }} khách</button>
-      <button type="button" class="link" data-sel="none">Bỏ chọn</button>
+      <p class="bb-count" aria-live="polite"><b id="bb-n">0</b> customers selected</p>
+      <button type="button" class="link" data-sel="all">Select all {{ radar.rows|length }} customers</button>
+      <button type="button" class="link" data-sel="none">Clear selection</button>
       <span class="bb-acts">
-        <button type="button" class="btn no" data-open="bb-flag" aria-expanded="false">Gắn cờ</button>
-        <button type="button" class="btn primary" data-open="bb-ok" aria-expanded="false">Duyệt</button>
+        <button type="button" class="btn no" data-open="bb-flag" aria-expanded="false">Flagged</button>
+        <button type="button" class="btn primary" data-open="bb-ok" aria-expanded="false">Approve</button>
       </span>
     </div>
     <div class="bb-pane" id="bb-flag" hidden>
-      <p class="muted">Gắn cùng một lý do cho các khách đã chọn. Khách chưa đồng ý tra CIC được gắn cờ theo số liệu danh mục, chưa có sản phẩm.</p>
+      <p class="muted">Flag the selected customers with one reason. Customers without CIC consent are flagged on portfolio figures, without products.</p>
       <div class="bb-grid">
-        <label><span>Vì sao không duyệt?</span>
-          <select id="reason" name="reason"><option value="">Chọn lý do</option>{% for x in options.reasons %}<option value="{{ x.code }}" data-next="{{ x.next|join(',') }}">{{ x.label }}</option>{% endfor %}</select></label>
-        <label><span>Bước tiếp theo <span id="nexthint" class="hint"></span></span>
-          <select id="next_step" name="next_step"><option value="">Chọn bước tiếp theo</option>{% for x in options.next_steps %}<option value="{{ x.code }}">{{ x.label }}</option>{% endfor %}</select></label>
-        <label class="wide"><span>Ghi chú nội bộ, khách không thấy</span><input name="note_flagged" maxlength="500"></label>
+        <label><span>Why flag it?</span>
+          <select id="reason" name="reason"><option value="">Choose a reason</option>{% for x in options.reasons %}<option value="{{ x.code }}" data-next="{{ x.next|join(',') }}">{{ x.label }}</option>{% endfor %}</select></label>
+        <label><span>Next step <span id="nexthint" class="hint"></span></span>
+          <select id="next_step" name="next_step"><option value="">Choose the next step</option>{% for x in options.next_steps %}<option value="{{ x.code }}">{{ x.label }}</option>{% endfor %}</select></label>
+        <label class="wide"><span>Internal note, not shown to the customer</span><input name="note_flagged" maxlength="500"></label>
       </div>
-      <button name="status" value="flagged" class="danger"><span data-n="Lưu và gắn cờ {n} khách">Lưu và gắn cờ</span></button>
+      <button name="status" value="flagged" class="danger"><span data-n="Save and flag {n} customers">Save and flag</span></button>
     </div>
     <div class="bb-pane" id="bb-ok" hidden>
-      <p>Chỉ duyệt khách <b>đã đồng ý tra CIC</b> và <b>không còn mâu thuẫn dữ liệu</b>. Khách khác được bỏ qua và liệt kê lại để anh chị mở hồ sơ xử lý riêng. Duyệt xong, khách xem được trang tư vấn.</p>
-      <label class="chk"><input type="checkbox" name="read_ack" value="1"> Tôi đã xem khuyến nghị và bản cho khách của từng khách được chọn</label>
-      <label class="wide"><span>Ghi chú (lưu vào nhật ký)</span><input name="note_approved" maxlength="500"></label>
-      <button name="status" value="approved" class="primary"><span data-n="Duyệt {n} khách">Duyệt</span></button>
+      <p>Only approves customers who <b>have consented to the CIC check</b> and <b>have no data contradictions</b>. Others are skipped and listed so you can open and handle each case. Once approved, the customer can see the advice page.</p>
+      <label class="chk"><input type="checkbox" name="read_ack" value="1"> I have read the recommendation and customer page for every selected customer</label>
+      <label class="wide"><span>Note (saved to the log)</span><input name="note_approved" maxlength="500"></label>
+      <button name="status" value="approved" class="primary"><span data-n="Approve {n} customers">Approve</span></button>
     </div>
   </div>
   <table class="dt calls cards-sm">
-    <thead><tr><th><span class="cpick"><label class="pick"><input type="checkbox" id="pick-all" aria-label="Chọn tất cả khách trong danh sách"></label>Khách hàng</span></th><th>Thiếu từ</th><th>Cần bao nhiêu</th><th>Nói gì khi gọi</th></tr></thead>
+    <thead><tr><th><span class="cpick"><label class="pick"><input type="checkbox" id="pick-all" aria-label="Select every customer in the list"></label>Customer</span></th><th>Short from</th><th>Needs</th><th>What to say on the call</th></tr></thead>
     <tbody>{% for r in radar.rows %}
-    <tr><td data-l="Khách"><div class="cpick"><label class="pick"><input type="checkbox" name="ids" value="{{ r.sme_id }}" aria-label="Chọn {{ r.alias }}" {% if r.sme_id in keep %}checked{% endif %}></label><input type="hidden" name="v_{{ r.sme_id }}" value="{{ vers.get(r.sme_id, 0) }}"><span class="who-c"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ r.alias }}</a>{% set m = marks.get(r.sme_id) %}{% if m and m.status=='flagged' %} <span class="mk mk-flag" title="{{ m.ts|d }} {{ m.ts[11:16] }}">Đã gắn cờ · {{ rm_name(m.by) }}</span>{% elif m and m.status=='approved' %} <span class="mk mk-ok" title="{{ m.ts|d }} {{ m.ts[11:16] }}">Đã duyệt tư vấn · {{ rm_name(m.by) }}</span>{% endif %}<small>{{ r.nganh }}</small></span></div></td>
-      <td data-l="Thiếu từ">{% if r.first_week %}<b>{{ r.first_date|dm }}</b>{% else %}–{% endif %}{% if radar.rows|map(attribute='group')|unique|list|length > 1 %}<small class="w-{{ r.group }}"><i></i>{{ names[r.group] }}</small>{% endif %}</td>
-      <td data-l="Cần">{% if r.need %}<div class="need"><div class="track"><i style="width:{{ (r.need/top*100)|round(1) }}%"></i></div><b class="num">{{ r.need|vnd }}</b></div>{% else %}–{% endif %}</td><td data-l="Nói gì">{{ r.reason }}</td></tr>
-    {% else %}<tr><td colspan="4" class="muted">Không có khách nào trong nhóm này.</td></tr>{% endfor %}</tbody>
+    <tr><td data-l="Customer"><div class="cpick"><label class="pick"><input type="checkbox" name="ids" value="{{ r.sme_id }}" aria-label="Select {{ r.alias }}" {% if r.sme_id in keep %}checked{% endif %}></label><input type="hidden" name="v_{{ r.sme_id }}" value="{{ vers.get(r.sme_id, 0) }}"><span class="who-c"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ r.alias }}</a>{% set m = marks.get(r.sme_id) %}{% if m and m.status=='flagged' %} <span class="mk mk-flag" title="{{ m.ts|d }} {{ m.ts[11:16] }}">Flagged · {{ rm_name(m.by) }}</span>{% elif m and m.status=='approved' %} <span class="mk mk-ok" title="{{ m.ts|d }} {{ m.ts[11:16] }}">Advice approved · {{ rm_name(m.by) }}</span>{% endif %}<small>{{ r.nganh }}</small></span></div></td>
+      <td data-l="Short from">{% if r.first_week %}<b>{{ r.first_date|dm }}</b>{% else %}–{% endif %}{% if radar.rows|map(attribute='group')|unique|list|length > 1 %}<small class="w-{{ r.group }}"><i></i>{{ names[r.group] }}</small>{% endif %}</td>
+      <td data-l="Needs">{% if r.need %}<div class="need"><div class="track"><i style="width:{{ (r.need/top*100)|round(1) }}%"></i></div><b class="num">{{ r.need|vnd }}</b></div>{% else %}–{% endif %}</td><td data-l="What to say">{{ r.reason }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No customers in this group.</td></tr>{% endfor %}</tbody>
   </table>
   </form>
-  {% if radar.matched > radar.rows|length %}<p class="more"><a href="{{ link(group, true) }}">Xem tất cả {{ radar.matched }} khách</a></p>{% endif %}
-  <p class="meta">Chỉ dùng dữ liệu tài khoản tại VPBank. Chưa tra CIC, chưa chọn sản phẩm khi khách chưa đồng ý.</p>
+  {% if radar.matched > radar.rows|length %}<p class="more"><a href="{{ link(group, true) }}">See all {{ radar.matched }} customers</a></p>{% endif %}
+  <p class="meta">Uses VPBank account data only. No CIC check and no product choice until the customer consents.</p>
 </section>
 
-<section class="pn finder" id="search"><header><h2>Tìm và lọc khách hàng</h2></header>
+<section class="pn finder" id="search"><header><h2>Find and filter customers</h2></header>
   <form class="findbar" method="get" action="{{ url_for('index') }}">
-    <label class="q"><span>Mã khách</span><input name="q" value="{{ q }}" placeholder="Ví dụ SME1091, hoặc tên ngành" autocomplete="off"></label>
-    <label><span>Nhóm ngành</span><select name="seg"><option value="">Mọi nhóm ngành</option><option value="focus" {% if seg=='focus' %}selected{% endif %}>Ngành trọng tâm</option></select></label>
-    <label><span>Ngành</span><select name="industry"><option value="">Mọi ngành</option>{% for c, n in industries %}<option value="{{ c }}" {% if industry==c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
-    <label><span>Tình trạng</span><select name="group"><option value="">Mọi tình trạng</option>{% for s in radar.summary %}<option value="{{ s.group }}" {% if group==s.group %}selected{% endif %}>{{ names[s.group] }}</option>{% endfor %}</select></label>
-    <button class="primary">Tìm và lọc</button>
-    {% if q or seg or industry or group %}<a class="reset" href="{{ url_for('index') }}">Bỏ lọc</a>{% endif %}
+    <label class="q"><span>Customer code</span><input name="q" value="{{ q }}" placeholder="E.g. SME1091, or an industry name" autocomplete="off"></label>
+    <label><span>Industry group</span><select name="seg"><option value="">All industry groups</option><option value="focus" {% if seg=='focus' %}selected{% endif %}>Focus industry</option></select></label>
+    <label><span>Industry</span><select name="industry"><option value="">All industries</option>{% for c, n in industries %}<option value="{{ c }}" {% if industry==c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+    <label><span>Status</span><select name="group"><option value="">All statuses</option>{% for s in radar.summary %}<option value="{{ s.group }}" {% if group==s.group %}selected{% endif %}>{{ names[s.group] }}</option>{% endfor %}</select></label>
+    <button class="primary">Search and filter</button>
+    {% if q or seg or industry or group %}<a class="reset" href="{{ url_for('index') }}">Clear filters</a>{% endif %}
   </form>
   {% if rows is not none %}
-  <h3>{{ rows|length }} hồ sơ khớp "{{ q }}"{% if rows|length == 60 %}, hiện 60 hồ sơ đầu{% endif %}</h3>
+  <h3>{{ rows|length }} matching cases "{{ q }}"{% if rows|length == 60 %}, showing the first 60{% endif %}</h3>
   <div class="results"><table class="dt cards-sm">
-    <thead><tr><th>Hồ sơ</th><th>Loại hình</th><th>Ngành</th><th>Phạm vi tư vấn</th></tr></thead>
+    <thead><tr><th>Case</th><th>Legal form</th><th>Industry</th><th>Advice scope</th></tr></thead>
     <tbody>{% for r in rows %}
-    <tr><td data-l="Hồ sơ"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ alias(r.sme_id) }}</a></td><td data-l="Loại hình">{{ r.loai_hinh }}</td><td data-l="Ngành">{{ r.nganh }}</td><td data-l="Phạm vi">{{ 'Chỉ sản phẩm VPBank' if r.pham_vi_tu_van=='chi_vpbank' else 'Mọi ngân hàng' }}</td></tr>
-    {% else %}<tr><td colspan="4" class="muted">Không tìm thấy hồ sơ nào. Thử mã dạng SME0123 hoặc tên ngành.</td></tr>{% endfor %}</tbody>
+    <tr><td data-l="Case"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ alias(r.sme_id) }}</a></td><td data-l="Legal form">{{ r.loai_hinh }}</td><td data-l="Industry">{{ r.nganh }}</td><td data-l="Scope">{{ 'VPBank products only' if r.pham_vi_tu_van=='chi_vpbank' else 'All banks' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No cases found. Try a code like SME0123 or an industry name.</td></tr>{% endfor %}</tbody>
   </table></div>
-  <p class="meta">Doanh thu và nhóm nợ CIC chỉ hiện sau khi ghi nhận đồng ý của khách.</p>
+  <p class="meta">Revenue and CIC debt group appear only after the customer’s consent is recorded.</p>
   {% endif %}
 </section>
 {% endblock %}

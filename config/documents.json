@@ -3,49 +3,49 @@
   "general_enterprise": [
     {
       "code": "dk_kd",
-      "name": "Giấy chứng nhận đăng ký doanh nghiệp",
+      "name": "Business registration certificate",
       "fetch": false
     },
     {
       "code": "uy_quyen_cic",
-      "name": "Giấy ủy quyền tra cứu CIC",
+      "name": "Authorisation to check CIC",
       "fetch": false
     },
     {
       "code": "to_khai_thue",
-      "name": "Tờ khai thuế 12 tháng gần nhất",
+      "name": "Tax returns, last 12 months",
       "fetch": true
     },
     {
       "code": "sao_ke",
-      "name": "Sao kê tài khoản thanh toán 12 tháng",
+      "name": "Current account statements, 12 months",
       "fetch": true
     },
     {
       "code": "bctc",
-      "name": "Báo cáo tài chính năm gần nhất và số liệu tạm",
+      "name": "Latest annual financial statements and interim figures",
       "fetch": false
     }
   ],
   "general_household": [
     {
       "code": "dk_hkd",
-      "name": "Giấy chứng nhận đăng ký hộ kinh doanh",
+      "name": "Household business registration certificate",
       "fetch": false
     },
     {
       "code": "uy_quyen_cic",
-      "name": "Giấy ủy quyền tra cứu CIC",
+      "name": "Authorisation to check CIC",
       "fetch": false
     },
     {
       "code": "to_khai_thue",
-      "name": "Tờ khai thuế 12 tháng gần nhất",
+      "name": "Tax returns, last 12 months",
       "fetch": true
     },
     {
       "code": "sao_ke",
-      "name": "Sao kê tài khoản thanh toán 12 tháng",
+      "name": "Current account statements, 12 months",
       "fetch": true
     }
   ],
@@ -53,105 +53,105 @@
     "han_muc_san_co": [
       {
         "code": "de_nghi_rut_von",
-        "name": "Giấy đề nghị rút vốn kèm chứng từ mục đích sử dụng (hóa đơn/hợp đồng NCC)",
+        "name": "Drawdown request with proof of use (supplier invoice or contract)",
         "fetch": false
       }
     ],
     "thau_chi": [
       {
         "code": "phuong_an_sd_von",
-        "name": "Phương án sử dụng vốn ngắn hạn",
+        "name": "Short-term use-of-funds plan",
         "fetch": false
       },
       {
         "code": "hddt",
-        "name": "Hóa đơn điện tử đầu ra 6-12 tháng",
+        "name": "Sales e-invoices, last 6-12 months",
         "fetch": true
       }
     ],
     "vay_von_luu_dong": [
       {
         "code": "phuong_an_kd",
-        "name": "Phương án kinh doanh và kế hoạch dòng tiền",
+        "name": "Business plan and cash-flow plan",
         "fetch": false
       },
       {
         "code": "bao_cao_ton_kho",
-        "name": "Báo cáo hàng tồn kho / giấy tờ tài sản bảo đảm",
+        "name": "Inventory report / collateral documents",
         "fetch": false
       }
     ],
     "bao_thanh_toan": [
       {
         "code": "hop_dong_mua_ban",
-        "name": "Hợp đồng mua bán với người mua",
+        "name": "Sales contract with the buyer",
         "fetch": false
       },
       {
         "code": "hoa_don_phai_thu",
-        "name": "Hóa đơn của khoản phải thu",
+        "name": "Invoices for the receivable",
         "fetch": true
       },
       {
         "code": "xac_nhan_cong_no",
-        "name": "Xác nhận công nợ / chấp thuận chuyển nhượng của người mua",
+        "name": "Buyer's confirmation of the receivable / consent to assignment",
         "fetch": false
       }
     ],
     "tai_tro_don_hang": [
       {
         "code": "hop_dong_don_hang",
-        "name": "Hợp đồng/đơn đặt hàng đã ký",
+        "name": "Signed contract or purchase order",
         "fetch": false
       },
       {
         "code": "du_toan_chi_phi",
-        "name": "Dự toán chi phí thực hiện đơn hàng",
+        "name": "Cost estimate for the order",
         "fetch": false
       }
     ],
     "tai_tro_chuoi": [
       {
         "code": "xac_nhan_anchor",
-        "name": "Xác nhận tham gia chương trình chuỗi của doanh nghiệp đầu chuỗi",
+        "name": "Anchor buyer's confirmation of supply chain programme membership",
         "fetch": false
       },
       {
         "code": "hoa_don_phai_thu",
-        "name": "Hóa đơn bán cho doanh nghiệp đầu chuỗi",
+        "name": "Invoices to the anchor buyer",
         "fetch": true
       }
     ],
     "xuat_khau": [
       {
         "code": "bo_chung_tu_xuat",
-        "name": "Bộ chứng từ xuất khẩu (vận đơn, hóa đơn thương mại, L/C nếu có)",
+        "name": "Export documents (bill of lading, commercial invoice, L/C if any)",
         "fetch": false
       }
     ],
     "nong_nghiep": [
       {
         "code": "phuong_an_vu_mua",
-        "name": "Phương án sản xuất vụ mùa",
+        "name": "Crop season production plan",
         "fetch": false
       },
       {
         "code": "giay_to_dat",
-        "name": "Giấy tờ quyền sử dụng đất nông nghiệp",
+        "name": "Agricultural land use right certificate",
         "fetch": false
       }
     ],
     "tmdt": [
       {
         "code": "bao_cao_san",
-        "name": "Báo cáo doanh thu chờ đối soát từ sàn TMĐT",
+        "name": "Marketplace report of revenue pending settlement",
         "fetch": false
       }
     ],
     "fintech": [
       {
         "code": "dong_y_du_lieu",
-        "name": "Đồng ý chia sẻ dữ liệu giao dịch với tổ chức cho vay",
+        "name": "Consent to share transaction data with the lender",
         "fetch": false
       }
     ]
@@ -161,33 +161,33 @@
     "P-VPB-HKD": [
       {
         "code": "phuong_an_kd_hkd",
-        "name": "Phương án kinh doanh và nhu cầu vốn của hộ",
+        "name": "Household business plan and funding need",
         "fetch": false
       },
       {
         "code": "to_khai_doanh_thu",
-        "name": "Tờ khai thuế theo doanh thu thực tế / hóa đơn điện tử (thay cho báo cáo tài chính)",
+        "name": "Tax returns on actual revenue / e-invoices (instead of financial statements)",
         "fetch": true
       }
     ],
     "P-VPB-REV": [
       {
         "code": "phuong_an_kd",
-        "name": "Phương án kinh doanh và kế hoạch dòng tiền",
+        "name": "Business plan and cash-flow plan",
         "fetch": false
       }
     ],
     "P-TCB-OD": [
       {
         "code": "phuong_an_sd_von",
-        "name": "Phương án sử dụng vốn ngắn hạn",
+        "name": "Short-term use-of-funds plan",
         "fetch": false
       }
     ],
     "P-NV-FAST": [
       {
         "code": "dong_y_du_lieu",
-        "name": "Đồng ý chia sẻ dữ liệu giao dịch với tổ chức cho vay",
+        "name": "Consent to share transaction data with the lender",
         "fetch": false
       }
     ]

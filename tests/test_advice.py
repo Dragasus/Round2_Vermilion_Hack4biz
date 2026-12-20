@@ -99,7 +99,7 @@ def test_customer_limit_changes_the_choice_and_says_what_is_missing():
     rec = r["recommendation"]
     assert all(o["code"] != "P-MB-WC" for o in rec["ranked"])
     mb = next(o for o in r["options"]["products"] if o["code"] == "P-MB-WC")
-    assert "Khách không muốn" in mb["gate"]
+    assert "Customer does not want" in mb["gate"]
     if rec["lending"] and r["facts"]["rec_amount"]["value"] < r["forecast"]["need"]:
         assert r["facts"]["uncovered"]["value"] > 0
 
@@ -130,13 +130,13 @@ def test_document_value_is_a_cost_difference(r1091):
 
 # ---------------------------------------------------------------- warnings
 def test_late_buyer_as_repayment_source_is_flagged(r1091):
-    assert any(w["code"] == "R02" and w["level"] == "cao" for w in r1091["recommendation"]["warnings"])
+    assert any(w["code"] == "R02" and w["level"] == "high" for w in r1091["recommendation"]["warnings"])
 
 
 def test_not_lending_comes_with_actions():
     rec = run_case("SME0007")["recommendation"]
     assert {"lam_ngay", "tranh_duoc"} <= {a["kind"] for a in rec["actions"]}
-    assert rec["actions"][0]["per"] == "mỗi tháng"
+    assert rec["actions"][0]["per"] == "per month"
 
 
 # ---------------------------------------------------------------- morning radar

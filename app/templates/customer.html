@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Tình hình tiền của doanh nghiệp{% endblock %}
+{% block title %}Your business’s cash position{% endblock %}
 {% block bodyclass %} class="custpage"{% endblock %}
 {% block header %}<header class="top"><div class="strip hbar"><div class="wrap">
-    {{ brand(false, "Tư vấn vốn lưu động") }}
+    {{ brand(false, "Working capital advice") }}
     <div class="tools">
-      <span class="mode"><i></i><span>Cập nhật ngày {{ ts|d }}</span></span>
+      <span class="mode"><i></i><span>Updated on {{ ts|d }}</span></span>
     </div>
 </div></div></header>{% endblock %}
 {% block crumb %}{% endblock %}
 {% block buddy %}{{ guide(page) }}{% endblock %}
 {% block body %}{% include "_customer_body.html" %}{% endblock %}
-{% block foot %}Dữ liệu giả lập HACK4BIZ.{% endblock %}
+{% block foot %}HACK4BIZ synthetic data.{% endblock %}

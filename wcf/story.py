@@ -25,12 +25,12 @@ def events(result):
     out = []
     g = money_gap(pos, result["analysis"]["payables"]["items"])
     if g["big"]:
-        out.append({"week": week_of(g["big"]["due"]), "kind": "out", "label": f"Trả NCC {fmt.vnd(g['big']['amount'])}, {g['big']['due'][8:10]}/{g['big']['due'][5:7]}"})
+        out.append({"week": week_of(g["big"]["due"]), "kind": "out", "label": f"Pay supplier {fmt.vnd(g['big']['amount'])}, {g['big']['due'][8:10]}/{g['big']['due'][5:7]}"})
     p = rec["plan"] if rec["lending"] else None
     if p and p.get("repayment_date"):
         k = week_of(p["repayment_date"])
         if 1 <= k <= len(pos["weeks"]):
-            out.append({"week": k, "kind": "in", "label": "Tiền về, trả nợ " + p["repayment_date"][8:10] + "/" + p["repayment_date"][5:7]})
+            out.append({"week": k, "kind": "in", "label": "Money in, repay " + p["repayment_date"][8:10] + "/" + p["repayment_date"][5:7]})
     return out
 
 
@@ -52,11 +52,11 @@ def costs(result, late=1):
     rec, gp = result["recommendation"], result["gap_plan"]
     if not rec["lending"]:
         return []
-    rows = [{"kind": "loan", "label": "Vay theo đề xuất", "value": rec["combo"]["cost"] if rec["combo"] else rec["plan"]["cost"]}]
+    rows = [{"kind": "loan", "label": "Borrow as proposed", "value": rec["combo"]["cost"] if rec["combo"] else rec["plan"]["cost"]}]
     if gp and gp["worth_it"]:
-        rows.insert(0, {"kind": "plan", "label": ("Nhà cung cấp cho trả chậm" + (", vay ít hơn" if gp["financed"] else "")) if gp["needs_confirm"] else "Chia khoản vay làm nhiều phần", "value": gp["total_cost"]})
+        rows.insert(0, {"kind": "plan", "label": ("Supplier gives more time" + (", borrow less" if gp["financed"] else "")) if gp["needs_confirm"] else "Split the loan into parts", "value": gp["total_cost"]})
     if not rec["combo"]:
-        rows += [{"kind": "late", "label": f"Vay, nhưng tiền hàng về trễ {s['weeks']} tuần", "value": s["cost"]} for s in rec["plan"]["stress"][:late]]
+        rows += [{"kind": "late", "label": f"Borrow, but sales money arrives {s['weeks']} week(s) late", "value": s["cost"]} for s in rec["plan"]["stress"][:late]]
     return rows
 
 
@@ -66,8 +66,8 @@ def milestones(result):
     if not rec["lending"]:
         return []
     p = rec["plan"]
-    rows = [(as_of, "today", "Ngày chốt dữ liệu"), (p["on_time_by"] or p["submit_by"], "file", "Hạn nộp hồ sơ"),
-            (result["timing"]["needed_by"], "need", "Ngày cần tiền"), (p["repayment_date"], "repay", "Tiền về, trả nợ")]
+    rows = [(as_of, "today", "Data as of"), (p["on_time_by"] or p["submit_by"], "file", "Application deadline"),
+            (result["timing"]["needed_by"], "need", "Money needed by"), (p["repayment_date"], "repay", "Money in, repay")]
     today = date.fromisoformat(as_of)
     out = [{"date": str(d)[:10], "kind": k, "label": t, "days": (date.fromisoformat(str(d)[:10]) - today).days} for d, k, t in rows if d]
     return sorted(out, key=lambda x: (x["date"], x["kind"] != "today"))

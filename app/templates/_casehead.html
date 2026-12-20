@@ -10,18 +10,18 @@
   <div class="wb-bar">
     <div class="wb-id">
       <h1>{{ r.case_alias }}</h1>
-      <p>{{ pr.nganh }} · {{ pr.tinh_thanh }} · CIC nhóm {{ fin.cic }}{% if fin.qua_han %}, có nợ quá hạn{% endif %} · Mã {{ sme_id }}{% if case.case_id != sme_id %}, hồ sơ {{ case.case_id }}{% endif %}</p>
+      <p>{{ pr.nganh }} · {{ pr.tinh_thanh }} · CIC group {{ fin.cic }}{% if fin.qua_han %}, has overdue debt{% endif %} · Code {{ sme_id }}{% if case.case_id != sme_id %}, case {{ case.case_id }}{% endif %}</p>
     </div>
     <p class="wb-tags">
-      <span class="scope s-{{ r.scope }}" title="{{ 'Tư vấn trung lập: so sánh danh mục thị trường, gồm một sản phẩm VPBank (mục 5.1)' if r.scope == 'thi_truong' else 'Chỉ tư vấn sản phẩm của VPBank (mục 5.1)' }}">{{ 'Phạm vi: thị trường' if r.scope == 'thi_truong' else 'Phạm vi: chỉ VPBank' }}</span>
-      <span class="asof" title="Mọi hạn nộp và số ngày còn lại tính như thể hôm nay là ngày chốt dữ liệu">Dữ liệu chốt {{ r.as_of|d }}</span>
+      <span class="scope s-{{ r.scope }}" title="{{ 'Neutral advice: compares the market list, including one VPBank product (section 5.1)' if r.scope == 'thi_truong' else 'Advises on VPBank products only (section 5.1)' }}">{{ 'Scope: market' if r.scope == 'thi_truong' else 'Scope: VPBank only' }}</span>
+      <span class="asof" title="All deadlines and days left are counted as if today were the data cut-off date">Data as of {{ r.as_of|d }}</span>
     </p>
   </div>
   {% set base = '' if tab == 'rm' else url_for('case_page', sme_id=sme_id) %}
-  <div class="wb-tabs"><nav class="wb-nav" aria-label="Các phần của hồ sơ">
-    <a href="{{ base }}#overview"{% if tab == 'rm' %} class="on" aria-current="true"{% endif %}>Tổng quan</a>
-    <a href="{{ base }}#financing">Phương án tài trợ</a>
-    <a href="{{ url_for('customer_profile', sme_id=sme_id) }}"{% if tab == 'profile' %} aria-current="page"{% endif %}>Hồ sơ &amp; dữ liệu</a>
-    <a href="{{ base }}#advisory"{% if tab == 'audit' %} aria-current="page"{% endif %}>Tư vấn &amp; duyệt</a>
+  <div class="wb-tabs"><nav class="wb-nav" aria-label="Case sections">
+    <a href="{{ base }}#overview"{% if tab == 'rm' %} class="on" aria-current="true"{% endif %}>Overview</a>
+    <a href="{{ base }}#financing">Financing options</a>
+    <a href="{{ url_for('customer_profile', sme_id=sme_id) }}"{% if tab == 'profile' %} aria-current="page"{% endif %}>Profile &amp; data</a>
+    <a href="{{ base }}#advisory"{% if tab == 'audit' %} aria-current="page"{% endif %}>Advice &amp; review</a>
   </nav></div>
 </header>

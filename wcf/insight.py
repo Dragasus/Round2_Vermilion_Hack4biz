@@ -12,13 +12,13 @@ from .forecast import week_dates, week_of
 from .params import P, eval_date
 
 NATURE_LABEL = {
-    "tam_thoi": "Thiếu hụt tạm thời (lệch thời điểm thu và chi)",
-    "co_cau": "Thua lỗ cơ cấu (chi phí vượt thu nhập)",
-    "tra_no_chua_ro": "Chưa rõ khả năng trả nợ (lợi nhuận không đủ trả lãi)",
-    "hop_dong_lo": "Thiếu tiền vì một hợp đồng lỗ",
-    "keo_dai": "Thiếu hụt kéo dài, chưa thấy nguồn trả nợ",
-    "chua_gap": "Thiếu hụt còn xa (sau 13 tuần)",
-    "khong_thieu": "Không thiếu hụt trong 26 tuần",
+    "tam_thoi": "Temporary shortfall (timing of receipts and payments)",
+    "co_cau": "Structural loss (costs exceed income)",
+    "tra_no_chua_ro": "Debt service unclear (profit does not cover interest)",
+    "hop_dong_lo": "Shortfall caused by a loss-making contract",
+    "keo_dai": "Persistent shortfall, no repayment source in sight",
+    "chua_gap": "Shortfall is far off (after 13 weeks)",
+    "khong_thieu": "No shortfall in 26 weeks",
 }
 
 
@@ -28,7 +28,7 @@ def _dm(x):
 
 def _wk(k):
     s, e = week_dates(int(k))
-    return f"tuần {k} ({s:%d/%m}–{e:%d/%m})"
+    return f"week {k} ({s:%d/%m}–{e:%d/%m})"
 
 
 def _big_bill(r):
@@ -73,48 +73,48 @@ def nature(r):
     big = _big_bill(r) if pos["need"] else None
     plan = rec["plan"] if rec["lending"] else None
     rows = [{
-        "test": "Hoạt động kinh doanh",
-        "value": f"Lãi gộp {fmt.pct(gm)} so với chi phí vận hành {fmt.pct(ox)}; EBITDA 12 tháng {fmt.vnd(ebitda)}",
+        "test": "Business performance",
+        "value": f"Gross margin {fmt.pct(gm)} against operating costs {fmt.pct(ox)}; EBITDA 12 months {fmt.vnd(ebitda)}",
         "side": "tam_thoi" if profitable else "co_cau",
-        "src": "working_capital_cases.loi_nhuan_gop_pct, chi phí vận hành / doanh thu; monthly_financials.ebitda_vnd",
+        "src": "working_capital_cases.loi_nhuan_gop_pct, operating costs / revenue; monthly_financials.ebitda_vnd",
     }]
     if pos["need"]:
         if not profitable:
-            cause, side = "Chi phí vận hành lớn hơn lãi gộp: tiền hụt đi mỗi tháng, không tự hồi lại", "co_cau"
+            cause, side = "Operating costs exceed gross profit: cash drains every month and does not recover", "co_cau"
         elif big:
-            when = f", trước khi tiền {'người mua trả' if plan.get('repayment_kind') == 'receivable' else 'bán hàng'} về {_dm(plan['repayment_date'])}" if plan and plan.get("repayment_date") else ""
-            cause, side = f"Phải trả {fmt.vnd(big['con_lai'])} cho {big['ncc']}, hạn {_dm(big['han'])}{when}", "tam_thoi"
+            when = f", before {'the buyer pays' if plan.get('repayment_kind') == 'receivable' else 'sales cash arrives'} on {_dm(plan['repayment_date'])}" if plan and plan.get("repayment_date") else ""
+            cause, side = f"{fmt.vnd(big['con_lai'])} due to {big['ncc']} on {_dm(big['han'])}{when}", "tam_thoi"
         else:
             top = pos["main_outflow_weeks"][0] if pos["main_outflow_weeks"] else None
-            cause = f"Chi dồn vào {_wk(top['tuan'])}: chi {fmt.vnd(top['chi'])}" if top else "Chi lớn hơn thu trong các tuần đầu"
+            cause = f"Payments bunch in {_wk(top['tuan'])}: {fmt.vnd(top['chi'])} out" if top else "Payments exceed receipts in the first weeks"
             side = "tam_thoi"
-        rows.append({"test": "Nguyên nhân thiếu tiền", "value": cause, "side": side,
+        rows.append({"test": "Cause of the shortfall", "value": cause, "side": side,
                      "src": "accounts_payable.con_lai_vnd, han_thanh_toan; weekly_cashflow_forecast.chi_ky_vong_vnd"})
         if plan and plan.get("repayment_date"):
             sure = plan.get("repayment_kind") == "receivable"
-            rows.append({"test": "Nguồn trả nợ", "value": plan["repayment_plain"][:1].upper() + plan["repayment_plain"][1:] + ("" if sure else " (suy luận từ dự báo, cần xác minh)"),
+            rows.append({"test": "Repayment source", "value": plan["repayment_plain"][:1].upper() + plan["repayment_plain"][1:] + ("" if sure else " (inferred from the forecast, to be verified)"),
                          "side": "tam_thoi", "src": "accounts_receivable / weekly_cashflow_forecast.thu_ky_vong_vnd"})
         elif pos["recovery_week"]:
-            rows.append({"test": "Nguồn trả nợ", "value": f"Số dư trở lại trên mức an toàn từ {_wk(pos['recovery_week'])}", "side": "tam_thoi",
-                         "src": "B(k) theo weekly_cashflow_forecast"})
+            rows.append({"test": "Repayment source", "value": f"Balance back above the safety buffer from {_wk(pos['recovery_week'])}", "side": "tam_thoi",
+                         "src": "B(k) from weekly_cashflow_forecast"})
         else:
-            rows.append({"test": "Nguồn trả nợ", "value": f"Không thấy trong 26 tuần: số dư cuối tuần 26 là {fmt.vnd(pos['closing_balance'])}", "side": "co_cau",
-                         "src": "B(26) theo weekly_cashflow_forecast"})
+            rows.append({"test": "Repayment source", "value": f"Nothing within 26 weeks: closing balance in week 26 is {fmt.vnd(pos['closing_balance'])}", "side": "co_cau",
+                         "src": "B(26) from weekly_cashflow_forecast"})
     if interest:
         cover = cap["cover"]
         ok = cover is not None and cover >= P("interest_cover_warn") and ebitda > 0
-        rows.append({"test": "Lợi nhuận so với lãi vay đang trả", "value": f"EBITDA 12 tháng {fmt.vnd(ebitda)}, lãi vay 12 tháng {fmt.vnd(interest)}"
-                     + (f" ({cover:.2f} lần)".replace(".", ",") if cover is not None and ebitda > 0 else ""),
+        rows.append({"test": "Profit against interest paid", "value": f"EBITDA 12 months {fmt.vnd(ebitda)}, interest 12 months {fmt.vnd(interest)}"
+                     + (f" ({cover:.2f}x)" if cover is not None and ebitda > 0 else ""),
                      "side": "tam_thoi" if ok else "co_cau", "src": "monthly_financials.ebitda_vnd; recurring_expenses lai_vay, bank_transactions"})
 
-    advice = {"tam_thoi": "Tài trợ ngắn hạn nếu phù hợp, kỳ hạn khớp nguồn trả nợ",
-              "co_cau": "Không vay để bù lỗ; tái cấu trúc chi phí và giá bán trước",
-              "tra_no_chua_ro": "Chưa vay thêm; xác minh nguồn trả nợ và khoản nợ hiện có",
-              "hop_dong_lo": "Không tài trợ hợp đồng lỗ; đàm phán lại hoặc từ chối hợp đồng",
-              "keo_dai": "Chưa vay ngắn hạn; tìm nguồn trả nợ trước",
-              "chua_gap": "Theo dõi, chưa cần vay ngay",
-              "khong_thieu": "Không cần tài trợ"}[kind]
-    role = "Tối ưu tài trợ" if kind == "tam_thoi" else ("Không làm phiền khách" if kind in ("khong_thieu", "chua_gap") else "Ngăn khoản vay không phù hợp")
+    advice = {"tam_thoi": "Short-term financing if suitable, tenor matched to the repayment source",
+              "co_cau": "Do not borrow to cover losses; fix costs and prices first",
+              "tra_no_chua_ro": "No new borrowing yet; verify the repayment source and existing debt",
+              "hop_dong_lo": "Do not finance a loss-making contract; renegotiate or decline it",
+              "keo_dai": "No short-term loan yet; find a repayment source first",
+              "chua_gap": "Monitor; no need to borrow now",
+              "khong_thieu": "No financing needed"}[kind]
+    role = "Optimise financing" if kind == "tam_thoi" else ("Do not bother the customer" if kind in ("khong_thieu", "chua_gap") else "Prevent an unsuitable loan")
     return {"kind": kind, "label": NATURE_LABEL[kind], "rows": rows, "advice": advice, "role": role,
             "temporary": kind == "tam_thoi", "insight": _insight(r, kind, big, plan, profitable)}
 
@@ -125,31 +125,31 @@ def _insight(r, kind, big, plan, profitable):
     pos, rec, an = r["forecast"], r["recommendation"], r["analysis"]
     cap = an["capacity"]
     if kind == "khong_thieu":
-        return f"Số dư thấp nhất trong 26 tuần vẫn còn {fmt.vnd(pos['min_balance'])}, trên mức an toàn {fmt.vnd(pos['buffer'])}. Chưa có lý do để chào vay."
+        return f"The lowest balance in 26 weeks is still {fmt.vnd(pos['min_balance'])}, above the safety buffer of {fmt.vnd(pos['buffer'])}. No reason to offer a loan."
     if kind == "chua_gap":
-        return f"Số dư chỉ xuống dưới mức an toàn từ {_wk(pos['first_below_buffer_week'])}. Theo dõi và xem lại khi còn dưới 13 tuần."
+        return f"The balance only drops below the safety buffer from {_wk(pos['first_below_buffer_week'])}. Monitor and review when it is less than 13 weeks away."
     if kind == "co_cau":
-        return ("Thiếu hụt do thua lỗ vận hành, không do lệch thời điểm: lãi gộp " + fmt.pct(r["facts"]["gross_margin"]["value"])
-                + " không đủ bù chi phí vận hành " + fmt.pct(r["facts"]["opex_ratio"]["value"])
-                + f" và số dư giảm còn {fmt.vnd(pos['closing_balance'])} ở tuần 26. Vay lúc này chỉ tài trợ cho khoản lỗ tiếp diễn. Đề xuất không vay, ưu tiên cắt lỗ và thu nợ quá hạn.")
+        return ("The shortfall comes from operating losses, not timing: gross margin " + fmt.pct(r["facts"]["gross_margin"]["value"])
+                + " does not cover operating costs of " + fmt.pct(r["facts"]["opex_ratio"]["value"])
+                + f" and the balance falls to {fmt.vnd(pos['closing_balance'])} by week 26. A loan now would only fund continuing losses. Recommendation: do not borrow; cut losses and collect overdue receivables first.")
     if kind == "tra_no_chua_ro":
-        return (f"Khách thiếu {fmt.vnd(pos['need'])} (gồm mức an toàn), nhưng EBITDA 12 tháng {fmt.vnd(cap['ebitda_12m'])} không đủ trả lãi vay {fmt.vnd(cap['interest_12m'])}. "
-                "Vay thêm sẽ cộng vào khoản nợ mà lợi nhuận chưa trả nổi. Đề xuất chưa vay thêm cho đến khi RM xác minh được nguồn trả nợ.")
+        return (f"The customer needs {fmt.vnd(pos['need'])} (incl. safety buffer), but 12-month EBITDA of {fmt.vnd(cap['ebitda_12m'])} does not cover interest of {fmt.vnd(cap['interest_12m'])}. "
+                "More borrowing adds to debt that profit cannot yet service. Recommendation: no new borrowing until the RM verifies a repayment source.")
     if kind == "hop_dong_lo":
-        return "Khoảng thiếu đến từ một hợp đồng có chi phí thực hiện cao hơn giá trị hợp đồng. Tài trợ hợp đồng này làm khách lỗ thêm. Đề xuất không vay cho hợp đồng này."
+        return "The gap comes from a contract that costs more to fulfil than it is worth. Financing it deepens the loss. Recommendation: do not borrow for this contract."
     if kind == "keo_dai":
-        return f"Số dư không trở lại trên mức an toàn trong 26 tuần và không có xu hướng cải thiện rõ. Chưa thấy nguồn trả cho khoản vay ngắn hạn: {rec['label'].lower()}."
+        return f"The balance does not return above the safety buffer within 26 weeks and shows no clear improvement. No repayment source for a short-term loan yet: {rec['label'].lower()}."
     # temporary gap
-    s = "Thiếu hụt tạm thời do lệch thời điểm: "
-    s += (f"phải trả {fmt.vnd(big['con_lai'])} cho {big['ncc']} ngày {_dm(big['han'])}, trước khi thu tiền" if big else "các khoản chi đến trước khi tiền thu về")
+    s = "Temporary shortfall caused by timing: "
+    s += (f"{fmt.vnd(big['con_lai'])} is due to {big['ncc']} on {_dm(big['han'])}, before cash comes in" if big else "payments fall due before receipts arrive")
     if plan and plan.get("repayment_date"):
-        s += f" (khoảng {_dm(plan['repayment_date'])})"
-    s += f". Doanh nghiệp vẫn có lãi (EBITDA 12 tháng {fmt.vnd(cap['ebitda_12m'])})." if profitable else "."
+        s += f" (around {_dm(plan['repayment_date'])})"
+    s += f". The business is profitable (EBITDA 12 months {fmt.vnd(cap['ebitda_12m'])})." if profitable else "."
     if rec["lending"]:
         p = rec["plan"]
-        s += f" Xem xét tài trợ ngắn hạn {p['days_of_use']} ngày, khớp với nguồn trả nợ"
+        s += f" Consider short-term financing for {p['days_of_use']} days, matched to the repayment source"
         gp = r.get("gap_plan")
-        s += ", kết hợp xin giãn thanh toán nhà cung cấp hoặc đẩy nhanh thu công nợ để giảm chi phí." if gp and gp.get("worth_it") else ", và đẩy nhanh thu hồi công nợ."
+        s += ", combined with asking the supplier for more time or speeding up collections to cut the cost." if gp and gp.get("worth_it") else ", and speed up collections."
     return s
 
 
@@ -158,8 +158,8 @@ def _week_rows(pos, ks):
     rows = []
     for k in sorted({k for k in ks if k and 1 <= k <= len(pos["weeks"])}):
         w = pos["weeks"][k - 1]
-        rows.append({"label": _wk(k), "value": f"thu {fmt.vnd(w['thu'])}, chi {fmt.vnd(w['chi'])}, B = {fmt.vnd(w['B'])}",
-                     "src": f"weekly_cashflow_forecast tuần {k}"})
+        rows.append({"label": _wk(k), "value": f"in {fmt.vnd(w['thu'])}, out {fmt.vnd(w['chi'])}, B = {fmt.vnd(w['B'])}",
+                     "src": f"weekly_cashflow_forecast week {k}"})
     return rows
 
 
@@ -172,74 +172,74 @@ def evidence(r):
     steps = []
     if nat["kind"] in ("co_cau", "tra_no_chua_ro", "keo_dai"):
         cap = an["capacity"]
-        steps.append({"title": "Kết quả kinh doanh", "claim": f"Lãi gộp {fmt.pct(f['gross_margin']['value'])}, chi phí vận hành {fmt.pct(f['opex_ratio']['value'])} doanh thu; EBITDA bình quân 3 tháng {fmt.vnd(f['ebitda_avg_3m']['value'])}.",
-                      "records": [{"label": "Biên lợi nhuận gộp", "value": fmt.pct(f["gross_margin"]["value"]), "src": f["gross_margin"]["source"]},
-                                  {"label": "Chi phí vận hành tháng", "value": fmt.vnd(f["opex_month"]["value"]), "src": f["opex_month"]["source"] or f["opex_month"]["formula"]},
-                                  {"label": "EBITDA bình quân 3 tháng", "value": fmt.vnd(f["ebitda_avg_3m"]["value"]), "src": f["ebitda_avg_3m"]["source"] or f["ebitda_avg_3m"]["formula"]}],
-                      "formula": "Biên gộp − chi phí vận hành / doanh thu < 0 nghĩa là bán càng nhiều càng hụt tiền", "verify": False})
-        steps.append({"title": "Khả năng trả lãi", "claim": f"EBITDA 12 tháng {fmt.vnd(cap['ebitda_12m'])}, lãi vay 12 tháng {fmt.vnd(cap['interest_12m'])}.",
-                      "records": [{"label": "EBITDA 12 tháng", "value": fmt.vnd(cap["ebitda_12m"]), "src": f["ebitda_12m"]["source"] or f["ebitda_12m"]["formula"]},
-                                  {"label": "Lãi vay 12 tháng", "value": fmt.vnd(cap["interest_12m"]), "src": f["interest_12m"]["source"] or f["interest_12m"]["formula"]}],
-                      "formula": "Hệ số trả lãi = EBITDA 12 tháng ÷ lãi vay 12 tháng; cần từ " + f"{P('interest_cover_warn'):g}".replace(".", ",") + " lần", "verify": False})
+        steps.append({"title": "Business results", "claim": f"Gross margin {fmt.pct(f['gross_margin']['value'])}, operating costs {fmt.pct(f['opex_ratio']['value'])} of revenue; average EBITDA over 3 months {fmt.vnd(f['ebitda_avg_3m']['value'])}.",
+                      "records": [{"label": "Gross margin", "value": fmt.pct(f["gross_margin"]["value"]), "src": f["gross_margin"]["source"]},
+                                  {"label": "Monthly operating costs", "value": fmt.vnd(f["opex_month"]["value"]), "src": f["opex_month"]["source"] or f["opex_month"]["formula"]},
+                                  {"label": "Average EBITDA, 3 months", "value": fmt.vnd(f["ebitda_avg_3m"]["value"]), "src": f["ebitda_avg_3m"]["source"] or f["ebitda_avg_3m"]["formula"]}],
+                      "formula": "Gross margin − operating costs / revenue < 0 means the more it sells, the more cash it loses", "verify": False})
+        steps.append({"title": "Ability to pay interest", "claim": f"EBITDA 12 months {fmt.vnd(cap['ebitda_12m'])}, interest 12 months {fmt.vnd(cap['interest_12m'])}.",
+                      "records": [{"label": "EBITDA, 12 months", "value": fmt.vnd(cap["ebitda_12m"]), "src": f["ebitda_12m"]["source"] or f["ebitda_12m"]["formula"]},
+                                  {"label": "Interest, 12 months", "value": fmt.vnd(cap["interest_12m"]), "src": f["interest_12m"]["source"] or f["interest_12m"]["formula"]}],
+                      "formula": "Interest cover = EBITDA 12 months ÷ interest 12 months; needs at least " + f"{P('interest_cover_warn'):g}" + "x", "verify": False})
     else:
         big = _big_bill(r)
         if big:
             k = week_of(big["han"])
-            steps.append({"title": "Nghĩa vụ phải trả", "claim": f"Phải trả {fmt.vnd(big['con_lai'])} cho {big['ncc']} trong {_wk(k)}.",
-                          "records": [{"label": big["id"], "value": f"{fmt.vnd(big['con_lai'], False)}, hạn {fmt.d(big['han'])}", "src": "accounts_payable.con_lai_vnd, han_thanh_toan"},
-                                      {"label": "Tổng chi đến tuần thấp nhất", "value": fmt.vnd(f["outflow_to_min"]["value"]), "src": f["outflow_to_min"]["formula"] + " (weekly_cashflow_forecast)"}],
+            steps.append({"title": "Payment obligations", "claim": f"{fmt.vnd(big['con_lai'])} due to {big['ncc']} in {_wk(k)}.",
+                          "records": [{"label": big["id"], "value": f"{fmt.vnd(big['con_lai'], False)}, due {fmt.d(big['han'])}", "src": "accounts_payable.con_lai_vnd, han_thanh_toan"},
+                                      {"label": "Total payments to the lowest week", "value": fmt.vnd(f["outflow_to_min"]["value"]), "src": f["outflow_to_min"]["formula"] + " (weekly_cashflow_forecast)"}],
                           "formula": "", "verify": big["trang_thai"] == "qua_han"})
         else:
             top = pos["main_outflow_weeks"][0]
-            steps.append({"title": "Nghĩa vụ phải trả", "claim": f"Chi dồn vào {_wk(top['tuan'])}: chi {fmt.vnd(top['chi'])}, thu ít hơn chi {fmt.vnd(-top['net'])}.",
+            steps.append({"title": "Payment obligations", "claim": f"Payments bunch in {_wk(top['tuan'])}: {fmt.vnd(top['chi'])} out, {fmt.vnd(-top['net'])} more than comes in.",
                           "records": _week_rows(pos, [w["tuan"] for w in pos["main_outflow_weeks"]]), "formula": "", "verify": False})
         plan = rec["plan"] if rec["lending"] else None
         if plan and plan.get("repayment_kind") == "receivable" and plan.get("repayment_invoice"):
             inv = next((i for i in an["receivables"]["items"] if i["id"] == plan["repayment_invoice"]), None)
-            recs = [{"label": plan["repayment_invoice"], "value": (f"{fmt.vnd(inv['con_lai'], False)}, dự kiến {fmt.d(inv['du_kien'])}, " + ("đã xác nhận công nợ" if inv["xac_nhan"] else "chưa xác nhận")) if inv else plan["repayment_source"],
+            recs = [{"label": plan["repayment_invoice"], "value": (f"{fmt.vnd(inv['con_lai'], False)}, expected {fmt.d(inv['du_kien'])}, " + ("confirmed by the buyer" if inv["xac_nhan"] else "not confirmed")) if inv else plan["repayment_source"],
                      "src": "accounts_receivable.con_lai_vnd, ngay_thu_du_kien, xac_nhan_cong_no"}]
             late = [i for i in an["receivables"]["items"] if i["khach"] == plan.get("repayment_buyer") and i["trang_thai"] == "qua_han"]
             if late:
-                recs.append({"label": "Cùng người mua đang quá hạn", "value": fmt.vnd(sum(i["con_lai"] for i in late)), "src": "accounts_receivable.trang_thai = qua_han"})
-            steps.append({"title": "Khoản phải thu trả nợ", "claim": f"Dự kiến thu {fmt.vnd(inv['con_lai'] if inv else 0)} từ {plan['repayment_buyer']} ngày {_dm(plan['repayment_date'])}.",
+                recs.append({"label": "Same buyer, overdue", "value": fmt.vnd(sum(i["con_lai"] for i in late)), "src": "accounts_receivable.trang_thai = qua_han"})
+            steps.append({"title": "Receivable that repays", "claim": f"{fmt.vnd(inv['con_lai'] if inv else 0)} expected from {plan['repayment_buyer']} on {_dm(plan['repayment_date'])}.",
                           "records": recs, "formula": "", "verify": bool(late)})
         elif plan and plan.get("repayment_date"):
             k = week_of(plan["repayment_date"])
-            steps.append({"title": "Nguồn tiền về", "claim": f"{plan['repayment_plain'][:1].upper()}{plan['repayment_plain'][1:]}.",
-                          "records": _week_rows(pos, [k]) + [{"label": "Phần thu cao hơn tuần bình thường", "value": fmt.vnd(plan.get("repayment_spike") or 0), "src": "weekly_cashflow_forecast.thu_ky_vong_vnd, so với trung vị các tuần"}],
+            steps.append({"title": "Incoming cash", "claim": f"{plan['repayment_plain'][:1].upper()}{plan['repayment_plain'][1:]}.",
+                          "records": _week_rows(pos, [k]) + [{"label": "Receipts above a normal week", "value": fmt.vnd(plan.get("repayment_spike") or 0), "src": "weekly_cashflow_forecast.thu_ky_vong_vnd, against the weekly median"}],
                           "formula": "", "verify": plan.get("repayment_kind") != "receivable",
-                          "note": "Suy luận từ dự báo, chưa có hóa đơn bán hoặc hợp đồng: RM cần xác minh." if plan.get("repayment_kind") != "receivable" else ""})
+                          "note": "Inferred from the forecast, no sales invoice or contract yet: the RM should verify." if plan.get("repayment_kind") != "receivable" else ""})
         else:
             ar = an["receivables"]
-            steps.append({"title": "Khoản phải thu", "claim": f"Phải thu đang mở {fmt.vnd(ar['open'])}, trong đó quá hạn {fmt.vnd(ar['overdue'])}.",
-                          "records": [{"label": "Phải thu đang mở", "value": fmt.vnd(ar["open"]), "src": f["ar_open"]["source"] or f["ar_open"]["formula"]}],
+            steps.append({"title": "Receivables", "claim": f"Open receivables {fmt.vnd(ar['open'])}, of which overdue {fmt.vnd(ar['overdue'])}.",
+                          "records": [{"label": "Open receivables", "value": fmt.vnd(ar["open"]), "src": f["ar_open"]["source"] or f["ar_open"]["formula"]}],
                           "formula": "", "verify": bool(ar["overdue"])})
     a = pos["first_negative_week"] or pos["first_below_buffer_week"]
     end = (pos["recovery_week_zero"] or pos["recovery_week"] or len(pos["weeks"]) + 1) - 1
-    until = f"đến {_wk(end)}" if end < len(pos["weeks"]) else "đến hết 26 tuần"
-    claim = (f"Số dư âm từ {_wk(a)} {until}, thấp nhất {fmt.vnd(pos['min_balance'])} ở tuần {pos['min_week']}." if pos["first_negative_week"]
-             else f"Số dư dưới mức an toàn từ {_wk(a)}, thấp nhất {fmt.vnd(pos['min_balance'])} ở tuần {pos['min_week']}.")
-    steps.append({"title": "Dự báo dòng tiền", "claim": claim,
-                  "records": [{"label": "B(0) tiền khả dụng", "value": fmt.vnd(pos["opening_balance"]), "src": f["opening_balance"]["source"]}]
+    until = f"to {_wk(end)}" if end < len(pos["weeks"]) else "to the end of week 26"
+    claim = (f"Balance negative from {_wk(a)} {until}, lowest {fmt.vnd(pos['min_balance'])} in week {pos['min_week']}." if pos["first_negative_week"]
+             else f"Balance below the safety buffer from {_wk(a)}, lowest {fmt.vnd(pos['min_balance'])} in week {pos['min_week']}.")
+    steps.append({"title": "Cash-flow forecast", "claim": claim,
+                  "records": [{"label": "B(0) available cash", "value": fmt.vnd(pos["opening_balance"]), "src": f["opening_balance"]["source"]}]
                   + _week_rows(pos, [a - 1 if a > 1 else None, a, pos["min_week"], pos["recovery_week"]]),
-                  "formula": "B(k) = B(k−1) + thu_ky_vong_vnd(k) − chi_ky_vong_vnd(k), tuần 1 = 03–09/12/2026 (Phụ lục A)", "verify": False})
-    concl = {"co_cau": "Thiếu tiền do lỗ vận hành, không có nguồn trả nợ: không vay để bù lỗ",
-             "tra_no_chua_ro": "Lợi nhuận chưa đủ trả lãi đang có: chưa vay thêm cho đến khi xác minh được nguồn trả nợ",
-             "hop_dong_lo": "Thiếu tiền do hợp đồng đang lỗ: không tài trợ hợp đồng này",
-             "keo_dai": "Chưa thấy nguồn trả nợ trong 26 tuần: chưa vay ngắn hạn", "chua_gap": "Chưa cần vay ngay"}.get(nat["kind"], rec["label"])
+                  "formula": "B(k) = B(k−1) + thu_ky_vong_vnd(k) − chi_ky_vong_vnd(k), week 1 = 03–09/12/2026 (Appendix A)", "verify": False})
+    concl = {"co_cau": "Shortfall from operating losses with no repayment source: do not borrow to cover losses",
+             "tra_no_chua_ro": "Profit does not cover current interest: no new borrowing until a repayment source is verified",
+             "hop_dong_lo": "Shortfall from a loss-making contract: do not finance this contract",
+             "keo_dai": "No repayment source within 26 weeks: no short-term loan yet", "chua_gap": "No need to borrow now"}.get(nat["kind"], rec["label"])
     if rec["lending"]:
         p = rec["plan"]
-        concl = (f"Thiếu tiền do lệch thời điểm thu và chi, có nguồn trả nợ: đề xuất {p['name'][:1].lower()}{p['name'][1:]} "
-                 f"{fmt.vnd(p['amount'])} trong {p['days_of_use']} ngày")
-    recs = [{"label": "Thiếu hụt thực tế", "value": fmt.vnd(pos["factual_deficit"]), "src": f["factual_deficit"]["formula"]},
-            {"label": "Mức an toàn", "value": fmt.vnd(pos["buffer"]), "src": f["buffer"]["formula"] or f["buffer"]["source"]},
-            {"label": "Nhu cầu gồm mức an toàn", "value": fmt.vnd(pos["need"]), "src": f["need"]["formula"]}]
+        concl = (f"Shortfall from timing, with a repayment source: suggested {p['name'][:1].lower()}{p['name'][1:]} "
+                 f"of {fmt.vnd(p['amount'])} for {p['days_of_use']} days")
+    recs = [{"label": "Actual shortfall", "value": fmt.vnd(pos["factual_deficit"]), "src": f["factual_deficit"]["formula"]},
+            {"label": "Safety buffer", "value": fmt.vnd(pos["buffer"]), "src": f["buffer"]["formula"] or f["buffer"]["source"]},
+            {"label": "Need incl. safety buffer", "value": fmt.vnd(pos["need"]), "src": f["need"]["formula"]}]
     if rec["lending"]:
         p = rec["plan"]
-        recs.append({"label": f"Chi phí {p['name'][:1].lower()}{p['name'][1:]}", "value": fmt.vnd(p["cost"]),
-                     "src": f"{fmt.vnd(p['amount'])} × ({fmt.pct(p['rate'], 2)} × {p['days_of_use']}/365 + phí {fmt.pct(p['fee'], 2)})"})
-    steps.append({"title": "Kết luận tài chính", "claim": f"{concl}.", "records": recs,
-                  "formula": "Nhu cầu = làm tròn lên triệu của (mức an toàn − số dư thấp nhất)", "verify": False})
+        recs.append({"label": f"Cost of {p['name'][:1].lower()}{p['name'][1:]}", "value": fmt.vnd(p["cost"]),
+                     "src": f"{fmt.vnd(p['amount'])} × ({fmt.pct(p['rate'], 2)} × {p['days_of_use']}/365 + fee {fmt.pct(p['fee'], 2)})"})
+    steps.append({"title": "Financial conclusion", "claim": f"{concl}.", "records": recs,
+                  "formula": "Need = (safety buffer − lowest balance), rounded up to the million", "verify": False})
     for i, s in enumerate(steps, 1):
         s["n"] = f"{i:02d}"
     return steps
@@ -258,9 +258,9 @@ def quality(r):
     # 1. cash balance across sources
     bad = [c for c in ("D01", "D11") if c in codes]
     acct = f.get("accounts_vnd_balance", {}).get("value")
-    add("Số dư tiền mặt khớp giữa các nguồn", "bad" if bad else "ok",
+    add("Cash balance agrees across sources", "bad" if bad else "ok",
         " ".join(codes[c]["text"] + "." for c in bad) if bad else
-        f"Tiền khả dụng trong hồ sơ {fmt.vnd(f['cash_available']['value'])} khớp tổng số dư tài khoản VND {fmt.vnd(acct)} và số dư đầu tuần 1 của dự báo.",
+        f"Available cash in the file {fmt.vnd(f['cash_available']['value'])} matches the VND account total {fmt.vnd(acct)} and the forecast's week-1 opening balance.",
         "working_capital_cases.tien_kha_dung_vnd; bank_accounts.so_du_kha_dung_vnd; weekly_cashflow_forecast.so_du_dau_vnd", codes_=bad)
 
     # 2. receivables counted twice, or overdue but still expected on time
@@ -272,44 +272,44 @@ def quality(r):
             dup.append((seen[key], i["id"]))
         seen.setdefault(key, i["id"])
     d07 = "D07" in codes
-    add("Phải thu không bị tính trùng hoặc lệch số", "warn" if dup or d07 else "ok",
-        ("Có hóa đơn trùng người mua, số tiền và ngày thu: " + ", ".join(f"{a} và {b}" for a, b in dup[:3]) + ". " if dup else "")
-        + (codes["D07"]["text"] + "." if d07 else "") if dup or d07 else f"{len(items)} hóa đơn phải thu đang mở, không có cặp nào trùng người mua, số tiền và ngày thu.",
-        "accounts_receivable (người mua, con_lai_vnd, ngay_thu_du_kien); working_capital_cases.cong_no_xac_nhan_vnd", codes_=["D07"])
+    add("Receivables not double-counted or mismatched", "warn" if dup or d07 else "ok",
+        ("Invoices with the same buyer, amount and date: " + ", ".join(f"{a} and {b}" for a, b in dup[:3]) + ". " if dup else "")
+        + (codes["D07"]["text"] + "." if d07 else "") if dup or d07 else f"{len(items)} open receivable invoices, no pair with the same buyer, amount and date.",
+        "accounts_receivable (buyer, con_lai_vnd, ngay_thu_du_kien); working_capital_cases.cong_no_xac_nhan_vnd", codes_=["D07"])
     horizon_end = str(pos["weeks"][-1]["end"])[:10]
     late = sorted([i for i in items if i["trang_thai"] == "qua_han" and str(i["du_kien"])[:10] <= horizon_end], key=lambda i: -i["con_lai"])
     if late:
         top = late[0]
-        add("Khoản quá hạn không được coi là sẽ thu đúng hạn", "warn",
-            f"{len(late)} hóa đơn đã quá hạn ({fmt.vnd(sum(i['con_lai'] for i in late))}) vẫn có ngày thu dự kiến trong 26 tuần, lớn nhất {top['id']} của {top['khach']}, "
-            f"{fmt.vnd(top['con_lai'])}, dự kiến {fmt.d(top['du_kien'])}. Nếu khách không trả, số dư từ tuần đó thấp hơn tương ứng.",
+        add("Overdue items are not assumed to be collected on time", "warn",
+            f"{len(late)} overdue invoices ({fmt.vnd(sum(i['con_lai'] for i in late))}) still have an expected collection date within 26 weeks, the largest {top['id']} from {top['khach']}, "
+            f"{fmt.vnd(top['con_lai'])}, expected {fmt.d(top['du_kien'])}. If the buyer does not pay, the balance from that week is lower by the same amount.",
             "accounts_receivable.trang_thai = qua_han, ngay_thu_du_kien",
-            fix={"kind": "customer", "item": top["id"], "days": 120, "label": f"Chạy giả định {top['id']} không thu được trong 26 tuần"})
+            fix={"kind": "customer", "item": top["id"], "days": 120, "label": f"Run the case where {top['id']} is not collected within 26 weeks"})
     else:
-        add("Khoản quá hạn không được coi là sẽ thu đúng hạn", "ok", "Không có hóa đơn quá hạn nào được tính là sẽ thu trong 26 tuần.", "accounts_receivable.trang_thai")
+        add("Overdue items are not assumed to be collected on time", "ok", "No overdue invoice is counted as collected within 26 weeks.", "accounts_receivable.trang_thai")
 
     # 3. existing debt service in the cash view
     debt = an["financing"]["du_no"]
     interest_in = "lai_vay" in an["recurring"]
     if "D05" in codes:
-        add("Dòng tiền đã gồm nghĩa vụ trả nợ hiện có", "bad", codes["D05"]["text"] + ".", "recurring_expenses; bank_transactions", codes_=["D05"])
+        add("Cash flow includes existing debt service", "bad", codes["D05"]["text"] + ".", "recurring_expenses; bank_transactions", codes_=["D05"])
     elif debt:
-        add("Dòng tiền đã gồm nghĩa vụ trả nợ hiện có", "warn",
-            f"Lãi vay của dư nợ {fmt.vnd(debt)} đã có trong chi phí định kỳ{' và sao kê' if interest_in else ''}. Dữ liệu chưa có lịch trả gốc: RM hỏi khách lịch trả gốc để kiểm tra nhu cầu và khả năng trả nợ.",
+        add("Cash flow includes existing debt service", "warn",
+            f"Interest on the {fmt.vnd(debt)} outstanding is in recurring costs{' and statements' if interest_in else ''}. The data has no principal schedule: the RM should ask for it to check the need and the ability to repay.",
             "recurring_expenses lai_vay; working_capital_cases.du_no_hien_huu_vnd")
     else:
-        add("Dòng tiền đã gồm nghĩa vụ trả nợ hiện có", "ok", "Khách không có dư nợ hiện hữu.", "working_capital_cases.du_no_hien_huu_vnd")
+        add("Cash flow includes existing debt service", "ok", "The customer has no existing debt.", "working_capital_cases.du_no_hien_huu_vnd")
 
     # 4. profile against bank data
     pc = [c for c in ("D03", "D04", "D06", "D08", "D10", "D15", "D16", "D17") if c in codes]
-    add("Hồ sơ doanh nghiệp khớp dữ liệu ngân hàng", "bad" if any(codes[c]["severity"] == "cao" for c in pc) else ("warn" if pc else "ok"),
-        " ".join(codes[c]["text"] + "." for c in pc) if pc else "Doanh thu, hạn mức, tài sản bảo đảm và thời gian hoạt động trong hồ sơ khớp báo cáo tháng, sao kê và dữ liệu tín dụng.",
+    add("Business file agrees with bank data", "bad" if any(codes[c]["severity"] == "high" for c in pc) else ("warn" if pc else "ok"),
+        " ".join(codes[c]["text"] + "." for c in pc) if pc else "Revenue, credit lines, collateral and time in business in the file agree with monthly reports, statements and credit data.",
         "working_capital_cases; monthly_financials; bank_transactions; credit_file_items", codes_=pc)
 
     n_bad = sum(x["status"] == "bad" for x in out)
     n_warn = sum(x["status"] == "warn" for x in out)
-    summary = ("Dữ liệu nhất quán, có thể dựa vào phân tích." if not (n_bad or n_warn) else
-               f"{n_bad + n_warn} điểm cần RM xác minh trước khi duyệt" + (f", {n_bad} điểm mâu thuẫn" if n_bad else "") + ".")
+    summary = ("Data is consistent; the analysis can be relied on." if not (n_bad or n_warn) else
+               f"{n_bad + n_warn} points for the RM to verify before approving" + (f", {n_bad} of them conflicts" if n_bad else "") + ".")
     return {"checks": out, "bad": n_bad, "warn": n_warn, "ok": not (n_bad or n_warn), "summary": summary, "ran_at": eval_date().isoformat()}
 
 

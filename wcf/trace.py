@@ -8,9 +8,9 @@ class Fact:
     key: str
     label: str
     value: object
-    unit: str = "VND"          # VND | % | ngày | tuần | date | text | lần
+    unit: str = "VND"          # VND | % | days | week | weeks | months | date | text | x | group | points
     source: str = ""           # e.g. "working_capital_cases.tien_kha_dung_vnd (SME0009)"
-    formula: str = ""          # e.g. "max(14/30 × chi phí vận hành tháng; 30.000.000)"
+    formula: str = ""          # e.g. "max(14/30 × monthly opex; 30,000,000)"
     inputs: list = field(default_factory=list)  # keys of facts used by the formula
 
     def to_dict(self):

@@ -65,15 +65,15 @@ def _options(repo, case, products, tm, need):
         ar = ar[[_date(x) is not None and _date(x) > tm["needed_by"] for x in ar.ngay_thu_du_kien]]
         groups = [(n, g) for n, g in ar.groupby("ten_khach_hang")] if len(ar) else []
         for name, g in groups:
-            out.append(("ar", f"{name} ký xác nhận công nợ {num(g.con_lai_vnd.sum())} VND", list(g.invoice_id), "Người mua"))
+            out.append(("ar", f"{name} signs a confirmation of VND {num(g.con_lai_vnd.sum())} receivables", list(g.invoice_id), "Buyer"))
         if len(groups) > 1:
-            out.append(("ar", f"Tất cả người mua lớn ký xác nhận công nợ {num(ar.con_lai_vnd.sum())} VND", list(ar.invoice_id), "Người mua"))
+            out.append(("ar", f"All major buyers sign a confirmation of VND {num(ar.con_lai_vnd.sum())} receivables", list(ar.invoice_id), "Buyer"))
     if "tsbd" in kinds and case.loai_tsbd not in AGRI:
-        out.append(("tsbd", f"Bất động sản trị giá tối thiểu {num(need / P('unlock_advance_rate'))} VND làm tài sản bảo đảm (giả định khách có)", None, "Khách hàng"))
+        out.append(("tsbd", f"Real estate worth at least VND {num(need / P('unlock_advance_rate'))} as collateral (assuming the customer has it)", None, "Customer"))
     if "hddt" in kinds:
-        out.append(("hddt", "Đăng ký dùng hóa đơn điện tử", None, "Khách hàng"))
+        out.append(("hddt", "Register for e-invoicing", None, "Customer"))
     if "scf" in kinds:
-        out.append(("scf", "Người mua mở chương trình tài trợ chuỗi với ngân hàng", None, "Người mua"))
+        out.append(("scf", "The buyer opens a supply chain finance programme with the bank", None, "Buyer"))
     return out
 
 
@@ -84,18 +84,18 @@ def _judge(opened, plan):
     if safe:
         r = min(safe, key=lambda x: x["cost"])
         if plan is None:
-            return r, "mo_kenh", None, f"Mở được kênh phủ {pct(r['coverage'], 0)} nhu cầu, hiện chưa có kênh nào phù hợp."
+            return r, "mo_kenh", None, f"Opens a channel covering {pct(r['coverage'], 0)} of the need; no suitable channel exists now."
         saving = plan["cost"] - r["cost"]
         if saving > 0:
-            return r, "dang_lam", saving, f"Rẻ hơn {plan['code']} với cùng nhu cầu."
-        return r, "khong_re_hon", saving, f"Mở thêm {r['code']} nhưng đắt hơn {plan['code']}."
+            return r, "dang_lam", saving, f"Cheaper than {plan['code']} for the same need."
+        return r, "khong_re_hon", saving, f"Opens {r['code']} but it costs more than {plan['code']}."
     r = max(opened, key=lambda x: (round(x["coverage"], 2), -x["cost_ratio"]))
     if r["after"]["reshort"]:
-        return r, "khong_giai_quyet", None, (f"{r['code']} phủ {pct(r['coverage'], 0)} nhu cầu trong {r['days_of_use']} ngày. Sau khi trả, số dư âm lại "
-                                             f"{num(r['after']['reshort_amount'])} VND: chi phí thấp hơn nhưng không giải quyết được thiếu hụt.")
+        return r, "khong_giai_quyet", None, (f"{r['code']} covers {pct(r['coverage'], 0)} of the need for {r['days_of_use']} days. After repayment the balance goes negative again by "
+                                             f"VND {num(r['after']['reshort_amount'])}: cheaper, but it does not solve the shortfall.")
     if not r["on_time"]:
-        return r, "khong_giai_quyet", None, f"{r['code']} giải ngân {r['disb_days']} ngày, không kịp ngày cần tiền."
-    return r, "phu_mot_phan", None, f"{r['code']} chỉ phủ {pct(r['coverage'], 0)} nhu cầu, cần ghép thêm nguồn khác."
+        return r, "khong_giai_quyet", None, f"{r['code']} takes {r['disb_days']} days to disburse, too late for the date needed."
+    return r, "phu_mot_phan", None, f"{r['code']} covers only {pct(r['coverage'], 0)} of the need; another source is needed."
 
 
 ORDER = ("dang_lam", "mo_kenh", "phu_mot_phan", "khong_giai_quyet", "khong_re_hon")
@@ -117,9 +117,9 @@ def price_documents(repo, case, pos, tm, prefs, products, plan):
                      "provider": r["provider"], "amount": r["amount"], "coverage": r["coverage"], "cost": r["cost"],
                      "value": saving if verdict == "dang_lam" else None, "cost_diff": saving, "verdict": verdict, "note": note,
                      "faster_days": plan["disb_days"] - r["disb_days"] if plan else None,
-                     "pledge_warning": "Phải thế chấp tài sản: nếu không trả được nợ, có thể mất tài sản." if r["uses_collateral"] else None})
+                     "pledge_warning": "Assets must be pledged: if the loan is not repaid, they can be lost." if r["uses_collateral"] else None})
     # several buyers with the same verdict say the same thing: keep the most useful one, plus "all buyers"
-    single = [r for r in rows if r["kind"] == "ar" and not r["title"].startswith("Tất cả")]
+    single = [r for r in rows if r["kind"] == "ar" and not r["title"].startswith("All major buyers")]
     keep = min(single, key=lambda r: (ORDER.index(r["verdict"]), -(r["value"] or 0), -r["coverage"]), default=None)
     rows = [r for r in rows if r not in single or r is keep]
     rows.sort(key=lambda r: (ORDER.index(r["verdict"]), -(r["value"] or 0)))

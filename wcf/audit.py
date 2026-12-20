@@ -125,8 +125,8 @@ def record_consent(sme_id, cic, data_sharing, actor=None):
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
         s["consent"] = {"cic": bool(cic), "data_sharing": bool(data_sharing), "by": who(actor), "ts": _now(),
-                        "note": "Sandbox: đồng ý được giả định là đã có từ khách hàng (case 6.4)."}
-        _touch(s, "ghi nhận đồng ý", actor)
+                        "note": "Sandbox: customer consent is assumed to have been given (case 6.4)."}
+        _touch(s, "consent recorded", actor)
         _save(st)
     log("consent_recorded", sme_id, s["consent"])
     return s["consent"]
@@ -158,7 +158,7 @@ def record_review(sme_id, review):
         if fb:  # every decision, kept for the weekly feedback table (wcf/feedback.py); no free text in it
             s.setdefault("decisions", []).append({"ts": review["ts"], "by": review["by"], "status": review["status"],
                                                   "next_step": review.get("next_step"), **fb})
-        _touch(s, "duyệt" if review["status"] == "approved" else "gắn cờ", review["by"])
+        _touch(s, "approved" if review["status"] == "approved" else "flagged", review["by"])
         _save(st)
     log("rm_review", sme_id, {k: review.get(k) for k in ("status", "reason", "next_step", "note", "edits", "blockers_confirmed", "by") if review.get(k)}
         | ({"agreed": review["feedback"].get("agreed"), "adjust_reason": review["feedback"].get("adjust_reason"),
@@ -202,7 +202,7 @@ def save_draft(sme_id, draft):
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
         s["draft"] = draft
-        _touch(s, "sửa bản nháp", draft.get("by"))
+        _touch(s, "draft edited", draft.get("by"))
         _save(st)
     log("rm_draft_saved", sme_id, {"fields": sorted(draft.get("edits") or {}), "reason": draft.get("reason"), "by": draft.get("by")})
     return draft
@@ -214,7 +214,7 @@ def clear_draft(sme_id):
         s = st.get(sme_id) or {}
         had = s.pop("draft", None)
         if had:
-            _touch(s, "bỏ bản nháp")
+            _touch(s, "draft discarded")
         _save(st)
     if had:
         log("rm_draft_cleared", sme_id, {})
@@ -236,7 +236,7 @@ def reset_review(sme_id, reason):
             _save(st)
             return
         st[sme_id]["review"] = None
-        _touch(st[sme_id], "thu hồi duyệt do số liệu đổi")
+        _touch(st[sme_id], "approval withdrawn: figures changed")
         _save(st)
     log("review_reset", sme_id, {"reason": reason})
 
@@ -250,6 +250,6 @@ def set_scenario(sme_id, scenario):
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
         s["scenario"] = scenario
-        _touch(s, "đổi giả định")
+        _touch(s, "assumptions changed")
         _save(st)
     log("scenario_set", sme_id, scenario)

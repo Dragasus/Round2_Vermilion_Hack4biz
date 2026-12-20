@@ -53,17 +53,17 @@ def rollover_stress(case, pos, rec, analysis, tb):
     service = (cap.get("interest_12m") or 0) + principal_12m
     dscr = cap["ebitda_12m"] / service if cap.get("ebitda_12m") is not None and service > 0 else None
 
-    tb.add("debt_weekly_principal", "Gốc vay hiện hữu mỗi tuần nếu không được giải ngân lại (giả định)", weekly,
-           formula=f"dư nợ hiện hữu / ({months} tháng × 52/12 tuần)", inputs=["debt_outstanding"])
-    tb.add("debt_principal_26w", "Gốc vay hiện hữu đến hạn trong 26 tuần (giả định)", principal_26w,
-           formula=f"min(dư nợ; gốc mỗi tuần × {H})", inputs=["debt_weekly_principal"])
-    tb.add("debt_stress_min", f"Số dư thấp nhất nếu phải trả gốc vay hiện hữu (tuần {low_i + 1})", stressed[low_i],
-           formula="min B(k) − gốc lũy kế đến tuần k" + (", sau khoản vay đề xuất" if after else ""), inputs=["debt_principal_26w"])
-    tb.add("debt_stress_extra_need", "Nhu cầu vốn tăng thêm nếu không được giải ngân lại", extra_need,
-           formula="nhu cầu tính trên B(k) − gốc lũy kế, trừ nhu cầu gốc", inputs=["need", "debt_principal_26w"])
+    tb.add("debt_weekly_principal", "Existing loan principal per week if not rolled over (assumed)", weekly,
+           formula=f"existing debt / ({months} months × 52/12 weeks)", inputs=["debt_outstanding"])
+    tb.add("debt_principal_26w", "Existing loan principal due within 26 weeks (assumed)", principal_26w,
+           formula=f"min(debt; weekly principal × {H})", inputs=["debt_weekly_principal"])
+    tb.add("debt_stress_min", f"Lowest balance if existing principal must be repaid (week {low_i + 1})", stressed[low_i],
+           formula="min B(k) − cumulative principal to week k" + (", after the proposed loan" if after else ""), inputs=["debt_principal_26w"])
+    tb.add("debt_stress_extra_need", "Extra funding need if not rolled over", extra_need,
+           formula="need computed on B(k) − cumulative principal, minus the base need", inputs=["need", "debt_principal_26w"])
     if dscr is not None:
-        tb.add("dscr_assumed", "EBITDA / (lãi + gốc đến hạn 12 tháng), giả định", round(dscr, 2), unit="lần",
-               formula="EBITDA 12 tháng / (lãi vay 12 tháng + min(dư nợ; gốc mỗi tuần × 52))", inputs=["ebitda_12m", "interest_12m"])
+        tb.add("dscr_assumed", "EBITDA / (interest + principal due in 12 months), assumed", round(dscr, 2), unit="x",
+               formula="12-month EBITDA / (12-month interest + min(debt; weekly principal × 52))", inputs=["ebitda_12m", "interest_12m"])
 
     out = {"debt": debt, "term_months": months, "weekly": weekly, "principal_26w": principal_26w,
            "min_after": stressed[low_i], "min_week": low_i + 1, "first_negative_week": first_neg,
@@ -71,26 +71,26 @@ def rollover_stress(case, pos, rec, analysis, tb):
            "weeks": [{"tuan": i + 1, "B": b} for i, b in enumerate(stressed)]}
     if principal_26w < P("min_ticket_vnd"):
         return out
-    where = "sau khoản vay đề xuất" if after else "theo dự báo"
+    where = "after the proposed loan" if after else "in the forecast"
     if not after:  # no loan advised: one line of information, the advice does not depend on it
         if extra_need > 0:
-            rec["warnings"].append({"code": "R10", "level": "thông tin", "text":
-                f"Dự báo chưa có gốc của dư nợ hiện hữu {num(debt)} VND. Nếu hạn mức không được giải ngân lại "
-                f"(giả định trả đều trong {months} tháng), nhu cầu vốn tăng thêm {num(extra_need)} VND. Nên hỏi lịch trả gốc."})
+            rec["warnings"].append({"code": "R10", "level": "info", "text":
+                f"The forecast has no principal for existing debt of VND {num(debt)}. If the credit line is not rolled over "
+                f"(assumed repaid evenly over {months} months), the funding need rises by VND {num(extra_need)}. Ask for the repayment schedule."})
         return out
     # renewal is the base case; it is a real risk when the customer would likely fail the annual review
     weak = int(case.nhom_no_cic) >= 2 or (cap.get("cover") is not None and cap["cover"] < P("interest_cover_warn"))
     out["renewal_at_risk"] = weak
     if first_neg and min(ref) >= 0:
-        rec["warnings"].append({"code": "R10", "level": "cao" if weak else "trung bình", "text":
-            f"Dự báo chỉ có lãi, chưa có gốc của dư nợ hiện hữu {num(debt)} VND. Nếu hạn mức không được giải ngân lại "
-            f"(giả định trả đều trong {months} tháng), số dư {where} âm từ tuần {first_neg}, thấp nhất {num(stressed[low_i])} VND. "
-            "Cần lấy lịch trả gốc và ngày gia hạn hạn mức trước khi trình."
-            + (" Khách có nguy cơ không được gia hạn (CIC từ nhóm 2 hoặc EBITDA dưới 1,2 lần lãi vay)." if weak else "")})
+        rec["warnings"].append({"code": "R10", "level": "high" if weak else "medium", "text":
+            f"The forecast has interest only, no principal, for existing debt of VND {num(debt)}. If the credit line is not rolled over "
+            f"(assumed repaid evenly over {months} months), the balance {where} turns negative from week {first_neg}, lowest VND {num(stressed[low_i])}. "
+            "Get the repayment schedule and the line renewal date before submitting."
+            + (" The customer may not be renewed (CIC group 2 or worse, or EBITDA below 1.2x interest)." if weak else "")})
     elif extra_need > 0:
-        rec["warnings"].append({"code": "R10", "level": "trung bình", "text":
-            f"Dự báo chưa có gốc của dư nợ hiện hữu {num(debt)} VND. Nếu hạn mức không được giải ngân lại "
-            f"(giả định trả đều trong {months} tháng), nhu cầu vốn tăng thêm {num(extra_need)} VND. Cần xác nhận lịch trả gốc."})
+        rec["warnings"].append({"code": "R10", "level": "medium", "text":
+            f"The forecast has no principal for existing debt of VND {num(debt)}. If the credit line is not rolled over "
+            f"(assumed repaid evenly over {months} months), the funding need rises by VND {num(extra_need)}. Confirm the repayment schedule."})
     return out
 
 
@@ -100,12 +100,12 @@ def _lgd(row, case):
     L = P("lgd_by_security")
     src, col = row.get("source_type"), row.get("collateral")
     if src in RECEIVABLE_SOURCES:
-        return L["phai_thu"], "phải thu / chứng từ được chuyển giao"
+        return L["phai_thu"], "receivables / assigned documents"
     if col in ("cung", "dat_nong_nghiep") or src in ("tsbd_cung", "nong_san"):
-        return (L["bat_dong_san"], "bất động sản") if case.loai_tsbd in ("bat_dong_san", "dat_nong_nghiep") else (L["tai_san_khac"], "tài sản hữu hình khác")
+        return (L["bat_dong_san"], "real estate") if case.loai_tsbd in ("bat_dong_san", "dat_nong_nghiep") else (L["tai_san_khac"], "other tangible assets")
     if col == "hang_ton" or src == "hang_ton_hoac_tsbd":
-        return L["tai_san_khac"], "hàng tồn kho / tài sản hữu hình khác"
-    return L["tin_chap"], "không có tài sản bảo đảm"
+        return L["tai_san_khac"], "inventory / other tangible assets"
+    return L["tin_chap"], "no collateral"
 
 
 def _value_of(row, case):
@@ -128,24 +128,24 @@ def bank_value(case, rec, tb):
         return None  # no loan advised: no value for the bank to show
     plan = rec.get("plan")
     parts = (rec["combo"]["parts"] if rec.get("combo") else [plan]) if plan else []
-    rows, basis = [p for p in parts if p.get("vpbank") and p.get("amount")], "phương án đề xuất"
+    rows, basis = [p for p in parts if p.get("vpbank") and p.get("amount")], "proposed plan"
     alt = rec.get("vpbank_alt") or {}
     if not rows and alt.get("status") == "eligible" and alt.get("product"):
-        rows, basis = [alt["product"]], "phương án VPBank thay thế (khách chưa chọn)"
+        rows, basis = [alt["product"]], "VPBank alternative (not the customer's choice)"
     if not rows:
         return None
     vals = [_value_of(r, case) for r in rows]
     tot = {k: sum(v[k] for v in vals) for k in ("income", "funding", "expected_loss", "opex", "profit", "amount")}
     code = " + ".join(v["code"] for v in vals)
-    tb.add("bank_income", f"Thu lãi và phí của ngân hàng ({code})", tot["income"], formula="số tiền × (lãi × ngày / 365 + phí): bằng chi phí khách trả")
-    tb.add("bank_funding", "Chi phí vốn của ngân hàng", tot["funding"], formula=f"số tiền × {P('bank_cost_of_funds'):.1%} × ngày / 365".replace(".", ","),
+    tb.add("bank_income", f"Bank interest and fee income ({code})", tot["income"], formula="amount × (rate × days / 365 + fee): equals what the customer pays")
+    tb.add("bank_funding", "Bank cost of funds", tot["funding"], formula=f"amount × {P('bank_cost_of_funds'):.1%} × days / 365",
            source="config/parameters.json bank_cost_of_funds")
-    tb.add("bank_el", "Tổn thất dự kiến (PD × LGD × EAD)", tot["expected_loss"],
-           formula=f"PD {vals[0]['pd']:.0%} (CIC nhóm {int(case.nhom_no_cic)}) × LGD {vals[0]['lgd']:.0%} ({vals[0]['lgd_basis']}) × số tiền × ngày / 365",
+    tb.add("bank_el", "Expected loss (PD × LGD × EAD)", tot["expected_loss"],
+           formula=f"PD {vals[0]['pd']:.0%} (CIC group {int(case.nhom_no_cic)}) × LGD {vals[0]['lgd']:.0%} ({vals[0]['lgd_basis']}) × amount × days / 365",
            source="config/parameters.json pd_by_cic, lgd_by_security")
-    tb.add("bank_opex", "Chi phí xử lý hồ sơ", tot["opex"], formula=f"{P('bank_hours_per_file')} giờ × {num(P('bank_staff_cost_per_hour_vnd'))} VND/giờ (lương bình quân VPBank 2025 / 1.760 giờ)",
+    tb.add("bank_opex", "Case handling cost", tot["opex"], formula=f"{P('bank_hours_per_file')} hours × VND {num(P('bank_staff_cost_per_hour_vnd'))}/hour (VPBank average salary 2025 / 1,760 hours)",
            source="config/parameters.json bank_hours_per_file, bank_staff_cost_per_hour_vnd")
-    tb.add("bank_profit", "Lợi nhuận đã trừ rủi ro của ngân hàng", tot["profit"],
-           formula="thu lãi và phí − chi phí vốn − tổn thất dự kiến − chi phí hồ sơ", inputs=["bank_income", "bank_funding", "bank_el", "bank_opex"])
+    tb.add("bank_profit", "Bank risk-adjusted profit", tot["profit"],
+           formula="interest and fees − cost of funds − expected loss − handling cost", inputs=["bank_income", "bank_funding", "bank_el", "bank_opex"])
     return {"basis": basis, "code": code, "parts": vals, **tot, "positive": tot["profit"] > 0,
-            "note": "Chỉ để RM tham khảo; không dùng để xếp hạng phương án."}
+            "note": "For the RM's reference only; not used to rank the options."}

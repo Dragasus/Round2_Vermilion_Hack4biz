@@ -46,11 +46,11 @@ def _post(name, url, headers, body, timeout):
 def _answer(name, text, stop):
     """Reject refused, cut-off and empty answers instead of showing half a letter to the RM."""
     if stop == "refusal":
-        raise LLMError(f"{name}: mô hình từ chối trả lời")
+        raise LLMError(f"{name}: the model refused to answer")
     if stop in ("max_tokens", "length"):
-        raise LLMError(f"{name}: câu trả lời bị cắt giữa chừng, tăng WCF_LLM_MAX_TOKENS")
+        raise LLMError(f"{name}: the answer was cut off; raise WCF_LLM_MAX_TOKENS")
     if not (text or "").strip():
-        raise LLMError(f"{name}: câu trả lời trống")
+        raise LLMError(f"{name}: empty answer")
     return text
 
 
@@ -83,5 +83,5 @@ def complete(system, messages, cfg=None):
             choice = data["choices"][0]
             return _answer(cfg["provider"], choice["message"]["content"], choice.get("finish_reason"))
         except (KeyError, IndexError, TypeError) as e:
-            raise LLMError(f"{cfg['provider']} API: phản hồi không đúng định dạng") from e
+            raise LLMError(f"{cfg['provider']} API: unexpected response format") from e
     raise LLMError("offline provider: use the template narrator")

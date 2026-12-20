@@ -11,7 +11,7 @@ from collections import defaultdict
 from .. import fmt, radar
 from ..privacy import alias
 
-NAMES = {"goi_ngay": "Gọi hôm nay", "hen_lich": "Hẹn lịch", "xac_minh": "Xác minh trước", "theo_doi": "Theo dõi", "khong_can": "Không cần vốn"}
+NAMES = {"goi_ngay": "Call today", "hen_lich": "Book a meeting", "xac_minh": "Verify first", "theo_doi": "Monitor", "khong_can": "No funding need"}
 SME = re.compile(r"\b(?:DN-)?(SME\d{4})\b", re.I)
 CALL_LIST = 10
 
@@ -23,7 +23,7 @@ def asked_codes(question):
 def _row(r):
     return {"ma": r["alias"], "nganh": r["nganh"], "nhom": NAMES[r["group"]],
             "thieu_tu": fmt.d(r["first_date"]) if r["first_date"] else None,
-            "can": fmt.vnd(r["need"]) if r["need"] else "không cần thêm vốn", "noi_gi_khi_goi": r["reason"]}
+            "can": fmt.vnd(r["need"]) if r["need"] else "no extra funding needed", "noi_gi_khi_goi": r["reason"]}
 
 
 def portfolio_context(question=None):
@@ -39,18 +39,18 @@ def portfolio_context(question=None):
     found = {r["sme_id"]: r for r in rows}
     codes = asked_codes(question)
     return {
-        "pham_vi": f"{scan['total']} khách doanh nghiệp chỉ tư vấn sản phẩm VPBank, dữ liệu chốt ngày 03/12/2026, dự báo số dư 26 tuần",
+        "pham_vi": f"{scan['total']} business customers advised on VPBank products only, data as of 03/12/2026, 26-week balance forecast",
         "tong": {"so_khach": scan["total"], "so_khach_se_thieu_tien": scan["with_need"], "tong_nhu_cau": fmt.vnd(scan["need"])},
         "nhom": [{"nhom": NAMES[s["group"]], "y_nghia": s["hint"], "so_khach": s["count"],
-                  "nhu_cau": fmt.vnd(s["need"]) if s["need"] else "không cần thêm vốn"} for s in scan["summary"]],
+                  "nhu_cau": fmt.vnd(s["need"]) if s["need"] else "no extra funding needed"} for s in scan["summary"]],
         "goi_truoc": [_row(r) for r in rows[:CALL_LIST]],
         "theo_nganh": [{"nganh": n, "so_khach": v["so_khach"], "so_khach_se_thieu_tien": v["thieu"], "nhu_cau": fmt.vnd(v["need"])}
                        for n, v in industries],
         "theo_tuan_bat_dau_thieu": [{"tuan_tu": fmt.d(w["start"]), "so_khach": w["count"], "nhu_cau": fmt.vnd(w["need"])}
                                     for w in scan["by_week"][:8] if w["count"]],
-        "khach_duoc_hoi": [_row(found[c]) if c in found else {"ma": alias(c), "ghi_chu": "không thuộc danh mục chỉ tư vấn VPBank, mở hồ sơ để xem"}
+        "khach_duoc_hoi": [_row(found[c]) if c in found else {"ma": alias(c), "ghi_chu": "not in the VPBank-only portfolio; open the case to see it"}
                            for c in codes],
-        "gioi_han": "Không có CIC, sản phẩm đề xuất hay tên khách: cần khách đồng ý và mở hồ sơ từng khách.",
+        "gioi_han": "No CIC, proposed products or customer names here: these need the customer's consent and opening each case.",
     }
 
 
@@ -63,24 +63,24 @@ def answer(ctx, question):
             if "ghi_chu" in r:
                 L.append(f"{r['ma']}: {r['ghi_chu']}.")
             else:
-                L.append(f"{r['ma']} ({r['nganh']}), nhóm {r['nhom'].lower()}: "
-                         + (f"thiếu từ {r['thieu_tu']}, cần {r['can']}. " if r["thieu_tu"] else "không cần thêm vốn. ") + r["noi_gi_khi_goi"] + ".")
-        L.append("Sản phẩm phù hợp và CIC: mở hồ sơ khách và ghi nhận đồng ý của khách để xem.")
+                L.append(f"{r['ma']} ({r['nganh']}), group {r['nhom'].lower()}: "
+                         + (f"short from {r['thieu_tu']}, needs {r['can']}. " if r["thieu_tu"] else "no extra funding needed. ") + r["noi_gi_khi_goi"] + ".")
+        L.append("Suitable products and CIC: open the case and record the customer's consent to see them.")
         return "\n".join(L)
-    if re.search(r"ngành|nganh|lĩnh vực", q):
-        L.append("Ngành có nhu cầu vốn lớn nhất:")
-        L += [f"- {x['nganh']}: {x['so_khach_se_thieu_tien']} trong {x['so_khach']} khách sẽ thiếu tiền, cần {x['nhu_cau']}" for x in ctx["theo_nganh"][:5]]
+    if re.search(r"ngành|nganh|lĩnh vực|industr|sector", q):
+        L.append("Industries with the largest funding need:")
+        L += [f"- {x['nganh']}: {x['so_khach_se_thieu_tien']} of {x['so_khach']} customers will run short, need {x['nhu_cau']}" for x in ctx["theo_nganh"][:5]]
         return "\n".join(L)
-    if re.search(r"tuần|tuan|khi nào|bao giờ|thời điểm", q):
-        L.append("Số khách bắt đầu thiếu tiền theo tuần:")
-        L += [f"- Tuần từ {w['tuan_tu']}: {w['so_khach']} khách, cần {w['nhu_cau']}" for w in ctx["theo_tuan_bat_dau_thieu"]]
+    if re.search(r"tuần|tuan|khi nào|bao giờ|thời điểm|week|when|timing", q):
+        L.append("Customers starting to run short, by week:")
+        L += [f"- Week from {w['tuan_tu']}: {w['so_khach']} customers, need {w['nhu_cau']}" for w in ctx["theo_tuan_bat_dau_thieu"]]
         return "\n".join(L)
-    if re.search(r"gọi|goi|ưu tiên|trước|hôm nay|liên hệ", q):
-        L.append("Nên gọi trước những khách thiếu sớm nhất, rồi đến khách cần nhiều nhất:")
-        L += [f"- {r['ma']} ({r['nganh']}): thiếu từ {r['thieu_tu']}, cần {r['can']}" for r in ctx["goi_truoc"][:5] if r["thieu_tu"]]
-        L.append("Mở từng hồ sơ để xem phương án và soạn nội dung gọi.")
+    if re.search(r"gọi|goi|ưu tiên|trước|hôm nay|liên hệ|call|priorit|first|today|contact", q):
+        L.append("Call the customers who run short soonest first, then those who need the most:")
+        L += [f"- {r['ma']} ({r['nganh']}): short from {r['thieu_tu']}, needs {r['can']}" for r in ctx["goi_truoc"][:5] if r["thieu_tu"]]
+        L.append("Open each case to see the options and prepare the call.")
         return "\n".join(L)
-    L.append(f"{t['so_khach_se_thieu_tien']} trong {t['so_khach']} khách sẽ thiếu tiền trong 26 tuần tới, tổng nhu cầu {t['tong_nhu_cau']}.")
-    L += [f"- {g['nhom']}: {g['so_khach']} khách, {g['nhu_cau']}" for g in ctx["nhom"] if g["so_khach"]]
-    L.append("Có thể hỏi: hôm nay gọi ai trước, ngành nào thiếu nhiều nhất, hoặc hỏi về một mã khách như SME1234.")
+    L.append(f"{t['so_khach_se_thieu_tien']} of {t['so_khach']} customers will run short in the next 26 weeks, total need {t['tong_nhu_cau']}.")
+    L += [f"- {g['nhom']}: {g['so_khach']} customers, {g['nhu_cau']}" for g in ctx["nhom"] if g["so_khach"]]
+    L.append("You can ask: who to call first today, which industry is shortest, or about a customer code such as SME1234.")
     return "\n".join(L)

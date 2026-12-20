@@ -54,7 +54,7 @@ def prompts_md():
           "- Defence in depth after the model: the guard still blocks approval language, untraceable figures and identity leaks; two failed answers fall back to the template built from the engine; the customer only sees a page the RM approved.", "",
           "## Guardrails (wcf/agent/guard.py)", "",
           "| Check | Rule | On failure |", "|---|---|---|",
-          "| Implied approval | No sentence states or implies approval or disbursement: patterns plus the banned phrases below. Negated sentences (\"chưa được phê duyệt\") are allowed | Retry once with the issues listed, then template |",
+          "| Implied approval | No sentence states or implies approval or disbursement: patterns plus the banned phrases below. Negated sentences (\"has not been approved\") are allowed | Retry once with the issues listed, then template |",
           "| Traceability | Every money amount, %, day count, week and date in the output must match a value in CONTEXT (rounding tolerance of the display format) | Retry once, then template |",
           "| Right name | A traced figure must carry its own label: the total need may not be called the factual deficit | Retry once, then template |",
           "| Cut or refused answers | `stop_reason` = `max_tokens`, `length` or `refusal`, and empty answers, count as errors | Template |",
@@ -106,37 +106,37 @@ def testing_md():
         plan = rec.get("plan") or {}
         L += [f"## {sid} - {title}", "",
               f"**Input:** {an['profile']['loai_hinh']}, {an['profile']['nganh']}, {an['profile']['tuoi']}, CIC {an['financing']['cic']}, "
-              f"phạm vi `{r['scope']}`, tiền khả dụng {fmt.vnd(f['opening_balance'])}, biên gộp {fmt.pct(r['facts']['gross_margin']['value'])} / "
-              f"chi phí vận hành {fmt.pct(r['facts']['opex_ratio']['value'])}.", "",
-              f"**Forecast:** số dư thấp nhất {fmt.vnd(f['min_balance'])} ở tuần {f['min_week']}; tuần âm đầu tiên {f['first_negative_week'] or '-'}; "
-              f"thiếu hụt thực tế {fmt.vnd(f['factual_deficit'])}; mức an toàn {fmt.vnd(f['buffer'])}; nhu cầu {fmt.vnd(f['need'])}; "
-              f"hồi phục tuần {f['recovery_week'] or '-'}.", "",
+              f"scope `{r['scope']}`, available cash {fmt.vnd(f['opening_balance'])}, gross margin {fmt.pct(r['facts']['gross_margin']['value'])} / "
+              f"operating costs {fmt.pct(r['facts']['opex_ratio']['value'])}.", "",
+              f"**Forecast:** lowest balance {fmt.vnd(f['min_balance'])} in week {f['min_week']}; first negative week {f['first_negative_week'] or '-'}; "
+              f"actual shortfall {fmt.vnd(f['factual_deficit'])}; safety buffer {fmt.vnd(f['buffer'])}; need {fmt.vnd(f['need'])}; "
+              f"recovery week {f['recovery_week'] or '-'}.", "",
               f"**Output:** `{rec['decision']}` - {rec['label']}."]
         if rec["lending"]:
-            L.append(f"{plan['code']} ({plan['provider']}), {fmt.vnd(plan['amount'])}, lãi {fmt.pct(plan['rate'], 2)}, {plan['days_of_use']} ngày, "
-                     f"chi phí {fmt.vnd(plan['cost'])}, giải ngân {plan['disb_days']} ngày. Nguồn trả nợ: {plan['repayment_source']}.")
+            L.append(f"{plan['code']} ({plan['provider']}), {fmt.vnd(plan['amount'])}, rate {fmt.pct(plan['rate'], 2)}, {plan['days_of_use']} days, "
+                     f"cost {fmt.vnd(plan['cost'])}, disbursed in {plan['disb_days']} days. Repayment source: {plan['repayment_source']}.")
             if rec["after"]:
-                L.append(f"Số dư thấp nhất sau khi vay: {fmt.vnd(rec['after']['min_after'])}. Nộp hồ sơ muộn nhất {fmt.d(plan['submit_by'])}"
-                         + (f" (đã tính {plan['bridge_days']} ngày khách tự xoay được)." if plan["bridge_days"] else "."))
+                L.append(f"Lowest balance after the loan: {fmt.vnd(rec['after']['min_after'])}. File by {fmt.d(plan['submit_by'])} at the latest"
+                         + (f" (includes {plan['bridge_days']} days the customer can bridge alone)." if plan["bridge_days"] else "."))
         g = r["gap_plan"]
         if g and g["worth_it"]:
-            L += ["", f"**Cheapest plan:** {fmt.vnd(g['total_cost'])}, rẻ hơn {fmt.vnd(g['saving'])}. " + " ".join(f"{s['action']}." for s in g["steps"] if not s["action"].startswith("Trả gốc"))]
+            L += ["", f"**Cheapest plan:** {fmt.vnd(g['total_cost'])}, {fmt.vnd(g['saving'])} cheaper. " + " ".join(f"{s['action']}." for s in g["steps"] if not s["action"].startswith("Repay principal"))]
         if rec["actions"]:
             L += ["", "**Actions:** " + " ".join(f"{a['title']}" + (f": {fmt.vnd(a['amount'])} {a['per']}".rstrip() if a["amount"] is not None else "") + "." for a in rec["actions"])]
         if rec["warnings"]:
             L += ["", "**Warnings:** " + " ".join(f"({w['code']}) {w['text']}" for w in rec["warnings"])]
         if rec["ranked"]:
-            L += ["", "| # | Sản phẩm | Số tiền | Đáp ứng | Chi phí | Điểm |", "|---|---|---|---|---|---|"]
+            L += ["", "| # | Product | Amount | Coverage | Cost | Score |", "|---|---|---|---|---|---|"]
             for o in rec["ranked"][:5]:
                 L.append(f"| {o['rank']} | {o['code']} | {fmt.vnd(o['amount'])} | {fmt.pct(o['coverage'], 0)} | {fmt.vnd(o['cost'])} | {o['score']} |")
         v = rec.get("vpbank_alt")
         if v:
             if v["status"] == "eligible":
-                L.append(f"\nVPBank alternative: {v['product']['code']}, chi phí cao hơn {fmt.vnd(v['cost_diff'])}; tốt hơn nếu "
-                         + "; hoặc ".join(v.get("what_would_make_it_better") or ["-"]) + ".")
+                L.append(f"\nVPBank alternative: {v['product']['code']}, costs {fmt.vnd(v['cost_diff'])} more; better if "
+                         + "; or ".join(v.get("what_would_make_it_better") or ["-"]) + ".")
             else:
                 L.append(f"\nVPBank alternative: {v['status']} - {v.get('blocking')}")
-        why = rec["reasons"] or ["Phương án đứng đầu theo điểm sau khi lọc điều kiện Phụ lục A và phủ ít nhất 70% nhu cầu."]
+        why = rec["reasons"] or ["Top option by score after the Appendix A filters, covering at least 70% of the need."]
         L += ["", "**Why it is right:** " + " ".join(why), ""]
     return "\n".join(L) + "\n"
 

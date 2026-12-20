@@ -18,20 +18,20 @@ def r9():
 
 def test_guard_blocks_implied_approval(r9):
     ctx = build_context(r9)
-    g = guard.check("Khoản vay 5,31 tỷ của anh đã được duyệt.", ctx)
-    assert not g["ok"] and any("phê duyệt" in i or "duyệt" in i for i in g["issues"])
+    g = guard.check("Your VND 5.31bn loan has been approved.", ctx)
+    assert not g["ok"] and any("approv" in i for i in g["issues"])
 
 
 def test_guard_blocks_untraceable_figures(r9):
     ctx = build_context(r9)
-    assert guard.check("Nhu cầu vốn là 5,31 tỷ, thiếu hụt thực tế 4,96 tỷ.", ctx)["ok"]
-    bad = guard.check("Nhu cầu vốn là 7,25 tỷ với lãi 6,5%.", ctx)
-    assert not bad["ok"] and "7,25 tỷ" in bad["issues"][0]
+    assert guard.check("The need is VND 5.31bn, actual shortfall VND 4.96bn.", ctx)["ok"]
+    bad = guard.check("The need is VND 7.25bn at a 6.5% rate.", ctx)
+    assert not bad["ok"] and "VND 7.25bn" in bad["issues"][0]
 
 
 def test_guard_blocks_identity_leak(r9):
     case = repo().case("SME0009")
-    g = guard.check(f"Gửi {case.ten_doanh_nghiep}, MST {case.ma_so_thue_gia_lap}", build_context(r9), case)
+    g = guard.check(f"To {case.ten_doanh_nghiep}, tax code {case.ma_so_thue_gia_lap}", build_context(r9), case)
     assert not g["ok"]
 
 
@@ -46,7 +46,7 @@ def test_masking():
 def test_offline_narrator_passes_guard(task, sme):
     out = run_task(task, run_case(sme), repo().case(sme))
     assert out["guard"]["ok"], out["guard"]
-    assert "không phải quyết định cấp tín dụng" in out["text"] or task in ("data_review", "negotiation", "credit_memo", "rm_brief")
+    assert "not a credit decision" in out["text"] or task in ("data_review", "negotiation", "credit_memo", "rm_brief")
 
 
 def test_context_contains_no_identity(r9):
@@ -65,6 +65,6 @@ def test_workflow_consent_and_human_approval(client):
     assert c.get(khach("SME0007")).status_code == 403
     assert c.post("/api/cases/SME0007/review", json={"status": "approved"}).status_code == 200
     assert c.get("/api/cases/SME0007/customer-view").status_code == 200
-    assert "Chưa nên vay thêm" in c.get(khach("SME0007")).get_data(as_text=True)
+    assert "Better not to borrow more now" in c.get(khach("SME0007")).get_data(as_text=True)
     assert c.post("/api/cases/SME0007/review", json={"status": "maybe"}).status_code == 422
     assert c.get("/api/cases/SME9999/result").status_code == 404
