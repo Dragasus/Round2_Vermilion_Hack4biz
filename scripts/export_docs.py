@@ -31,7 +31,8 @@ def prompts_md():
         L.append(f"| {k} | `{v['model']}` | {'not sent' if v['temperature'] is None else v['temperature']} | {v['max_tokens']} |")
     L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. "
           "Low temperature because the task is explanation of fixed figures, not creative writing. Current Claude models reject a non-default temperature, so none is sent; "
-          "`effort` (default `low`) controls the thinking instead, and `max_tokens` is larger because thinking counts towards it.", "",
+          "`effort` (default `low`) controls the thinking instead, and `max_tokens` is larger because thinking counts towards it. "
+          "`effort` applies to Claude and DeepSeek (for DeepSeek, `none` turns thinking off). For DeepSeek, `temperature` only has an effect when `effort` is `none`; while it is thinking, the setting is ignored.", "",
           "## System prompt", "", "```text", prompts.SYSTEM_PROMPT.strip(), "```", "", "## Task prompts", ""]
     for k, t in prompts.TASKS.items():
         L += [f"### `{k}` - {t['title']}", "", "```text", t["instruction"].strip(), "```", ""]

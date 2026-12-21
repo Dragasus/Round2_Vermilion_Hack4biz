@@ -11,3 +11,5 @@ __pycache__/
 .pytest_cache/
 
 .venv/
+# generated diagram delivery files
+docs/diagrams/*.delivery.json

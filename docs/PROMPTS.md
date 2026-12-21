@@ -14,10 +14,10 @@ Tasks: `rm_brief`, `customer_message`, `data_review`, `credit_memo`, `owner_expl
 |---|---|---|---|
 | anthropic | `claude-sonnet-5-5` | not sent | 6000 |
 | openai | `gpt-4o-mini` | 0.2 | 1200 |
-| deepseek | `deepseek-flash` | 0.2 | 1200 |
+| deepseek | `deepseek-flash` | 0.2 | 8192 |
 | offline | `template-narrator-v1` | 0.0 | 0 |
 
-Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. Low temperature because the task is explanation of fixed figures, not creative writing. Current Claude models reject a non-default temperature, so none is sent; `effort` (default `low`) controls the thinking instead, and `max_tokens` is larger because thinking counts towards it.
+Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. Low temperature because the task is explanation of fixed figures, not creative writing. Current Claude models reject a non-default temperature, so none is sent; `effort` (default `low`) controls the thinking instead, and `max_tokens` is larger because thinking counts towards it. `effort` applies to Claude and DeepSeek (for DeepSeek, `none` turns thinking off). For DeepSeek, `temperature` only has an effect when `effort` is `none`; while it is thinking, the setting is ignored.
 
 ## System prompt
 

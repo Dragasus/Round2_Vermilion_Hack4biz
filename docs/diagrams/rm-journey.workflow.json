@@ -1,0 +1,371 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Vermilion WCF — RM Advisory Journey",
+    "subtitle": "Rules compute, AI explains, humans decide (end-to-end case & bulk flow)",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "output": "docs/diagrams/rm-journey.html",
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "UI & RM action"
+        },
+        "backend": {
+          "label": "Engine / AI"
+        },
+        "database": {
+          "label": "State & feedback"
+        },
+        "security": {
+          "label": "Consent / review gate"
+        },
+        "external": {
+          "label": "Customer view"
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "id": "p_discover",
+      "label": "1. Discover",
+      "fromCol": 0,
+      "toCol": 0,
+      "variant": "default"
+    },
+    {
+      "id": "p_gate",
+      "label": "2. Gate & Batch",
+      "fromCol": 1,
+      "toCol": 1,
+      "variant": "security"
+    },
+    {
+      "id": "p_analyze",
+      "label": "3. Case & Options",
+      "fromCol": 2,
+      "toCol": 2,
+      "variant": "default"
+    },
+    {
+      "id": "p_draft",
+      "label": "4. Draft & Review",
+      "fromCol": 3,
+      "toCol": 4,
+      "variant": "emphasis"
+    },
+    {
+      "id": "p_release",
+      "label": "5. Release & Policy",
+      "fromCol": 5,
+      "toCol": 5,
+      "variant": "default"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "rm",
+      "label": "RM"
+    },
+    {
+      "id": "web",
+      "label": "Web App"
+    },
+    {
+      "id": "engine",
+      "label": "Engine"
+    },
+    {
+      "id": "ai",
+      "label": "AI Assistant"
+    },
+    {
+      "id": "customer",
+      "label": "Customer"
+    }
+  ],
+  "mainPath": [
+    "eng_radar",
+    "rm_radar",
+    "consent_gate",
+    "case_ui",
+    "eng_options",
+    "memo_preview",
+    "rm_review",
+    "review_store",
+    "customer_page"
+  ],
+  "nodes": [
+    {
+      "id": "eng_radar",
+      "lane": "engine",
+      "col": 0,
+      "type": "backend",
+      "label": "Portfolio Radar",
+      "sublabel": "wcf/radar.py · no CIC/product",
+      "explanation": "Scans the 26-week forecast across VPBank portfolio customers (optional segment='focus' filter) to rank morning call priority without exposing CIC data or product recommendations."
+    },
+    {
+      "id": "rm_radar",
+      "lane": "rm",
+      "col": 0,
+      "type": "frontend",
+      "label": "Morning Radar",
+      "sublabel": "Pick case or bulk select",
+      "explanation": "GET / renders the ranked customer list so the RM can open an individual case or select multiple rows for bulk review."
+    },
+    {
+      "id": "bulk_review",
+      "lane": "rm",
+      "col": 1,
+      "type": "frontend",
+      "label": "Bulk Flag / Approve",
+      "sublabel": "/bulk/review · consent rule",
+      "tag": "branch",
+      "explanation": "POST /bulk/review & /api/bulk/review run bulk_review() (capped at BULK_MAX, radar rows only). Flagging works without consent via flag_from_radar() (portfolio figures only). Approving requires read_ack + consent + no data blockers + unchanged engine plan; stale, already-approved, unconsented, blocker, or adjusted cases are skipped and logged under PORTFOLIO."
+    },
+    {
+      "id": "consent_gate",
+      "lane": "web",
+      "col": 1,
+      "type": "security",
+      "label": "Consent Gate",
+      "sublabel": "needs_consent · HTTP 409",
+      "tag": "gate",
+      "explanation": "Customer consent is required before accessing case data or calling the LLM. Single-case routes blocked by @needs_consent return HTTP 409 until recorded."
+    },
+    {
+      "id": "case_ui",
+      "lane": "web",
+      "col": 2,
+      "type": "frontend",
+      "label": "Case Workspace",
+      "sublabel": "GET /case/<id> · what-if",
+      "explanation": "RM workspace for overview, what-if, constraints, and Q&A. Customer words sent to read_constraints() are masked and wrapped in <customer_text> with '<' '>' neutralized before hitting CONSTRAINT_PROMPT."
+    },
+    {
+      "id": "eng_options",
+      "lane": "engine",
+      "col": 2,
+      "type": "backend",
+      "label": "Financing Options",
+      "sublabel": "evaluate.py · recommend.py",
+      "explanation": "wcf/pipeline.py runs analyze, forecast, eligibility, evaluate (incl. doc_checklist), recommend (incl. do not borrow / not eligible / not now), and planner/unlock to produce ranked options and the fact book."
+    },
+    {
+      "id": "ai_draft",
+      "lane": "ai",
+      "col": 3,
+      "type": "backend",
+      "label": "AI Draft & Q&A",
+      "sublabel": "agent.py · masked & guarded",
+      "explanation": "Calls LLM with engine data wrapped in <context_json>, RM question in <rm_question>, and '<' '>' neutralized to '‹ ›'. System prompt + FEW_SHOT_INJECTION refuse override attempts; guard checks output with 1 retry then template fallback."
+    },
+    {
+      "id": "memo_preview",
+      "lane": "web",
+      "col": 3,
+      "type": "frontend",
+      "label": "Advisory Memo",
+      "sublabel": "save_draft · /customer preview",
+      "explanation": "Combines engine figures, RM edits (guarded by save_draft), and optional AI drafts for RM review prior to release."
+    },
+    {
+      "id": "rm_review",
+      "lane": "rm",
+      "col": 4,
+      "type": "security",
+      "label": "RM Review Gate",
+      "sublabel": "review.py · approve / adjust / flag",
+      "tag": "human gate",
+      "explanation": "Single submission gate in code (doc_checklist() already ran in evaluate.py); maps to both conceptual checkpoints (Stage 4 plan + Stage 5 page) in business-flow.html. RM approves, adjusts with adjust_reason, or flags."
+    },
+    {
+      "id": "review_store",
+      "lane": "web",
+      "col": 4,
+      "type": "database",
+      "label": "Audit & Version State",
+      "sublabel": "audit.py · stale ver refused",
+      "explanation": "Every change increments version via _touch(); submitting from a stale page is refused instead of overwriting another RM's decision."
+    },
+    {
+      "id": "flag_queue",
+      "lane": "rm",
+      "col": 5,
+      "type": "security",
+      "label": "Flagged Queue",
+      "sublabel": "/flags · reason & next step",
+      "tag": "403 blocked",
+      "explanation": "Tracks open flags for follow-up. Unapproved or flagged cases return HTTP 403 on the customer view."
+    },
+    {
+      "id": "feedback_tbl",
+      "lane": "web",
+      "col": 5,
+      "type": "database",
+      "label": "Weekly Feedback",
+      "sublabel": "metrics only · /flags",
+      "explanation": "Aggregates structured decision fields (kept share, adjust/flag reasons, config/*.json fingerprint) weekly for manual policy review only. No auto-retraining; never feeds engine ranking or LLM prompts."
+    },
+    {
+      "id": "customer_page",
+      "lane": "customer",
+      "col": 5,
+      "type": "external",
+      "label": "Customer Page",
+      "sublabel": "/khach/<token> · 403 until ok",
+      "explanation": "Read-only plain-language summary served at a random token generated per approval, with disclaimers and no approval claims."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "eng_radar",
+      "to": "rm_radar",
+      "label": "call list",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "rm_radar",
+      "to": "consent_gate",
+      "label": "open case",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e3",
+      "from": "rm_radar",
+      "to": "bulk_review",
+      "label": "bulk select",
+      "role": "branch",
+      "variant": "dashed"
+    },
+    {
+      "id": "e4",
+      "from": "bulk_review",
+      "to": "rm_review",
+      "label": "flag ok · approve gated",
+      "role": "branch",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "top"
+    },
+    {
+      "id": "e5",
+      "from": "consent_gate",
+      "to": "case_ui",
+      "label": "consented",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e6",
+      "from": "case_ui",
+      "to": "eng_options",
+      "label": "run_case()",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e7",
+      "from": "eng_options",
+      "to": "memo_preview",
+      "label": "ranked plan",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e8",
+      "from": "eng_options",
+      "to": "ai_draft",
+      "label": "CONTEXT",
+      "role": "branch",
+      "variant": "default"
+    },
+    {
+      "id": "e9",
+      "from": "ai_draft",
+      "to": "memo_preview",
+      "label": "checked draft",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "e10",
+      "from": "memo_preview",
+      "to": "rm_review",
+      "label": "review",
+      "role": "main",
+      "variant": "emphasis",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "e11",
+      "from": "rm_review",
+      "to": "review_store",
+      "label": "decision + ver",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e12",
+      "from": "review_store",
+      "to": "flag_queue",
+      "label": "flagged (403)",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e13",
+      "from": "review_store",
+      "to": "feedback_tbl",
+      "label": "structured log",
+      "role": "branch",
+      "variant": "default"
+    },
+    {
+      "id": "e14",
+      "from": "review_store",
+      "to": "customer_page",
+      "label": "approved token",
+      "role": "main",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Consent (409), Bulk & Exceptions",
+      "items": [
+        "No consent: @needs_consent blocks single-case routes with HTTP 409; bulk approve skips unconsented cases (only flag_from_radar works from radar figures)",
+        "Bulk approve also requires read_ack and skips stale, already-approved, data-blocker, or adjusted-plan cases (logged under PORTFOLIO)",
+        "Flagged or unreleased cases return HTTP 403 on customer page; engine may output do not borrow / not eligible / not now"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Single Gate & Prompt-Injection Defence",
+      "items": [
+        "Prompt tags (<context_json>, <rm_question>, <customer_text>) + neutralize ('<' '>' -> '‹ ›') + FEW_SHOT_INJECTION refusal",
+        "wcf/radar.py scans VPBank portfolio customers (segment='focus' supported); evaluate.py already builds doc_checklist()",
+        "rm_review is one submission gate covering Stage 4 & Stage 5 in business-flow.html (216 pytest passing)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Policy Review Metrics (No Auto-Learning)",
+      "items": [
+        "Internal Python calls run synchronously in one Flask process; UI/API calls use HTTP",
+        "wcf/feedback.py reads structured decision fields and rules fingerprint only (never RM notes)",
+        "No model retraining or automatic rule changes; excluded from engine ranking and LLM prompts"
+      ]
+    }
+  ]
+}

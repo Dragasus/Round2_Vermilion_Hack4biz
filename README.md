@@ -19,7 +19,7 @@ pip install -r requirements.txt
 python scripts/setup_data.py path/to/H4B_S1_Round_2_Topic_1_dataset.zip
 cp .env.example .env                                     # offline by default, no key needed; set WCF_VAULT_KEY and WCF_SECRET_KEY (see below)
 python -m app.server                                     # http://127.0.0.1:8000
-pytest                                                   # 239 tests in about 40 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
+pytest                                                   # 265 tests in about 45 s: practice set, 4 situations, advice quality, web gates, guardrails, model client, privacy, several RMs, security, banking views
 pytest -m slow                                           # plus 1 check over all 1,350 cases (about 1 minute)
 ```
 
@@ -37,8 +37,8 @@ All settings go in `.env` (see `.env.example`). Never commit `.env`.
 | Setting | Default | What it does |
 |---|---|---|
 | `WCF_LLM_PROVIDER` | `offline` | `offline` (template narrator, nothing leaves the app), `deepseek`, `anthropic` or `openai` (any OpenAI-compatible endpoint) |
-| `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` | –, `https://api.deepseek.com` | DeepSeek, default model `deepseek-flash` |
-| `ANTHROPIC_API_KEY` | – | Claude, default model `claude-sonnet-5-5`; no temperature is sent and `WCF_LLM_EFFORT` (default `low`) sets the thinking |
+| `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` | –, `https://api.deepseek.com` | DeepSeek, default model `deepseek-flash`; `WCF_LLM_EFFORT` is sent as `reasoning_effort` (`none` turns thinking off, and only then does `WCF_LLM_TEMPERATURE` take effect) |
+| `ANTHROPIC_API_KEY` | – | Claude, default model `claude-sonnet-5-5`; no temperature is sent and `WCF_LLM_EFFORT` (default `low`, shared with DeepSeek) sets the thinking |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | – | OpenAI or a compatible endpoint |
 | `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_TIMEOUT` | per provider | Model overrides; prompts and parameters are documented in [docs/PROMPTS.md](docs/PROMPTS.md) |
 | `WCF_VAULT_KEY` | created in `runtime/vault.key` | AES-256 key for the token table (which token stands for which real value). Make one with `python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` on the machine that runs the server. Do not change it once data is stored, or old tokens can no longer be mapped back. In production the key lives in the bank's KMS/HSM |
@@ -50,7 +50,7 @@ All settings go in `.env` (see `.env.example`). Never commit `.env`.
 | `WCF_DATA_DIR`, `WCF_RUNTIME_DIR` | `data/…`, `runtime/` | Where the dataset and the workflow state are |
 | `HOST`, `PORT` | 127.0.0.1, 8000 | Where the web app listens |
 
-Before a demo with a model, make one live call with your own key: the model client is tested against a fake network only.
+Before a demo with a model, make one live call with your own key: the model client (Claude and DeepSeek) is tested against a fake network only.
 
 ## Demo walkthrough
 
@@ -77,7 +77,7 @@ A path through the app that shows every requirement in about eight minutes. Open
 | Case: Profile & data | What is missing or conflicting first, then key figures, identity, business and finances, credit and obligations, buyers, suppliers, accounts, documents (customer supplies vs bank already has) and data sources. |
 | Case: Advice & review | The memo the RM reads, edits and approves: recommendation, cost, timing, named repayment source marked confirmed or not, alternative, risks, net benefit, evidence chain, documents. Edits need a reason and must pass the guard. A data contradiction blocks approval until the RM confirms how it was verified. A plan different from the engine's proposal needs a reason. Flag = a reason and a next step from two lists (`config/review_options.json`). |
 | Scenario and constraints | Sliders (buyers pay later, revenue falls, buffer) recalculate without saving; "Apply" saves them (logged, withdraws any approval). Customer words ("no collateral, money within 9 days"; Vietnamese is understood too) become constraints the engine applies, shown before / after. |
-| Assistant (case) | A drawer on the right, or chips next to charts ("Ask AI: why the shortfall?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "From earlier RM decisions". Each answer shows model, prompt hash, guard status, masked values, and is labelled a draft. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
+| Assistant (case) | A drawer on the right, or chips next to charts ("Ask AI: why the shortfall?"): RM brief, credit memo and plain version for the owner, questions for the customer, supplier negotiation points, customer letter, free Q&A, and the line "From earlier RM decisions". Each answer card shows the result of the checks, the number of identifying details masked before sending (with the question as sent) and a "draft" label; the prompt hash and the answer source are in the log. The window can be dragged anywhere, resized from its corner and docked again by double-click. |
 | Customer page (`/khach/<random token>`) | The plain-language page the RM approved (will I run short, why, what to do, what it costs, what to prepare and when), with set questions answered from that page only. HTTP 403 until approved; changing the numbers withdraws the approval. |
 | Flagged (`/flags`) | The weekly feedback table, then every flag ever set with reason, next step, note and status; filters and CSV exports (`/flags.csv`, `/feedback.csv`). |
 | Security | Signed RM cookie that expires, optional access code at `/login` with lock-out, form tokens bound to the cookie, actor always taken from the session, customer link `/khach/<random token>` renewed at each approval, request size capped, `Content-Security-Policy` and anti-framing headers. |
@@ -86,6 +86,8 @@ A path through the app that shows every requirement in about eight minutes. Open
 Point at a key figure to see its source column or formula (`wcf/trace.py`). Charts use three colour families only: blues for money and neutral amounts (darker = more urgent on the call list), greens for what we propose (dashed dark green = the cheaper plan), red only for a shortfall or a loss. Every balance chart says which data and which cut-off date it is computed from. The palette and shapes follow the public site vpbank.com.vn (blue `#1d4289` to green `#00b74f`, navy text `#2e3a5b`, pill controls); no VPBank logo, photo or font is used. vpbank.com.vn sets its text in SVN-Gilroy, a paid font, so the app uses Plus Jakarta Sans, a free geometric sans close to it with full Vietnamese support (SIL Open Font License, `app/static/fonts/OFL-PlusJakartaSans.txt`), served from the app so the demo works offline. Type follows the same site: 15 to 16px body text, semibold headings, 12px card corners and pill buttons. The owner's page addresses the reader directly as "you" in plain English.
 
 **Language.** Every screen, engine explanation, log line and AI answer is in English, with amounts written as VND 5.31bn or VND 474m. Vietnamese text in the organisers' dataset (industries, provinces, product names, transaction descriptions, document names) is translated when it is loaded (`wcf/i18n_data.py`); the data files themselves are untouched. Company, buyer and supplier names stay as they are, as proper nouns. The customer-constraint box and the guard still understand Vietnamese input.
+
+**Diagrams.** Four interactive diagrams are in [docs/diagrams](docs/diagrams): [business flow](docs/diagrams/business-flow.html), [RM journey](docs/diagrams/rm-journey.html), [ask the assistant](docs/diagrams/ask-assistant.html) and [personal-data flow](docs/diagrams/pii-dataflow.html). GitHub only shows the source of an HTML file, so download the file and open it in a browser.
 
 ## Method
 
@@ -115,7 +117,7 @@ Summary; every value and its rationale is in [docs/PARAMETERS.md](docs/PARAMETER
   - 45-70% coverage → partial + owner funds (`tai_tro_mot_phan_va_von_chu`), or two sources (`ket_hop`).*
   - Otherwise → `khong_du_dieu_kien_tin_dung` with non-credit actions.
 
-  \* Safety branches: no case of the 1,350 in the practice data reaches them (no shortage starts after week 13; every short-term gap without a repayment source is caught first by the structural-loss or repayment-capacity rules; when a product covers 45-70%, another covers ≥ 70%; the existing-limit combination never saves 5 million). The demo cannot show them on a real case. Only the two combination functions are unit-tested on built rows (`tests/test_banking.py`); the other branches are untested.
+  \* Safety branches: no case of the 1,350 in the practice data reaches them (no shortage starts after week 13; every short-term gap without a repayment source is caught first by the structural-loss or repayment-capacity rules; when a product covers 45-70%, another covers ≥ 70%; the existing-limit combination never saves 5 million). The demo cannot show them on a real case. The two combination functions are unit-tested on built rows (`tests/test_banking.py`), and `tests/test_rare_decisions.py` forces each of these decisions through the engine and checks the case and customer pages still render.
 
 Distribution over all 1,350 cases (outputs/batch_summary.csv):
 - 159 overdraft, 137 working-capital loan, 150 factoring, 128 existing limit, 115 order finance, 95 marketplace, 85 supply chain, 85 fintech, 85 export, 70 agriculture.
@@ -153,11 +155,11 @@ Every decision stores structured feedback (`wcf/review.py`): kept as proposed or
 
 The rules never change themselves: a reason that keeps coming back is a prompt for the policy owner, who changes `config/*.json` (the fingerprint then separates old decisions from new ones).
 
-**Sample data:** `demo/feedback_seed.jsonl` holds 161 **synthetic** decisions over six weeks (02/11-13/12/2026) so the table has something to show. They are generated by `scripts/seed_feedback.py` from the engine's real proposals with chosen rates of adjusting and flagging, marked "synthetic", and labelled as sample data wherever they are counted. `WCF_FEEDBACK_SEED=0` or "Chỉ xem quyết định thật" leaves them out.
+**Sample data:** `demo/feedback_seed.jsonl` holds 161 **synthetic** decisions over six weeks (02/11-13/12/2026) so the table has something to show. They are generated by `scripts/seed_feedback.py` from the engine's real proposals with chosen rates of adjusting and flagging, marked "synthetic", and labelled as sample data wherever they are counted. `WCF_FEEDBACK_SEED=0` or "Real decisions only" (link on `/flags`) leaves them out.
 
 ## Testing
 
-239 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
+265 automated tests (`pytest`), and the full input / output / reasoning for the four situations in [docs/TESTING.md](docs/TESTING.md), generated from the running engine.
 
 | Situation | Case | Result | Why it is right |
 |---|---|---|---|
@@ -206,7 +208,7 @@ Also covered by tests:
 - The forecast has no principal repayments of existing loans, only interest, and the data has no schedule. The rollover stress (R10) shows what happens if the line is not re-disbursed, under an assumed even 12-month run-off; the RM must still get the real schedule.
 - In 1,286 of 1,350 cases the payables due in some week exceed the forecast outflow of that week. The forecast looks smoothed, so this is treated as a sensitivity point, not a conflict.
 - The cheapest plan searches supplier extension, existing limit and one new loan, not every mix. No rate negotiation; no Tết bonus or tax modelling (not in the data).
-- The offline narrator is template-based. With a model, answers are still bounded by the guard and fall back to templates. The model client is tested against a fake network.
+- The offline narrator is template-based. With a model, answers are still bounded by the guard and fall back to templates. The model client (Claude and DeepSeek) is tested against a fake network.
 - The model is an external API: only tokens and pre-computed figures leave the app. Detection is rule-based, so a person's name typed in free text that is not in the data is not recognised; production would add a Vietnamese named-entity model, and use an approved or self-hosted model under the bank's data-residency rules (the provider is a configuration switch).
 - Sandbox state is JSON in `runtime/` behind a lock in one server process; RM codes are a demo sign-in in a signed cookie (optionally behind `WCF_ACCESS_CODE`), not authentication; login failures are counted in memory; rate-limit counters are in memory. Production: the bank's SSO, a transactional database (row versions already exist), branch-level access, a shared rate counter or API gateway, and the key in KMS/HSM.
 - Feedback is counted, not yet learned from: approved RM notes going into the assistant's knowledge (with a second reviewer) is on the roadmap. The sample decisions are synthetic.

@@ -165,7 +165,7 @@ def test_cut_refused_or_empty_answers_are_errors(monkeypatch, body):
 def test_unsafe_model_text_never_reaches_the_screen(monkeypatch, r9):
     _claude(monkeypatch, _say("The VND 9.99bn loan has been approved."))
     out = run_task("customer_message", r9, repo().case("SME0009"))
-    assert out["source"] == "template_fallback" and "9,99" not in out["text"] and out["guard"]["ok"]
+    assert out["source"] == "template_fallback" and "9.99" not in out["text"] and out["guard"]["ok"]
 
 
 def test_identity_is_not_sent_to_the_model(monkeypatch, r9):
@@ -173,6 +173,92 @@ def test_identity_is_not_sent_to_the_model(monkeypatch, r9):
     sent = _claude(monkeypatch, _say("The funding need is VND 5.31bn."))
     run_task("qa", r9, case, question=f"How short is {case.ten_doanh_nghiep}?")
     assert case.ten_doanh_nghiep not in str(sent) and str(case.ma_so_thue_gia_lap) not in str(sent)
+
+
+def _deepseek(monkeypatch, *replies):
+    """Fake DeepSeek: each reply is a body dict, a _Reply, or an exception to raise. Returns the recorded requests."""
+    sent, left = [], list(replies)
+    for name in ("WCF_LLM_MAX_TOKENS", "WCF_LLM_MODEL", "WCF_LLM_EFFORT", "DEEPSEEK_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)  # the machine's .env is preloaded
+    monkeypatch.setenv("WCF_LLM_PROVIDER", "deepseek")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+
+    def post(url, timeout, headers, json):
+        sent.append({"url": url, "json": json})
+        r = left.pop(0) if len(left) > 1 else left[0]
+        if isinstance(r, Exception):
+            raise r
+        return r if isinstance(r, _Reply) else _Reply(r)
+    monkeypatch.setattr(llm.requests, "post", post)
+    return sent
+
+
+def _ds(text, finish="stop"):
+    return {"choices": [{"message": {"content": text}, "finish_reason": finish}]}
+
+
+def test_deepseek_success_and_request_shape(monkeypatch):
+    sent = _deepseek(monkeypatch, _ds("Hello"))
+    assert llm.complete("s", [{"role": "user", "content": "q"}]) == "Hello"
+    assert sent[0]["url"] == "https://api.deepseek.com/chat/completions"
+    assert sent[0]["json"]["reasoning_effort"] == "low" and sent[0]["json"]["max_tokens"] == 8192
+
+
+def test_deepseek_default_max_tokens_is_8192(monkeypatch):
+    _deepseek(monkeypatch, _ds("x"))
+    assert llm.settings()["max_tokens"] == 8192
+
+
+def test_reasoning_effort_is_sent_to_deepseek_only(monkeypatch):
+    sent = _deepseek(monkeypatch, _ds("x"))
+    llm.complete("s", [{"role": "user", "content": "q"}])
+    assert "reasoning_effort" in sent[0]["json"]
+    monkeypatch.setenv("WCF_LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    llm.complete("s", [{"role": "user", "content": "q"}])
+    assert "reasoning_effort" not in sent[1]["json"]
+
+
+@pytest.mark.parametrize("reply", [
+    _Reply({"error": "boom"}, code=500),
+    llm.requests.Timeout("slow"),
+    llm.requests.ConnectionError("lost"),
+    _ds("half a sent", "length"),
+    _ds("", "stop"),
+    _ds("   ", "stop"),
+    {"choices": []},
+    {"unexpected": True},
+    {"choices": [{"message": None, "finish_reason": "stop"}]},
+    _ds("x", "content_filter"),
+    _ds("x", "insufficient_system_resource"),
+    _ds("x", "aborted"),
+])
+def test_deepseek_failures_become_llm_errors(monkeypatch, reply):
+    _deepseek(monkeypatch, reply)
+    with pytest.raises(llm.LLMError):
+        llm.complete("s", [{"role": "user", "content": "q"}])
+
+
+def test_deepseek_needs_its_api_key(monkeypatch):
+    sent = _deepseek(monkeypatch, _ds("x"))
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    with pytest.raises(llm.LLMError, match="DEEPSEEK_API_KEY"):
+        llm.complete("s", [{"role": "user", "content": "q"}])
+    assert sent == []
+
+
+def test_deepseek_custom_base_url(monkeypatch):
+    sent = _deepseek(monkeypatch, _ds("x"))
+    monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://proxy.example/v1/")
+    llm.complete("s", [{"role": "user", "content": "q"}])
+    assert sent[0]["url"] == "https://proxy.example/v1/chat/completions"
+
+
+def test_deepseek_failure_gives_template_error_with_template_text(monkeypatch, r9):
+    _deepseek(monkeypatch, _Reply({"error": "boom"}, code=503))
+    out = run_task("customer_message", r9, repo().case("SME0009"))
+    assert out["source"] == "template_error" and out["text"].strip() and out["error"]
 
 
 # ---------------------------------------------------------------- what each page shows first

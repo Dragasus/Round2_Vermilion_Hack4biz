@@ -1,0 +1,405 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Vermilion WCF — One RM Question to the Case Assistant",
+    "subtitle": "PRESET_ONLY gate, rate limit, PII masking, tagged prompt (neutralized), 2-attempt guard loop, unmask & audit",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      1820
+    ],
+    "output": "docs/diagrams/ask-assistant.html",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Standard call"
+        },
+        "emphasis": {
+          "label": "Main request / LLM call"
+        },
+        "security": {
+          "label": "Rate limit / PII / guard"
+        },
+        "dashed": {
+          "label": "Offline / retry / audit"
+        },
+        "return": {
+          "label": "Response / fallback"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "Browser",
+      "sublabel": "app/static/app.js"
+    },
+    {
+      "id": "flask",
+      "type": "backend",
+      "label": "Flask API",
+      "sublabel": "app/server.py"
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "Agent",
+      "sublabel": "agent._generate()"
+    },
+    {
+      "id": "ratelimit",
+      "type": "security",
+      "label": "Rate Limit",
+      "sublabel": "ratelimit.py"
+    },
+    {
+      "id": "pii",
+      "type": "security",
+      "label": "PII Masker",
+      "sublabel": "wcf/pii.py"
+    },
+    {
+      "id": "llm",
+      "type": "external",
+      "label": "External LLM",
+      "sublabel": "llm.py"
+    },
+    {
+      "id": "guard",
+      "type": "security",
+      "label": "Guard",
+      "sublabel": "guard.py"
+    },
+    {
+      "id": "audit",
+      "type": "database",
+      "label": "Audit Log",
+      "sublabel": "audit.py"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 290,
+      "label": "1. HTTP Request & PRESET_ONLY Gate"
+    },
+    {
+      "from": 310,
+      "to": 480,
+      "label": "2A. Preset Branch (preset: true → offline template)"
+    },
+    {
+      "from": 500,
+      "to": 1285,
+      "label": "2B. Free-Text Branch (tagged + neutralized → Sync HTTPS LLM)"
+    },
+    {
+      "from": 1305,
+      "to": 1618,
+      "label": "3. In-Response Unmask, Audit Log & Reply"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "browser",
+      "to": "flask",
+      "y": 195,
+      "label": "POST /api/cases/<id>/agent/<task>",
+      "variant": "emphasis",
+      "note": "HTTP · preset?"
+    },
+    {
+      "id": "m2",
+      "from": "flask",
+      "to": "agent",
+      "y": 250,
+      "label": "PRESET_ONLY.set() → run_task()",
+      "variant": "emphasis",
+      "note": "consent (409)"
+    },
+    {
+      "id": "m3",
+      "from": "agent",
+      "to": "guard",
+      "y": 365,
+      "label": "offline fallback() → _issues()",
+      "variant": "security",
+      "note": "Skips RL & LLM"
+    },
+    {
+      "id": "m4",
+      "from": "guard",
+      "to": "agent",
+      "y": 428,
+      "label": "ok (else blocked)",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "agent",
+      "to": "ratelimit",
+      "y": 542,
+      "label": "take(ACTOR)",
+      "variant": "security"
+    },
+    {
+      "id": "m6",
+      "from": "ratelimit",
+      "to": "agent",
+      "y": 594,
+      "label": "allowed | limited (→ template)",
+      "variant": "return"
+    },
+    {
+      "id": "m7",
+      "from": "agent",
+      "to": "pii",
+      "y": 646,
+      "label": "mask(wrapped ctx + Q) · neutralize",
+      "variant": "security"
+    },
+    {
+      "id": "m8",
+      "from": "pii",
+      "to": "agent",
+      "y": 698,
+      "label": "tokens + found[]",
+      "variant": "return"
+    },
+    {
+      "id": "m9",
+      "from": "agent",
+      "to": "llm",
+      "y": 750,
+      "label": "HTTPS POST [try 1]: tagged prompt",
+      "variant": "emphasis",
+      "note": "wrap + 2 few-shot"
+    },
+    {
+      "id": "m10",
+      "from": "llm",
+      "to": "agent",
+      "y": 808,
+      "label": "draft 1 (tokens only)",
+      "variant": "return"
+    },
+    {
+      "id": "m11",
+      "from": "agent",
+      "to": "guard",
+      "y": 860,
+      "label": "_issues(task, draft 1, ctx)",
+      "variant": "security"
+    },
+    {
+      "id": "m12",
+      "from": "guard",
+      "to": "agent",
+      "y": 912,
+      "label": "ok | issues list",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "agent",
+      "to": "llm",
+      "y": 964,
+      "label": "HTTPS POST retry [try 2]",
+      "variant": "dashed",
+      "note": "cite <context_json>"
+    },
+    {
+      "id": "m14",
+      "from": "llm",
+      "to": "agent",
+      "y": 1022,
+      "label": "draft 2 (tokens only)",
+      "variant": "return"
+    },
+    {
+      "id": "m15",
+      "from": "agent",
+      "to": "guard",
+      "y": 1074,
+      "label": "_issues(task, draft 2, ctx)",
+      "variant": "security"
+    },
+    {
+      "id": "m16",
+      "from": "guard",
+      "to": "agent",
+      "y": 1126,
+      "label": "ok | fail x2",
+      "variant": "return"
+    },
+    {
+      "id": "m17",
+      "from": "agent",
+      "to": "guard",
+      "y": 1178,
+      "label": "fallback() → _issues()",
+      "variant": "dashed",
+      "note": "Fail x2 / err / RL"
+    },
+    {
+      "id": "m18",
+      "from": "guard",
+      "to": "agent",
+      "y": 1240,
+      "label": "ok (else blocked)",
+      "variant": "return"
+    },
+    {
+      "id": "m19",
+      "from": "agent",
+      "to": "pii",
+      "y": 1348,
+      "label": "save() + unmask(answer)",
+      "variant": "security",
+      "note": "Own case only"
+    },
+    {
+      "id": "m20",
+      "from": "pii",
+      "to": "agent",
+      "y": 1412,
+      "label": "RM-readable text",
+      "variant": "return"
+    },
+    {
+      "id": "m21",
+      "from": "agent",
+      "to": "audit",
+      "y": 1464,
+      "label": "_log(masked Q/A, guard, phash)",
+      "variant": "dashed"
+    },
+    {
+      "id": "m22",
+      "from": "agent",
+      "to": "flask",
+      "y": 1516,
+      "label": "result dict (source, masked)",
+      "variant": "return"
+    },
+    {
+      "id": "m23",
+      "from": "flask",
+      "to": "browser",
+      "y": 1568,
+      "label": "200 JSON (reset PRESET_ONLY)",
+      "variant": "return",
+      "note": "Shows masked count"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "flask",
+      "from": 195,
+      "to": 1568,
+      "type": "backend"
+    },
+    {
+      "participant": "agent",
+      "from": 250,
+      "to": 1516,
+      "type": "backend"
+    },
+    {
+      "participant": "guard",
+      "from": 365,
+      "to": 428,
+      "type": "security"
+    },
+    {
+      "participant": "ratelimit",
+      "from": 542,
+      "to": 594,
+      "type": "security"
+    },
+    {
+      "participant": "pii",
+      "from": 646,
+      "to": 698,
+      "type": "security"
+    },
+    {
+      "participant": "llm",
+      "from": 750,
+      "to": 808,
+      "type": "external"
+    },
+    {
+      "participant": "guard",
+      "from": 860,
+      "to": 912,
+      "type": "security"
+    },
+    {
+      "participant": "llm",
+      "from": 964,
+      "to": 1022,
+      "type": "external"
+    },
+    {
+      "participant": "guard",
+      "from": 1074,
+      "to": 1126,
+      "type": "security"
+    },
+    {
+      "participant": "guard",
+      "from": 1178,
+      "to": 1240,
+      "type": "security"
+    },
+    {
+      "participant": "pii",
+      "from": 1348,
+      "to": 1412,
+      "type": "security"
+    },
+    {
+      "participant": "audit",
+      "from": 1464,
+      "to": 1495,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Prompt-Injection Tags & 2 Few-Shot Examples",
+      "items": [
+        "TASK & rules stay outside tags; engine JSON is wrapped in <context_json> then masked, RM text is masked then wrapped in <rm_question> ('<' '>' -> '‹ ›')",
+        "SYSTEM_PROMPT defines tag rules plus 2 few-shot examples: FEW_SHOT and FEW_SHOT_INJECTION (safe refusal without banned phrases)",
+        "Separate read_constraints() path wraps masked customer text in <customer_text> before CONSTRAINT_PROMPT"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "PRESET_ONLY, Sync HTTP & Retry Loop",
+      "items": [
+        "preset: true sets PRESET_ONLY offline path (skips rate limit & LLM); Browser->Flask is HTTP POST, Agent->LLM is sync HTTPS POST",
+        "Guard checks draft 1; retry prompt (try 2) instructs using only <context_json> figures; fail x2, LLMError, or rate limit falls back to guarded template",
+        "Sliding 1-minute per-RM and server-wide windows share 1 slot across try 1 and try 2"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Unmask vs /reveal API (@needs_consent · 409)",
+      "items": [
+        "m19 runs in-response Masker.unmask() for RM display only; audit log saves masked Q/A, model, guard, and phash",
+        "Manual lookup POST /api/cases/<id>/reveal (<=4000 chars) logs pii_revealed with token IDs and count",
+        "Both require consent (HTTP 409 otherwise) and restore only the current customer's own identifiers"
+      ]
+    }
+  ]
+}

@@ -4,6 +4,8 @@ WCF_LLM_PROVIDER = offline | anthropic | openai | deepseek   (default: offline)
 WCF_LLM_MODEL, WCF_LLM_TEMPERATURE, WCF_LLM_MAX_TOKENS override the defaults in prompts.py.
 Current Claude models reject a non-default temperature, so none is sent to Anthropic; the amount
 of thinking is set with WCF_LLM_EFFORT instead (default: low - the task is wording, not analysis).
+WCF_LLM_EFFORT is also sent to DeepSeek as reasoning_effort (none | low | high | max); it is not sent
+to OpenAI. For DeepSeek, temperature only has an effect when the effort is none.
 ANTHROPIC_API_KEY or OPENAI_API_KEY (+ optional OPENAI_BASE_URL for any OpenAI-compatible
 endpoint) or DEEPSEEK_API_KEY (DeepSeek's OpenAI-compatible API at https://api.deepseek.com,
 model deepseek-flash) are read from the environment / .env.
@@ -49,6 +51,8 @@ def _answer(name, text, stop):
         raise LLMError(f"{name}: the model refused to answer")
     if stop in ("max_tokens", "length"):
         raise LLMError(f"{name}: the answer was cut off; raise WCF_LLM_MAX_TOKENS")
+    if stop in ("content_filter", "insufficient_system_resource", "aborted"):
+        raise LLMError(f"{name}: the answer was not completed (finish_reason={stop})")
     if not (text or "").strip():
         raise LLMError(f"{name}: empty answer")
     return text
@@ -76,9 +80,12 @@ def complete(system, messages, cfg=None):
             base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         if not key:
             raise LLMError(f"{'DEEPSEEK' if cfg['provider'] == 'deepseek' else 'OPENAI'}_API_KEY is not set")
+        body = {"model": cfg["model"], "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"],
+                "messages": [{"role": "system", "content": system}] + messages}
+        if cfg["provider"] == "deepseek":
+            body["reasoning_effort"] = cfg["effort"]
         data = _post(cfg["provider"], f"{base}/chat/completions", {"Authorization": f"Bearer {key}", "content-type": "application/json"},
-                     {"model": cfg["model"], "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"],
-                      "messages": [{"role": "system", "content": system}] + messages}, cfg["timeout"])
+                     body, cfg["timeout"])
         try:
             choice = data["choices"][0]
             return _answer(cfg["provider"], choice["message"]["content"], choice.get("finish_reason"))

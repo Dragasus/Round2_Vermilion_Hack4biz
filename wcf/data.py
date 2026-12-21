@@ -48,6 +48,10 @@ def _coerce_numeric(df):
     return df
 
 
+class DatasetMissing(FileNotFoundError):
+    """The dataset is not on disk (it is not in git). The web app answers 503 with setup instructions."""
+
+
 class Repository:
     def __init__(self, data_dir=None):
         self.dir = Path(data_dir or os.environ.get("WCF_DATA_DIR") or DEFAULT_DIR)
@@ -55,7 +59,7 @@ class Repository:
             self.dir = ROOT / self.dir
         self.sqlite = self.dir / "data" / "working_capital.sqlite"
         if not (self.sqlite.exists() or (self.dir / "data" / "working_capital_cases.csv").exists()):
-            raise FileNotFoundError(
+            raise DatasetMissing(
                 f"Dataset not found under {self.dir}. Run: python scripts/setup_data.py <path-to-dataset.zip>")
         self.t = {name: self._load(name) for name in SMALL_TABLES}
         self.cases = self.t["working_capital_cases"].set_index("sme_id", drop=False)

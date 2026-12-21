@@ -1,0 +1,360 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Vermilion WCF — Business Flow (As-Is vs To-Be)",
+    "subtitle": "Appendix C stages 1–9: manual baseline vs deterministic engine, AI assistance, and RM review gates",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "output": "docs/diagrams/business-flow.html",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "As-Is manual / Bank (out of MVP)"
+        },
+        "backend": {
+          "label": "To-Be: Agent / Engine / AI"
+        },
+        "security": {
+          "label": "Human review gate (RM)"
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "id": "p1",
+      "label": "1. Trigger",
+      "fromCol": 0,
+      "toCol": 0,
+      "variant": "default"
+    },
+    {
+      "id": "p2",
+      "label": "2. Need Sizing",
+      "fromCol": 1,
+      "toCol": 1,
+      "variant": "default"
+    },
+    {
+      "id": "p3",
+      "label": "3. Option Search",
+      "fromCol": 2,
+      "toCol": 2,
+      "variant": "default"
+    },
+    {
+      "id": "p4",
+      "label": "4. Recommend",
+      "fromCol": 3,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "p5",
+      "label": "5. Credit File",
+      "fromCol": 4,
+      "toCol": 4,
+      "variant": "security"
+    },
+    {
+      "id": "p6",
+      "label": "6–9. Out of Scope",
+      "fromCol": 5,
+      "toCol": 5,
+      "variant": "dashed"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "as_is",
+      "label": "As-Is (Manual)"
+    },
+    {
+      "id": "to_be",
+      "label": "To-Be (Engine / AI)"
+    },
+    {
+      "id": "human",
+      "label": "Human Review (RM)"
+    }
+  ],
+  "mainPath": [
+    "t1",
+    "t2",
+    "t3",
+    "t4",
+    "h4",
+    "t5",
+    "h5",
+    "m6"
+  ],
+  "nodes": [
+    {
+      "id": "a1",
+      "lane": "as_is",
+      "col": 0,
+      "type": "external",
+      "label": "Late Gap Detection",
+      "sublabel": "Near payment date",
+      "explanation": "As-Is: shortfall is noticed close to the payment date with little lead time."
+    },
+    {
+      "id": "a2",
+      "lane": "as_is",
+      "col": 1,
+      "type": "external",
+      "label": "Manual Sizing",
+      "sublabel": "Ad-hoc estimate",
+      "explanation": "As-Is: cash need and duration are estimated manually without a unified forecast."
+    },
+    {
+      "id": "a3",
+      "lane": "as_is",
+      "col": 2,
+      "type": "external",
+      "label": "Scattered Search",
+      "sublabel": "Hard to compare",
+      "explanation": "As-Is: product rules and alternatives are scattered across sheets and teams."
+    },
+    {
+      "id": "a4",
+      "lane": "as_is",
+      "col": 3,
+      "type": "external",
+      "label": "Ad-Hoc Proposal",
+      "sublabel": "Collateral-first",
+      "explanation": "As-Is: RM proposes products at hand, typically collateral-first."
+    },
+    {
+      "id": "a5",
+      "lane": "as_is",
+      "col": 4,
+      "type": "external",
+      "label": "Manual Credit File",
+      "sublabel": "Back-and-forth docs",
+      "explanation": "As-Is: repeated back-and-forth with the customer to collect missing documents."
+    },
+    {
+      "id": "t1",
+      "lane": "to_be",
+      "col": 0,
+      "type": "backend",
+      "label": "Morning Radar",
+      "sublabel": "26-wk balance < buffer",
+      "tag": "Agent",
+      "explanation": "Ranks VPBank portfolio customers (optional segment='focus' filter) whose 26-week forecast dips below the safety buffer (no CIC, no product)."
+    },
+    {
+      "id": "t2",
+      "lane": "to_be",
+      "col": 1,
+      "type": "backend",
+      "label": "Need Sizing Engine",
+      "sublabel": "B(k) · deficit · timing",
+      "tag": "Engine",
+      "explanation": "Computes B(k) forecast, factual deficit vs buffer, timing, duration, and bank-method cross-check."
+    },
+    {
+      "id": "t3",
+      "lane": "to_be",
+      "col": 2,
+      "type": "backend",
+      "label": "Option Screening",
+      "sublabel": "App. A + non-credit",
+      "tag": "Engine",
+      "explanation": "Screens all in-scope products against Appendix A plus non-credit options with cost, speed, and tenor."
+    },
+    {
+      "id": "t4",
+      "lane": "to_be",
+      "col": 3,
+      "type": "backend",
+      "label": "Rank + AI Brief",
+      "sublabel": "incl. no-borrow · VPBank alt",
+      "tag": "Engine + AI",
+      "explanation": "Engine ranks options (including do not borrow / not eligible / not now and VPBank alternative). AI drafts brief and verification questions from masked CONTEXT tagged against prompt injection (<context_json>, <rm_question>, neutralized brackets)."
+    },
+    {
+      "id": "h4",
+      "lane": "human",
+      "col": 3,
+      "type": "security",
+      "label": "RM Reviews Plan",
+      "sublabel": "Approve / adjust / flag",
+      "tag": "Human gate",
+      "explanation": "Appendix C checkpoint 1 of 2 (plan review). In MVP code, both Stage 4 ranking and Stage 5 checklist run inside one run_case() call and are decided on a single RM Review screen (see rm-journey.html). Adjusting the plan requires adjust_reason."
+    },
+    {
+      "id": "t5",
+      "lane": "to_be",
+      "col": 4,
+      "type": "backend",
+      "label": "Split Checklist",
+      "sublabel": "Bank vs customer docs",
+      "tag": "Engine",
+      "explanation": "Produces a checklist split into 'bank fetches' vs 'customer supplies' plus conditional advice."
+    },
+    {
+      "id": "h5",
+      "lane": "human",
+      "col": 4,
+      "type": "security",
+      "label": "RM Releases Advice",
+      "sublabel": "Releases customer page",
+      "tag": "Human gate",
+      "explanation": "Appendix C checkpoint 2 of 2 (customer-page release, same RM Review action in code). Releases the plain-language advice page only — NOT a loan approval or credit decision. Returns HTTP 403 until released."
+    },
+    {
+      "id": "m6",
+      "lane": "to_be",
+      "col": 5,
+      "type": "external",
+      "label": "Bank Stages 6–9",
+      "sublabel": "Appraise · disburse",
+      "tag": "Out of MVP",
+      "explanation": "Bank-owned credit stages (appraisal, disbursement, monitoring) stay outside MVP scope; hand-off from Stage 5 does NOT approve credit. Roadmap: early-warning on falling inflows or late buyers."
+    }
+  ],
+  "edges": [
+    {
+      "id": "ae1",
+      "from": "a1",
+      "to": "a2",
+      "role": "branch",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "ae2",
+      "from": "a2",
+      "to": "a3",
+      "role": "branch",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "ae3",
+      "from": "a3",
+      "to": "a4",
+      "role": "branch",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "ae4",
+      "from": "a4",
+      "to": "a5",
+      "role": "branch",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "ae5",
+      "from": "a5",
+      "to": "m6",
+      "label": "manual",
+      "role": "branch",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "te1",
+      "from": "t1",
+      "to": "t2",
+      "role": "main",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "te2",
+      "from": "t2",
+      "to": "t3",
+      "role": "main",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "te3",
+      "from": "t3",
+      "to": "t4",
+      "role": "main",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "te4",
+      "from": "t4",
+      "to": "h4",
+      "label": "review",
+      "role": "main",
+      "variant": "emphasis",
+      "fromSide": "bottom"
+    },
+    {
+      "id": "te5",
+      "from": "h4",
+      "to": "t5",
+      "label": "proceed",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "te6",
+      "from": "t5",
+      "to": "h5",
+      "label": "checklist",
+      "role": "main",
+      "variant": "emphasis",
+      "toSide": "top"
+    },
+    {
+      "id": "te7",
+      "from": "h5",
+      "to": "m6",
+      "label": "hand-off (out of MVP)",
+      "role": "main",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "bottom"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Where AI / Engine Acts (VPBank Portfolio)",
+      "items": [
+        "Stage 1 (Agent): 26-week morning radar on VPBank portfolio customers (segment='focus' supported; no CIC or product)",
+        "Stages 2–3 & 5 (Engine): B(k) forecast, Appendix A screening, non-credit options, and split document checklist",
+        "Stage 4 (Engine + AI): deterministic ranking (incl. do not borrow / not eligible) plus guarded AI brief (defence in depth: tags + guard + fallback)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Human Review & Exception Paths",
+      "items": [
+        "h4 & h5 represent 2 Appendix C checkpoints handled in one RM Review screen in MVP code (rm-journey.html)",
+        "No consent blocks case data (HTTP 409); releasing advice is NOT loan approval, and unreleased/flagged customer pages return HTTP 403",
+        "Stale versions are refused on submit and skipped during bulk review; AI never approves credit or edits policy rules"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Scope Boundary (Stages 6–9) & Data",
+      "items": [
+        "Appraisal, disbursement, and monitoring remain bank-owned outside MVP scope (hand-off only)",
+        "MVP demo runs on simulated tables with synthetic customer identifiers (216 pytest passing)",
+        "Roadmap: early-warning alerts on falling inflows or late-paying buyers"
+      ]
+    }
+  ]
+}

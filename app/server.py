@@ -35,7 +35,7 @@ from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
 from wcf.agent.prompts import DISCLAIMER  # noqa: E402
 from wcf.customer import customer_page, guide_items, page_text  # noqa: E402
-from wcf.data import repo  # noqa: E402
+from wcf.data import DatasetMissing, repo  # noqa: E402
 from wcf.forecast import STRESS_LIMITS, clean_stress, week_dates, week_of  # noqa: E402
 from wcf.params import P, eval_date  # noqa: E402
 from wcf.pipeline import parse_as_of, run_case  # noqa: E402
@@ -1050,6 +1050,21 @@ for _code in (400, 401, 403, 404, 409, 413, 415, 422, 429):
     app.register_error_handler(_code, _handler(_code))
 
 
+SETUP_HINT = "python scripts/setup_data.py <path-to-dataset.zip>"
+
+
+@app.errorhandler(DatasetMissing)
+def dataset_missing(e):
+    # the exception text names a folder on the server; the page only says what to run
+    msg = f"The dataset is not installed. Run: {SETUP_HINT}, then reload this page."
+    if request.path.startswith("/api/"):
+        return _err(503, msg)
+    return render_template("error.html", code=503, msg=msg), 503
+
+
 if __name__ == "__main__":
-    radar.scan()  # load the data and prepare the portfolio scan before the first request
+    try:
+        radar.scan()  # load the data and prepare the portfolio scan before the first request
+    except DatasetMissing as e:
+        print(f"{e}\nThe server will start anyway; pages answer 503 until the dataset is installed.")
     app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 8000)), debug=False)

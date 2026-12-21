@@ -4,7 +4,7 @@
 MODEL_DEFAULTS = {
     "anthropic": {"model": "claude-sonnet-5-5", "temperature": None, "max_tokens": 6000},  # no temperature: rejected by the API; max_tokens also covers thinking
     "openai": {"model": "gpt-4o-mini", "temperature": 0.2, "max_tokens": 1200},
-    "deepseek": {"model": "deepseek-flash", "temperature": 0.2, "max_tokens": 1200},
+    "deepseek": {"model": "deepseek-flash", "temperature": 0.2, "max_tokens": 8192},
     "offline": {"model": "template-narrator-v1", "temperature": 0.0, "max_tokens": 0},
 }
 

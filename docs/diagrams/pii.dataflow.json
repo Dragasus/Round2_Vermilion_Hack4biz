@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Vermilion WCF — Personal Data (PII) Flow",
+    "subtitle": "Detect, tokenize, cross trust boundary as tokens only, guard, and map back for RM only",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "output": "docs/diagrams/pii-dataflow.html",
+    "viewBox": [
+      1068,
+      580
+    ],
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Internal flow"
+        },
+        "emphasis": {
+          "label": "Core pipeline"
+        },
+        "security": {
+          "label": "Boundary / encrypted / RM-only"
+        },
+        "dashed": {
+          "label": "Audit / token lookup"
+        },
+        "database": {
+          "label": "Persistent store"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Source & Engine"
+    },
+    {
+      "label": "Context & Masking"
+    },
+    {
+      "label": "External LLM Boundary"
+    },
+    {
+      "label": "Guard & Unmask"
+    },
+    {
+      "label": "Storage & RM Output"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "dataset",
+      "type": "database",
+      "label": "Dataset",
+      "sublabel": "data/ · wcf/data.py",
+      "tag": "PII",
+      "stage": 0,
+      "row": 0,
+      "explanation": "Simulated core banking, CIC, e-invoice/AR, AP/ERP, and product catalogue tables using synthetic customer identifiers in the MVP demo dataset (production connects to real bank systems)."
+    },
+    {
+      "id": "engine",
+      "type": "backend",
+      "label": "Rule Engine",
+      "sublabel": "wcf/pipeline.py",
+      "stage": 0,
+      "row": 1,
+      "explanation": "Computes forecast, eligibility, evaluation, recommendation, and fact book deterministically."
+    },
+    {
+      "id": "rm_input",
+      "type": "frontend",
+      "label": "RM Typed Text",
+      "sublabel": "notes & questions",
+      "tag": "PII",
+      "stage": 0,
+      "row": 2,
+      "explanation": "Free-text RM questions are masked by regex + entity names, neutralized ('<' '>' -> '‹ ›'), and wrapped in <rm_question>. Customer text for read_constraints() follows the same mask-then-wrap path in <customer_text>."
+    },
+    {
+      "id": "context",
+      "type": "backend",
+      "label": "CONTEXT Builder",
+      "sublabel": "wcf/agent/context.py",
+      "stage": 1,
+      "row": 0,
+      "explanation": "Builds the structured CONTEXT payload of engine results sent to the model."
+    },
+    {
+      "id": "masker",
+      "type": "security",
+      "label": "PII Masker",
+      "sublabel": "wcf/pii.py · [KH_01]",
+      "tag": "boundary",
+      "stage": 1,
+      "row": 1,
+      "explanation": "Engine ctx is serialized to JSON and wrapped in <context_json> before Masker.mask(..., patterns=False); RM typed text and customer words are masked first, then wrapped in <rm_question> or <customer_text>. prompts.neutralize() converts '<' '>' to '‹ ›' inside every tag."
+    },
+    {
+      "id": "vault",
+      "type": "database",
+      "label": "Token Vault",
+      "sublabel": "runtime/vault.bin",
+      "tag": "AES-256-GCM",
+      "stage": 1,
+      "row": 2,
+      "explanation": "Encrypted token table keyed by WCF_VAULT_KEY (KMS/HSM in production). Maps tokens back to original values (synthetic in MVP)."
+    },
+    {
+      "id": "llm",
+      "type": "external",
+      "label": "External LLM",
+      "sublabel": "wcf/agent/llm.py",
+      "tag": "tokens only",
+      "stage": 2,
+      "row": 1,
+      "explanation": "External LLM receives masked tokens and tagged JSON/text only (<context_json>, <rm_question>, or <customer_text>), plus SYSTEM_PROMPT tag rules and FEW_SHOT_INJECTION refusal example."
+    },
+    {
+      "id": "guard",
+      "type": "security",
+      "label": "Output Guard",
+      "sublabel": "wcf/agent/guard.py",
+      "tag": "leak check",
+      "stage": 3,
+      "row": 0,
+      "explanation": "Checks masked answers for banned approval claims, untraced or misnamed numbers, and PII leaks before unmasking."
+    },
+    {
+      "id": "unmask",
+      "type": "security",
+      "label": "Own-Case Unmask",
+      "sublabel": "Masker.unmask()",
+      "stage": 3,
+      "row": 1,
+      "explanation": "In-response unmask via Masker.unmask(): runs automatically inside the consented agent response for RM display only; restores this customer's own values while other companies stay masked as codes and logs stay tokenized."
+    },
+    {
+      "id": "reveal_api",
+      "type": "security",
+      "label": "Reveal Endpoint",
+      "sublabel": "/api/cases/<id>/reveal",
+      "tag": "logged",
+      "stage": 3,
+      "row": 2,
+      "explanation": "On-demand reveal (HTTP POST /api/cases/<id>/reveal, @needs_consent / 409): maps tokens back in masked log lines/notes (max 4000 chars). Logs pii_revealed with token names and count (never values) before calling pii.reveal()."
+    },
+    {
+      "id": "audit_log",
+      "type": "database",
+      "label": "Audit Log & Notes",
+      "sublabel": "runtime/audit.jsonl",
+      "tag": "masked",
+      "stage": 4,
+      "row": 0,
+      "explanation": "Append-only masked log (model, prompt hash, guard result, masked Q/A). RM notes in workflow state are also stored strictly as tokens."
+    },
+    {
+      "id": "rm_view",
+      "type": "frontend",
+      "label": "RM Screen",
+      "sublabel": "unmasked (RM only)",
+      "stage": 4,
+      "row": 1,
+      "explanation": "Displays unmasked synthetic identifiers (real names in production) exclusively to the signed-in RM, plus the count of masked items sent to the LLM."
+    }
+  ],
+  "flows": [
+    {
+      "id": "f1",
+      "from": "dataset",
+      "to": "engine",
+      "label": "raw rows",
+      "classification": "PII",
+      "variant": "default"
+    },
+    {
+      "id": "f2",
+      "from": "engine",
+      "to": "context",
+      "label": "facts & plan",
+      "variant": "default"
+    },
+    {
+      "id": "f3",
+      "from": "context",
+      "to": "masker",
+      "label": "known values",
+      "classification": "PII",
+      "variant": "emphasis",
+      "labelAt": [
+        315,
+        214
+      ]
+    },
+    {
+      "id": "f4",
+      "from": "rm_input",
+      "to": "masker",
+      "label": "typed text",
+      "classification": "PII",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f5",
+      "from": "masker",
+      "to": "vault",
+      "label": "save token map",
+      "classification": "encrypted",
+      "variant": "security"
+    },
+    {
+      "id": "f6",
+      "from": "masker",
+      "to": "llm",
+      "label": "tagged tokens + JSON",
+      "classification": "masked boundary",
+      "variant": "security"
+    },
+    {
+      "id": "f7",
+      "from": "masker",
+      "to": "audit_log",
+      "label": "protect() notes",
+      "classification": "masked",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "top",
+      "via": [
+        [
+          422,
+          271
+        ],
+        [
+          422,
+          104
+        ],
+        [
+          960,
+          104
+        ]
+      ],
+      "labelAt": [
+        530,
+        104
+      ]
+    },
+    {
+      "id": "f8",
+      "from": "llm",
+      "to": "guard",
+      "label": "masked draft",
+      "classification": "masked",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f9",
+      "from": "guard",
+      "to": "unmask",
+      "label": "passed check",
+      "variant": "emphasis",
+      "labelAt": [
+        745,
+        214
+      ]
+    },
+    {
+      "id": "f10",
+      "from": "guard",
+      "to": "audit_log",
+      "label": "log masked Q/A",
+      "classification": "masked",
+      "variant": "dashed"
+    },
+    {
+      "id": "f11",
+      "from": "unmask",
+      "to": "rm_view",
+      "label": "in-resp unmask",
+      "classification": "PII (RM)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f12",
+      "from": "vault",
+      "to": "reveal_api",
+      "label": "decrypt key lookup",
+      "classification": "WCF_VAULT_KEY",
+      "variant": "dashed"
+    },
+    {
+      "id": "f13",
+      "from": "reveal_api",
+      "to": "rm_view",
+      "label": "on-demand reveal",
+      "classification": "PII (RM)",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "bottom"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Synthetic Data, Masking & Tag Order",
+      "items": [
+        "MVP uses simulated tables with synthetic identifiers (no real customer PII in the repo)",
+        "Engine JSON is wrapped in <context_json> then masked (patterns=False); RM/customer text is masked first then wrapped in <rm_question> or <customer_text>",
+        "prompts.neutralize() replaces '<' '>' with '‹ ›' so fake closing tags cannot escape their boundary"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Trust Boundary & Defence in Depth",
+      "items": [
+        "Sync HTTPS POST to LLM sends tokens ([KH_01], [SĐT_01], DN-SME...), tagged JSON, and 2 few-shot examples (incl. refusal)",
+        "runtime/vault.bin encrypts the token map with AES-256-GCM (WCF_VAULT_KEY)",
+        "Output guard checks leaks, banned approval claims, and untraced numbers (1 retry, then template fallback)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Two Unmask / Reveal Paths (Both @needs_consent · 409)",
+      "items": [
+        "In-response unmask (Masker.unmask()): automatic inside the agent answer for RM display; audit log stays masked",
+        "On-demand reveal (POST /api/cases/<id>/reveal, <=4000 chars): manual lookup on masked logs/notes; logs pii_revealed (token IDs + count only)",
+        "Both restore only the current customer's own tokens; other companies remain DN-SME codes"
+      ]
+    }
+  ]
+}
