@@ -7,7 +7,7 @@ An MVP that helps a bank relationship manager (RM) spot an SME's working-capital
 - The language model only explains, asks verification questions and drafts text. It sees tokens instead of names, tax codes, accounts, phones, e-mails and IDs, and every answer is checked for implied approval, untraceable numbers and identity leaks before anyone sees it.
 - The RM approves before anything reaches the customer, and every decision is kept as structured feedback the bank can learn from. The app never disburses, signs or transacts.
 
-> Submission commit: `<fill in: git rev-parse HEAD>` · Video: `<link>`
+> Code commit: `c193b90cd1cf9a7145a7ec261e7fe6c188013090` (265 tests plus 1 slow test pass; later commits change documentation only) · Video: `https://drive.google.com/file/d/1RIppmBTNbHa-NLKz0uyU_ZNpyETWqrK1/view?fbclid=IwY2xjawWXEv5leHRuA2FlbQIxMABwZG9mBWJyaWQRMW9vNHpkR1htWm5mODBycUFzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEfWiI2W8SgP1VeZFgaXy_X0mXwhaWLgdoZQR8RL-tA146MsKfCDDYpmtgQcxo_aem_WkbaTZITpYQS8ZchV1qoGw`
 
 **Contents:** [Quick start](#quick-start) · [Configuration](#configuration) · [Demo walkthrough](#demo-walkthrough) · [What each screen does](#what-each-screen-does) · [Method](#method) · [Security and governance](#security-and-governance) · [Learning from RM decisions](#learning-from-rm-decisions) · [Testing](#testing) · [Assumptions](#assumptions) · [Limitations](#limitations) · [Repository map](#repository-map)
 

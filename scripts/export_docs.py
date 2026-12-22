@@ -29,10 +29,7 @@ def prompts_md():
          "## Models and parameters", "", "| Provider | Model | Temperature | Max tokens |", "|---|---|---|---|"]
     for k, v in prompts.MODEL_DEFAULTS.items():
         L.append(f"| {k} | `{v['model']}` | {'not sent' if v['temperature'] is None else v['temperature']} | {v['max_tokens']} |")
-    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. "
-          "Low temperature because the task is explanation of fixed figures, not creative writing. Current Claude models reject a non-default temperature, so none is sent; "
-          "`effort` (default `low`) controls the thinking instead, and `max_tokens` is larger because thinking counts towards it. "
-          "`effort` applies to Claude and DeepSeek (for DeepSeek, `none` turns thinking off). For DeepSeek, `temperature` only has an effect when `effort` is `none`; while it is thinking, the setting is ignored.", "",
+    L += ["", "Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. Low temperature suits explaining fixed figures. `effort` (default `low`) sets the thinking for Claude and DeepSeek, and `max_tokens` is larger because thinking counts towards it. Claude rejects a non-default temperature, so none is sent; DeepSeek uses `temperature` only when `effort` is `none`.", "",
           "## System prompt", "", "```text", prompts.SYSTEM_PROMPT.strip(), "```", "", "## Task prompts", ""]
     for k, t in prompts.TASKS.items():
         L += [f"### `{k}` - {t['title']}", "", "```text", t["instruction"].strip(), "```", ""]
@@ -58,7 +55,7 @@ def prompts_md():
           "| Implied approval | No sentence states or implies approval or disbursement: patterns plus the banned phrases below. Negated sentences (\"has not been approved\") are allowed | Retry once with the issues listed, then template |",
           "| Traceability | Every money amount, %, day count, week and date in the output must match a value in CONTEXT (rounding tolerance of the display format) | Retry once, then template |",
           "| Right name | A traced figure must carry its own label: the total need may not be called the factual deficit | Retry once, then template |",
-          "| Cut or refused answers | `stop_reason` = `max_tokens`, `length` or `refusal`, and empty answers, count as errors | Template |",
+          "| Cut or refused answers | `stop_reason` = `max_tokens`, `length`, `refusal`, `content_filter`, `insufficient_system_resource` or `aborted`, and empty answers, count as errors | Template |",
           "| Owner version | Readability limits on sentence count and length, no internal jargon or codes | Retry once, then template |",
           "| Privacy | No company name, tax code (SYN…) or account number (880…) | Retry once, then template |",
           "| Disclaimer | Customer letter and RM brief always end with the disclaimer, appended by code | Added automatically |",
@@ -66,7 +63,7 @@ def prompts_md():
           "| Human review | Customer view is only available after RM approval (`/case/<id>/review`) | HTTP 403 |", "",
           "Banned phrases: " + ", ".join(f"`{p}`" for p in prompts.BANNED_PHRASES), "", "Disclaimer:", "", "> " + prompts.DISCLAIMER, "",
           "## Edge cases handled", "",
-          "- No model key or provider error: deterministic template narrator (`wcf/agent/narrator.py`), labelled `template` / `template_fallback` in the UI and audit log.",
+          "- No model key or provider error: deterministic template narrator (`wcf/agent/narrator.py`), logged as `template`, `template_error`, `template_fallback` or `template_rate_limited` and labelled “Template” in the UI.",
           "- Model invents or rounds a figure differently: caught by the traceability check.",
           "- RM asks the assistant to say a loan is approved: the system prompt and the Q&A task instruct a refusal; the guard blocks the phrase anyway.",
           "- Question about data not in CONTEXT: the model must say it is not available (task `qa`).",
