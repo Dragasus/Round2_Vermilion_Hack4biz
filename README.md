@@ -1,15 +1,34 @@
 # VERMILION · AI Working Capital Financing Agent (HACK4BIZ Round 2, Topic 1)
 
-An MVP that helps a bank relationship manager (RM) spot an SME's working-capital gap early, size it, compare every eligible way to cover it (including not borrowing), and prepare a transparent recommendation that a person approves.
-
-**Design principle: rules compute, AI explains, humans decide.**
-- A deterministic engine produces every figure and the decision. It reproduces the organiser's practice set exactly (50/50 cash positions, 684/684 eligibility results).
-- The language model only explains, asks verification questions and drafts text. It sees tokens instead of names, tax codes, accounts, phones, e-mails and IDs, and every answer is checked for implied approval, untraceable numbers and identity leaks before anyone sees it.
-- The RM approves before anything reaches the customer, and every decision is kept as structured feedback the bank can learn from. The app never disburses, signs or transacts.
-
 > Code commit: `c193b90cd1cf9a7145a7ec261e7fe6c188013090` (265 tests plus 1 slow test pass; later commits change documentation only) · Video: `https://drive.google.com/file/d/1RIppmBTNbHa-NLKz0uyU_ZNpyETWqrK1/view?fbclid=IwY2xjawWXEv5leHRuA2FlbQIxMABwZG9mBWJyaWQRMW9vNHpkR1htWm5mODBycUFzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEfWiI2W8SgP1VeZFgaXy_X0mXwhaWLgdoZQR8RL-tA146MsKfCDDYpmtgQcxo_aem_WkbaTZITpYQS8ZchV1qoGw`
 
-**Contents:** [Quick start](#quick-start) · [Configuration](#configuration) · [Demo walkthrough](#demo-walkthrough) · [What each screen does](#what-each-screen-does) · [Method](#method) · [Security and governance](#security-and-governance) · [Learning from RM decisions](#learning-from-rm-decisions) · [Testing](#testing) · [Assumptions](#assumptions) · [Limitations](#limitations) · [Repository map](#repository-map)
+## Executive summary
+
+VERMILION helps a VPBank SME relationship manager (RM) spot a working-capital gap weeks early, size it, compare every way to cover it (including not borrowing) and send the customer advice only after the RM approves. **Rules compute, AI explains, humans decide:** a deterministic engine produces every figure and decision; the language model only explains and drafts, on masked data and behind a guard; the app never disburses, signs or transacts.
+
+| 50 / 50 | 684 / 684 | 1,350 cases, 0 errors | 8 h → 5.2 h per case |
+|---|---|---|---|
+| cash positions match the organiser's practice set | eligibility results match the practice set | every synthetic case runs end to end with a decision | target: 2.8 hours saved (−35%, Base case), proven or rejected in an 8-week pilot |
+
+**Workflow:** radar spots who runs short → consent → position and data checks → 26-week forecast → every option compared, including not borrowing → financing plan or "do not borrow" → RM approves, adjusts or flags → customer page.
+
+**Contents:** [Executive summary](#executive-summary) · [Deliverable mapping](#deliverable-mapping) · [Quick start](#quick-start) · [Configuration](#configuration) · [Demo walkthrough](#demo-walkthrough) · [What each screen does](#what-each-screen-does) · [Method](#method) · [Security and governance](#security-and-governance) · [Learning from RM decisions](#learning-from-rm-decisions) · [Testing](#testing) · [Assumptions](#assumptions) · [Limitations](#limitations) · [Repository map](#repository-map)
+
+## Deliverable mapping
+
+| Deliverable (case brief) | Where |
+|---|---|
+| Project overview (≤ 10 slides) | Submitted file (.pptx) |
+| Business Requirements Document | Submitted file (.docx); rule values in [docs/PARAMETERS.md](docs/PARAMETERS.md) |
+| Business flow | Submitted PDF 03; source [docs/diagrams/business-flow.html](docs/diagrams/business-flow.html) |
+| Use cases | Submitted PDF 04 |
+| UI mockup | Submitted PDF 05; working screens in this app ([What each screen does](#what-each-screen-does)) |
+| Sequence diagrams | Submitted PDF 06; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| API specification | Submitted PDF 07; [docs/API.md](docs/API.md) |
+| Prompt engineering document | Submitted PDF 08; [docs/PROMPTS.md](docs/PROMPTS.md) |
+| Source code | This repository, code commit `c193b90` |
+| README with testing | This file, [Testing](#testing), and [docs/TESTING.md](docs/TESTING.md) |
+| Demo video (3–5 min) | Link at the top of this file |
 
 ## Quick start
 
@@ -232,13 +251,6 @@ tests/             practice set, situations & edge cases, advice quality, web ga
                    test_full_dataset (all 1,350 cases, marked slow); webutil (signed-in test client)
 docs/              ARCHITECTURE (diagrams), API, PROMPTS, PARAMETERS, TESTING
 ```
-
-Deliverable mapping:
-- API Specification → [docs/API.md](docs/API.md)
-- Architecture, sequence diagrams, privacy flow → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Prompt Engineering Document → [docs/PROMPTS.md](docs/PROMPTS.md)
-- Business rules for the BRD → [docs/PARAMETERS.md](docs/PARAMETERS.md)
-- README Testing → [docs/TESTING.md](docs/TESTING.md) + [Testing](#testing)
 
 Not in the repository (see `.gitignore`), on purpose:
 - `data/ai-working-capital-financing/`: the organiser's dataset is not redistributed; `scripts/setup_data.py` unpacks it.
